@@ -8,6 +8,7 @@ import { m5Messages } from './m5-locales';
 import { m6Messages } from './m6-locales';
 import { m7Messages } from './m7-locales';
 import { m8Messages } from './m8-locales';
+import { m9Messages } from './m9-locales';
 export const languageOptions = [
  ['system','System'],['en','English'],['zh-CN','简体中文'],['zh-TW','繁體中文'],['ja','日本語'],['ko','한국어'],['de','Deutsch'],['fr','Français'],['es','Español'],['pt-BR','Português'],['ru','Русский'],['ms','Bahasa Melayu'],['id','Bahasa Indonesia'],['ar','العربية']
 ] as const;
@@ -121,6 +122,7 @@ for(const [code,extra] of Object.entries(m4Messages))Object.assign(messages[code
 for(const [code,extra] of Object.entries(m5Messages))Object.assign(messages[code]??={},extra);
 for(const [code,extra] of Object.entries(m6Messages))Object.assign(messages[code]??={},extra);
 for(const [code,extra] of Object.entries(m7Messages)){Object.assign(messages[code]??={},extra);messages[code].preview=messages[code].preview.replace("M5","M7");}
+for(const [code,extra] of Object.entries(m9Messages))Object.assign(messages[code]??={},extra);
 for(const [code,extra] of Object.entries(m8Messages)){Object.assign(messages[code]??={},extra);messages[code].preview=messages[code].preview.replace("M7","M8");}
 export { messages as localeMessages };
 export function resolveLocale(value:string){

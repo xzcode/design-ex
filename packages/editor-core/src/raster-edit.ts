@@ -44,8 +44,21 @@ export class RasterDraft {
   if(erase){tile.data[index+3]=Math.round(tile.data[index+3]*(1-alpha));if(!tile.data[index+3])tile.data.fill(0,index,index+4);}
   else over(tile.data,index,rgba[i],rgba[i+1],rgba[i+2],alpha);
  }
- stroke(from:Point,to:Point,brush:BrushSettings,selection:PixelSelection|null=null,includeStart=true):void{
+ stroke(from:Point,to:Point,brush:BrushSettings,selection:PixelSelection|null=null,includeStart=true,cloneOffset?:Point):void{
   assertPoint(from);assertPoint(to);const rgb=parseBrush(brush);if(!brush.opacity)return;
+  // Clone samples the immutable pre-stroke grid, never the draft; overlapping
+  // strokes cannot feed newly written pixels back into themselves.
+  if(cloneOffset&&(!Number.isInteger(cloneOffset.x)||!Number.isInteger(cloneOffset.y)||Math.abs(cloneOffset.x)>=this.base.pixelWidth||Math.abs(cloneOffset.y)>=this.base.pixelHeight||brush.mode!=='brush'))throw Error('Invalid clone source offset');
+  if(cloneOffset&&!cloneOffset.x&&!cloneOffset.y)return;
+  const sourceCache=new Map<string,PixelTile|undefined>();
+  const sample=(x:number,y:number)=>{
+   if(x<0||y<0||x>=this.base.pixelWidth||y>=this.base.pixelHeight)return;
+   const tx=Math.floor(x/TILE_SIZE),ty=Math.floor(y/TILE_SIZE),key=tileKey(tx,ty);
+   if(!sourceCache.has(key)){if(sourceCache.size>=8)sourceCache.delete(sourceCache.keys().next().value!);sourceCache.set(key,this.original(key));}
+   const t=sourceCache.get(key);if(!t)return;
+   const i=((y-ty*TILE_SIZE)*t.width+x-tx*TILE_SIZE)*4;
+   return {data:t.data,i};
+  };
   const radius=brush.size/2,hard=brush.mode==='pencil'?1:brush.hardness;
   const a={x:clamp(from.x,-radius,this.base.pixelWidth+radius),y:clamp(from.y,-radius,this.base.pixelHeight+radius)},b={x:clamp(to.x,-radius,this.base.pixelWidth+radius),y:clamp(to.y,-radius,this.base.pixelHeight+radius)};
   // Avoid painting along an artificial clipped edge if both points are entirely outside.
@@ -60,7 +73,10 @@ export class RasterDraft {
    for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
     const d=Math.hypot(x+.5-cx,y+.5-cy);if(d>radius+.5||!selectionContains(selection,x+.5,y+.5))continue;
     const falloff=hard===1?(brush.mode==='pencil'?+(d<=radius):clamp(radius+.5-d,0,1)):clamp((radius-d)/Math.max(.0001,radius*(1-hard)),0,1);
-    this.write(x,y,rgb,0,brush.opacity*falloff,brush.mode==='eraser');
+    if(cloneOffset){
+     const src=sample(x+cloneOffset.x,y+cloneOffset.y);
+     if(src&&src.data[src.i+3])this.write(x,y,src.data,src.i,brush.opacity*falloff*src.data[src.i+3]/255);
+    }else this.write(x,y,rgb,0,brush.opacity*falloff,brush.mode==='eraser');
    }
   }
  }

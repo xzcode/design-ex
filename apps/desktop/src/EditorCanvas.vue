@@ -234,8 +234,11 @@ watch(()=>[props.prototypeMode,props.busy,props.editor.pageId],()=>{prototypeDra
 const pixelNode=computed(()=>{props.revision;const n=props.editor.selection.length===1?doc.value.nodes[props.editor.selection[0]]:undefined;return props.pixelMode&&n?.raster&&n.width>0&&n.height>0&&!effectiveState(doc.value,n.id).locked&&effectiveState(doc.value,n.id).visible?n:undefined;});
 const pixelSelection=ref<PixelSelection|null>(null),pixelCursor=ref<Point|null>(null);
 const selectionPreview=ref<PixelSelection|null>(null);
+const cloneSource=ref<Point|null>(null),clonePicking=ref(false);
+function pickCloneSource(){cancelPixel();clonePicking.value=true;wrapper.value?.focus();}
+const cloneMarker=computed(()=>props.pixelTool==='clone'&&props.pixelTarget!=='mask'&&pixelNode.value&&cloneSource.value?pixelScreen(pixelNode.value,cloneSource.value):null);
 let rasterPreview:RasterPreview|undefined,rasterPending=false;
-type PixelGesture={id:string;pointerId:number;revision:number;start:Point;last:Point;kind:'paint'|'rectangle'|'ellipse'|'lasso'|'move';target?:'pixels'|'mask';draft?:RasterDraft;brush?:BrushSettings;initialSelection?:PixelSelection|null;points?:Point[]};
+type PixelGesture={id:string;pointerId:number;revision:number;start:Point;last:Point;kind:'paint'|'rectangle'|'ellipse'|'lasso'|'move';target?:'pixels'|'mask';draft?:RasterDraft;brush?:BrushSettings;cloneOffset?:Point;initialSelection?:PixelSelection|null;points?:Point[]};
 let pixelGesture:PixelGesture|null=null;
 function setPixelSelection(s:PixelSelection|null){pixelSelection.value=s;emit('pixelSelection',s);}
 function pixelPoint(n:SceneNode,p:Point):Point{
@@ -253,11 +256,11 @@ function pixelShapePoints(n:SceneNode,s:PixelSelection):Point[]{
 const pixelOutline=computed(()=>pixelNode.value&&(selectionPreview.value??pixelSelection.value)?pixelShapePoints(pixelNode.value,(selectionPreview.value??pixelSelection.value)!):[]);
 const pixelLayerOutline=computed(()=>pixelNode.value?boundsCorners({x:0,y:0,width:pixelNode.value.raster!.pixelWidth,height:pixelNode.value.raster!.pixelHeight}).map(p=>pixelScreen(pixelNode.value!,p)):[]);
 const brushOutline=computed(()=>{
- const n=pixelNode.value,p=pixelCursor.value,b=props.brush;if(!n||!p||!b||!['brush','pencil','eraser'].includes(props.pixelTool??'')||props.busy)return [];
+ const n=pixelNode.value,p=pixelCursor.value,b=props.brush;if(!n||!p||!b||!['brush','pencil','eraser','clone'].includes(props.pixelTool??'')||props.busy)return [];
  return pixelShapePoints(n,{kind:'ellipse',x:p.x-b.size/2,y:p.y-b.size/2,width:b.size,height:b.size});
 });
-watch(()=>[doc.value.id,props.editor.pageId,pixelNode.value?.id,pixelNode.value?.raster?.pixelWidth,pixelNode.value?.raster?.pixelHeight,props.pixelMode].join(':'),()=>{cancelPixel();setPixelSelection(null);pixelCursor.value=null;});
-watch(()=>[props.pixelTool,props.pixelTarget],()=>{cancelPixel();pixelCursor.value=null;});
+watch(()=>[doc.value.id,props.editor.pageId,pixelNode.value?.id,pixelNode.value?.raster?.pixelWidth,pixelNode.value?.raster?.pixelHeight,props.pixelMode].join(':'),()=>{cancelPixel();setPixelSelection(null);pixelCursor.value=null;cloneSource.value=null;clonePicking.value=false;});
+watch(()=>[props.pixelTool,props.pixelTarget],()=>{cancelPixel();pixelCursor.value=null;clonePicking.value=false;if(props.pixelTarget==='mask')cloneSource.value=null;});
 watch(()=>props.effectPreview,schedule);
 watch(()=>props.revision,()=>{if(pixelGesture&&pixelGesture.revision!==props.editor.documentRevision)cancelPixel();});
 function cancelPixel(){
@@ -274,18 +277,23 @@ function pixelDown(e:PointerEvent,p:Point):boolean{
  const local=pixelPoint(n,p),r=n.raster!;
  if(local.x<0||local.y<0||local.x>=r.pixelWidth||local.y>=r.pixelHeight)return true;
  const start=clampPixel(n,local);
- if(tool==='brush'||tool==='pencil'||tool==='eraser'){
+ if(tool==='brush'||tool==='pencil'||tool==='eraser'||tool==='clone'){
+  if(tool==='clone'){
+   if(props.pixelTarget==='mask')return true;
+   if(e.altKey||clonePicking.value||!cloneSource.value){cloneSource.value={...start};clonePicking.value=false;return true;}
+  }
   if(!props.brush)return true;
   const target=props.pixelTarget??'pixels';
   if(target==='mask'&&(!n.mask||!n.mask.enabled))return true;
-  const draft=props.editor.rasterDraft(n.id,target),brush:BrushSettings={...props.brush,mode:tool};
+  const draft=props.editor.rasterDraft(n.id,target),brush:BrushSettings={...props.brush,mode:tool==='clone'?'brush':tool};
   if(target==='mask'){
    brush.color='#000000';
    const reveal=tool==='eraser',erase=n.mask!.inverted?!reveal:reveal;
    brush.mode=erase?'eraser':tool==='pencil'?'pencil':'brush';
   }
-  draft.stroke(start,start,brush,pixelSelection.value);
-  pixelGesture={id:n.id,pointerId:e.pointerId,revision:props.editor.documentRevision,start,last:start,kind:'paint',target,draft,brush};
+  const cloneOffset=tool==='clone'&&cloneSource.value?{x:Math.floor(cloneSource.value.x)-Math.floor(start.x),y:Math.floor(cloneSource.value.y)-Math.floor(start.y)}:undefined;
+  draft.stroke(start,start,brush,pixelSelection.value,true,cloneOffset);
+  pixelGesture={id:n.id,pointerId:e.pointerId,revision:props.editor.documentRevision,start,last:start,kind:'paint',target,draft,brush,cloneOffset};
   rasterPreview={nodeId:n.id,data:r,changed:draft.changed,target};schedule();
  }else if(tool==='move'){
   if(props.pixelTarget==='mask')return true;
@@ -304,7 +312,7 @@ function pixelMove(e:PointerEvent,p:Point):boolean{
  if(!n||n.id!==g.id||props.editor.documentRevision!==g.revision){cancelPixel();return true;}
  const raw=pixelPoint(n,p),current=g.kind==='paint'?raw:clampPixel(n,raw);
  try{
-  if(g.kind==='paint'){g.draft!.stroke(g.last,current,g.brush!,pixelSelection.value,false);schedule();}
+  if(g.kind==='paint'){g.draft!.stroke(g.last,current,g.brush!,pixelSelection.value,false,g.cloneOffset);schedule();}
   else if(g.kind==='lasso'){
    const points=g.points!;if(Math.hypot(current.x-g.last.x,current.y-g.last.y)>=.75&&points.length<2048)points.push(current);
    selectionPreview.value={kind:'lasso',points:[...points,current]};
@@ -700,7 +708,7 @@ watch(() => props.revision, () => {
 });
 onMounted(async () => { resizeObserver = new ResizeObserver(measure); resizeObserver.observe(wrapper.value!); window.addEventListener('keydown', keyDown); window.addEventListener('keyup', keyUp); window.addEventListener('blur', blur); window.addEventListener('resize', measure); await initialize(); await nextTick(); fit(); });
 onBeforeUnmount(() => { disposed = true; initGeneration++; cancel(); cancelAnimationFrame(animation); resizeObserver?.disconnect(); renderer?.dispose(); window.removeEventListener('keydown', keyDown); window.removeEventListener('keyup', keyUp); window.removeEventListener('blur', blur); window.removeEventListener('resize', measure); });
-defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => renderer, center: () => world({ x: size.width / 2, y: size.height / 2 }), schedule, deleteGuide, clearGuides, getActiveGuide: () => activeGuide.value, enterGroup, exitGroup, handlePathKey, finishPen, pathMode, togglePathClosed, deletePathAnchor, booleanPaths, pixelOperation, hasPixelGesture });
+defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => renderer, center: () => world({ x: size.width / 2, y: size.height / 2 }), schedule, deleteGuide, clearGuides, getActiveGuide: () => activeGuide.value, enterGroup, exitGroup, handlePathKey, finishPen, pathMode, togglePathClosed, deletePathAnchor, booleanPaths, pixelOperation, hasPixelGesture, pickCloneSource });
 </script>
 <template>
  <div ref="wrapper" class="canvas-viewport" data-testid="canvas-viewport" tabindex="0" :class="{ 'pan-cursor': space || tool === 'hand'||pixelMode&&pixelTool==='hand', 'draw-cursor': !['hand', 'select'].includes(tool)||pixelMode&&pixelTool!=='hand'&&pixelTool!=='select', 'pixel-canvas':pixelMode }"
@@ -765,6 +773,7 @@ defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => r
     <polygon v-if="pixelLayerOutline.length" :points="pixelLayerOutline.map(p=>p.x+','+p.y).join(' ')" class="pixel-layer-outline"/>
     <polygon v-if="pixelOutline.length" :points="pixelOutline.map(p=>p.x+','+p.y).join(' ')" class="pixel-selection-outline" data-testid="pixel-selection-outline"/>
     <polygon v-if="pixelOutline.length" :points="pixelOutline.map(p=>p.x+','+p.y).join(' ')" class="pixel-selection-dashes"/>
+    <g v-if="cloneMarker" data-testid="clone-source-marker" class="clone-source-marker" :transform="'translate('+cloneMarker.x+','+cloneMarker.y+')'"><circle r="7"/><path d="M -11 0 H 11 M 0 -11 V 11"/></g>
     <polygon v-if="brushOutline.length" :points="brushOutline.map(p=>p.x+','+p.y).join(' ')" class="pixel-brush-outline"/>
    </g>
    <rect v-if="marquee" v-bind="marquee" class="marquee" />
@@ -794,5 +803,5 @@ defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => r
 .canvas-ruler{position:absolute;z-index:9;background:var(--panel);color:var(--muted);touch-action:none;user-select:none}.canvas-ruler line{stroke:var(--border-strong);stroke-width:1}.canvas-ruler text{fill:currentColor;font-size:9px;font-family:var(--font-mono);pointer-events:none}.horizontal-ruler{top:0;left:0;border-bottom:1px solid var(--border);cursor:ns-resize}.vertical-ruler{top:0;left:0;border-right:1px solid var(--border);cursor:ew-resize}.ruler-corner{position:absolute;top:0;left:0;width:22px;height:22px;background:var(--panel);z-index:10;border-right:1px solid var(--border);border-bottom:1px solid var(--border)}.page-guide{stroke:#25a9c1;stroke-width:1;fill:none;pointer-events:none;vector-effect:non-scaling-stroke}.page-guide.active{stroke:#56d8ed}.page-guide.locked{stroke-dasharray:5 3;opacity:.7}.page-guide.removing{stroke:var(--danger);stroke-dasharray:4 3}.guide-hit{stroke:transparent;stroke-width:10;fill:none}.snap-line{stroke:#e16d99;stroke-width:1;stroke-dasharray:3 2;pointer-events:none;vector-effect:non-scaling-stroke}.member-outline{opacity:.5}.editing-group-outline{stroke:var(--accent);stroke-dasharray:5 4;stroke-width:1;fill:none;opacity:.5;pointer-events:none}.guide-coordinate{position:absolute;z-index:8;background:#164c57;color:#dcfaff;border-radius:3px;padding:3px 5px;font:10px var(--font-mono);pointer-events:none;white-space:nowrap}.guide-coordinate.removing{background:var(--danger);color:#fff}.group-exit{position:absolute;z-index:8;padding:5px 8px;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--panel);border:1px solid var(--border);box-shadow:0 2px 5px #0002;font-size:10px}
 .path-edit-outline{fill:none;stroke:var(--selection,#6485e8);stroke-width:1.5;pointer-events:none;vector-effect:non-scaling-stroke}.path-anchor,.path-control{fill:var(--panel);stroke:var(--selection,#6485e8);stroke-width:1.5;pointer-events:none}.path-anchor.chosen{fill:var(--selection,#6485e8);stroke:var(--panel)}.path-anchor.interactive,.path-control.interactive{pointer-events:all;cursor:crosshair}.path-control-line{stroke:var(--selection,#6485e8);stroke-width:1;pointer-events:none}.path-hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:8;max-width:95%;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--text);box-shadow:0 2px 8px #0003;font-size:11px}.path-hint button{padding:4px 7px;border:1px solid var(--border-strong);white-space:nowrap}
 .gradient-axis{stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 1px #000);pointer-events:none}.gradient-stop-dot{stroke:#fff;stroke-width:1;pointer-events:none}.gradient-handle{stroke:#1f75db;stroke-width:2;fill:white;cursor:grab}.layout-padding-outline{fill:none;stroke:#26b9a1;stroke-width:1;stroke-dasharray:5 3;pointer-events:none;vector-effect:non-scaling-stroke}.layout-insertion-line{fill:#26b9a1;pointer-events:none}.prototype-wire{fill:none;stroke:#448ff0;stroke-width:1.75;opacity:.62;pointer-events:none}.prototype-connection-active{stroke-width:2.5;opacity:1}.prototype-connector{fill:#448ff0;stroke:var(--panel);stroke-width:1.5;pointer-events:all;cursor:crosshair}
-.pixel-overlay{pointer-events:none}.pixel-layer-outline{fill:none;stroke:#448ff0;stroke-width:1;pointer-events:none}.pixel-selection-outline{fill:none;stroke:white;stroke-width:1.5;pointer-events:none}.pixel-selection-dashes{fill:none;stroke:#141414;stroke-width:1.5;stroke-dasharray:5 5;pointer-events:none}.pixel-brush-outline{fill:none;stroke:white;stroke-width:1;filter:drop-shadow(0 0 1px black);pointer-events:none}
+.pixel-overlay{pointer-events:none}.pixel-layer-outline{fill:none;stroke:#448ff0;stroke-width:1;pointer-events:none}.pixel-selection-outline{fill:none;stroke:white;stroke-width:1.5;pointer-events:none}.pixel-selection-dashes{fill:none;stroke:#141414;stroke-width:1.5;stroke-dasharray:5 5;pointer-events:none}.clone-source-marker{fill:none;stroke:#ffce73;stroke-width:1.5;filter:drop-shadow(0 0 1px black);pointer-events:none}.pixel-brush-outline{fill:none;stroke:white;stroke-width:1;filter:drop-shadow(0 0 1px black);pointer-events:none}
 </style>

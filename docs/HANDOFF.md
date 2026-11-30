@@ -1,5 +1,14 @@
 # Design EX handoff
 
+## Current development: M9.1
+
+Branch milestone/m9-photo-editing, based on M8 aa1ad85. Clone stamp is
+implemented with source picking, immutable tiled sampling, preview and
+undoable commit. See [M9 plan](milestones/M9_PLAN.md) and
+[M9 partial acceptance](milestones/M9_ACCEPTANCE.md). Independent adjustment
+layers and embedded editable source objects are next. App version and
+schema are unchanged until the entire M9 contract is implemented.
+
 Milestone: M8 image processing. Branch: milestone/m8-image-processing.
 Version: 0.9.0-alpha.1. Date: 2026-11-30.
 Based on M7 98c1e6d. Separate review; no merge/release of earlier milestones.

@@ -2,9 +2,9 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { createRasterData, selectionBounds, type SceneNode, type PixelSelection, type BrushSettings } from '@design-ex/document-model';
-export type PixelTool='brush'|'pencil'|'eraser'|'rectangle'|'ellipse'|'lasso'|'move'|'hand'|'select';
+export type PixelTool='brush'|'pencil'|'eraser'|'clone'|'rectangle'|'ellipse'|'lasso'|'move'|'hand'|'select';
 const props=defineProps<{node:SceneNode|null;brush:BrushSettings;tool:PixelTool;selection:PixelSelection|null;busy:boolean;target?:'pixels'|'mask'}>();
-const emit=defineEmits<{create:[w:number,h:number];convert:[];brush:[value:BrushSettings];tool:[value:PixelTool];operation:[kind:'clear'|'copy'|'crop'|'select-all'|'deselect'|'move',dx?:number,dy?:number]}>();
+const emit=defineEmits<{create:[w:number,h:number];convert:[];brush:[value:BrushSettings];tool:[value:PixelTool];source:[];operation:[kind:'clear'|'copy'|'crop'|'select-all'|'deselect'|'move',dx?:number,dy?:number]}>();
 const {t}=useI18n();
 const width=ref(1024),height=ref(768),dx=ref(0),dy=ref(0);
 const validSize=computed(()=>{try{createRasterData(Number(width.value),Number(height.value));return true;}catch{return false;}});
@@ -31,11 +31,15 @@ function number(e:Event){return (e.target as HTMLInputElement).valueAsNumber;}
  <div v-if="raster" class="property-section pixel-panel">
   <h3>{{t('pixelBrushSettings')}}</h3>
   <p v-if="target==='mask'" class="mask-paint-state" data-testid="mask-paint-state">{{t('maskPaintHint')}}</p>
-  <label v-if="target!=='mask'" class="pixel-field pixel-color"><span>{{t('pixelColor')}}</span><input type="color" :value="brush.color" data-testid="pixel-color" @input="update({color:($event.target as HTMLInputElement).value})"/><code>{{brush.color.toUpperCase()}}</code></label>
+  <label v-if="target!=='mask'&&tool!=='clone'" class="pixel-field pixel-color"><span>{{t('pixelColor')}}</span><input type="color" :value="brush.color" data-testid="pixel-color" @input="update({color:($event.target as HTMLInputElement).value})"/><code>{{brush.color.toUpperCase()}}</code></label>
   <label class="pixel-field"><span>{{t('pixelSize')}} (px)</span><div class="pixel-slider"><input type="range" min="1" max="512" :value="brush.size" @input="update({size:number($event)})"/><input type="number" min="1" max="512" :value="brush.size" data-testid="pixel-brush-size" @change="update({size:Math.max(1,Math.min(512,number($event)||1))})"/></div></label>
   <label class="pixel-field"><span>{{t('pixelHardness')}} (%)</span><div class="pixel-slider"><input type="range" min="0" max="100" :value="Math.round(brush.hardness*100)" :disabled="tool==='pencil'" @input="update({hardness:number($event)/100})"/><input type="number" min="0" max="100" :disabled="tool==='pencil'" :value="Math.round(brush.hardness*100)" data-testid="pixel-hardness" @change="update({hardness:Math.max(0,Math.min(100,number($event)||0))/100})"/></div></label>
   <label class="pixel-field"><span>{{t('opacity')}} (%)</span><div class="pixel-slider"><input type="range" min="0" max="100" :value="Math.round(brush.opacity*100)" @input="update({opacity:number($event)/100})"/><input type="number" min="0" max="100" :value="Math.round(brush.opacity*100)" data-testid="pixel-opacity" @change="update({opacity:Math.max(0,Math.min(100,number($event)||0))/100})"/></div></label>
-  <p class="hint compact">{{t('pixelBrushHint')}}</p>
+  <template v-if="tool==='clone'">
+   <button class="subtle-button full-width" data-testid="clone-set-source" :disabled="busy||target==='mask'" @click="emit('source')">{{t('cloneSetSource')}}</button>
+   <p class="hint compact">{{t('cloneHint')}}</p>
+  </template>
+  <p v-else class="hint compact">{{t('pixelBrushHint')}}</p>
  </div>
  <div v-if="raster" class="property-section pixel-panel">
   <h3>{{t('pixelSelection')}}</h3>
