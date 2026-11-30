@@ -4,14 +4,21 @@ Date: 2026-12-01. Functional scope:
 [M10 plan](M10_PLAN.md) and [interchange specification](../specifications/INTERCHANGE.md).
 Document schema 10; EXDESIGN ZIP container version 1.
 
-This record distinguishes executed local checks, independent format checks and
-remaining native/CI gates. It does not promote a successful build
-into an application runtime result. Cloud verification targets code commit
-[`efdd913043188bd1395d38e0d40549b4556b3cc6`](https://github.com/xzcode/design-ex/commit/efdd913043188bd1395d38e0d40549b4556b3cc6),
-whose Git tree exactly matches the reviewed local source snapshot.
-The [CI run](https://github.com/xzcode/design-ex/actions/runs/46469802060) and
-[desktop run](https://github.com/xzcode/design-ex/actions/runs/46469802321)
-are the canonical cloud evidence for this implementation.
+**M10 implementation and its automated validation gates are complete.** This
+record distinguishes executed local checks, independent format checks, package
+builds and actual native runtime evidence. Cloud verification targets
+[`6d81cd2021a8cce7beeb73dd71a86581100f2d13`](https://github.com/xzcode/design-ex/commit/6d81cd2021a8cce7beeb73dd71a86581100f2d13).
+The [full CI run](https://github.com/xzcode/design-ex/actions/runs/46475666305)
+and [desktop run, attempt 2](https://github.com/xzcode/design-ex/actions/runs/46475666378)
+both completed successfully. All four desktop target jobs passed.
+
+The implementation was introduced in
+[`efdd913043188bd1395d38e0d40549b4556b3cc6`](https://github.com/xzcode/design-ex/commit/efdd913043188bd1395d38e0d40549b4556b3cc6).
+The follow-up changed only the Intel runner label and this acceptance record;
+application source, tests and dependency locks are identical between those
+commits. The final acceptance-only commit is marked `[skip ci]`: it records the
+completed results below and leaves all application, test, dependency and workflow
+content unchanged from `6d81cd2`. Manual and public-release gates remain separate.
 
 ## Executed local evidence
 
@@ -107,11 +114,11 @@ manual gate; file-input transport does not exercise operating-system dialogs.
 | SVG/group isolation browser regression | **2 passed** |
 | Clipping and inherited visibility | **3 passed**; independent PSD layer pixels and reimport appearance |
 | Production CSP/offline PDF rendering | **2 passed**; local worker/fonts, text pixels, no external requests or CSP violations, inert PDF actions |
-| Full portable CI on the integration commit | **Passed**: 175 unit tests, typecheck/build, all 69 E2E tests (5.6 minutes), 2 production tests (13.0 seconds), Rust tests/format |
+| Full portable CI on `6d81cd2` | **Passed**: 175 unit tests, typecheck/build, all 69 E2E tests (4.7 minutes), 2 production tests (11.4 seconds), Rust tests/format |
 | Linux x86_64 | **Passed**: DEB/AppImage packaging and release-binary WebKit smoke |
 | Windows x86_64 | **Passed**: NSIS/MSI packaging; native interaction is not asserted |
-| macOS ARM64 | **Passed**: APP/DMG build, Launch Services startup, 20.3-second process observation and screenshot review |
-| macOS Intel | **Pending native-runner validation**: switched to the supported `macos-26-intel` runner after queue-only cancellation/delay |
+| macOS ARM64 | **Passed**: APP/DMG build, Launch Services startup, 20.89-second process observation and screenshot review |
+| macOS Intel | **Passed**: APP/DMG build using the native `macos-26-intel` runner; native interaction is not asserted |
 
 The browser suites are
 [interchange](../../tests/m10-interchange.spec.ts),
@@ -143,29 +150,33 @@ against the built release executable with installed system WebKit dependencies,
 not a clean DEB/AppImage installation. Schema 10 was read back from recovery.
 Native file dialogs were explicitly excluded from this automated UI run.
 
-The runtime evidence artifact is `design-ex-native-linux-evidence`
-(ID `15403067042`, SHA-256
-`6277b858e25b9103000a1e874c6ceeca4a844dd1fb4209759f6135d9d1b4c4a5`).
+The complete native smoke took 61.197 seconds. The runtime evidence artifact is
+[`design-ex-native-linux-evidence`](https://github.com/xzcode/design-ex/actions/runs/46475666378/artifacts/15406980177)
+(ID `15406980177`, SHA-256
+`3fabf227bda477a4c635a17d941353882e7b6cc769ee15f3ef2a073245e9f4f6`).
 It contains screenshots, recovery documents and the assertion report.
-The Linux package artifact is `15402393600`; the Windows package artifact is
-`15401449744`. All three refer to code commit `efdd913`.
+This run used software rendering; it does not establish hardware GPU behavior.
 
-### Intel runner scheduling follow-up
+### Desktop scheduling resolution
 
 The first Intel-target job used `macos-latest` for cross-compilation. It was
 cancelled after approximately 15 minutes without any runner assignment or
 executed step; a targeted retry also remained queued. The follow-up changes
 only the Intel matrix runner to `macos-26-intel`, which GitHub documents as a
-standard Intel runner. Application source, tests and dependency locks are
-identical to `efdd913`; the earlier Linux, Windows and ARM64 evidence remains
-valid for that application source. This scheduling change does not turn the
-unexecuted Intel attempt into a successful build.
+standard Intel runner. The resulting Intel job completed compilation, generated
+the APP and x64 DMG, and uploaded the installer successfully.
 See [GitHub runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+
+The new run's ARM64 job was initially cancelled before runner assignment. A
+targeted rerun completed its build, actual bundle launch and evidence upload;
+the already successful Intel, Windows and Linux jobs were retained. The final
+desktop run is **completed / success**, attempt 2, at `6d81cd2`. No platform
+package result depends on treating a cancelled or unexecuted job as passed.
 
 ### macOS ARM64 launch scope
 
 The ARM64 job built the application/DMG, opened the actual bundle through
-Launch Services on macOS 26.7.2 arm64, observed its process for 20.3 seconds
+Launch Services on macOS 26.7.2 arm64, observed its process for 20.89 seconds
 and captured a screenshot. Open returned exit code 0; the process remained
 alive through the observation period. The downloaded evidence ZIP matched its
 recorded SHA-256. Visual inspection of `desktop.png` showed the rendered toolbar,
@@ -173,9 +184,23 @@ Pages/Layers sidebar, canvas grid/rulers, empty-document prompt, property panels
 and `sRGB / Skia · Software` status, with no visible error or loading overlay.
 This establishes launch and workbench rendering; native M10 interaction,
 operating-system dialogs and hardware GPU remain outside this macOS check.
-The evidence artifact is `15404501455` (SHA-256
-`17d8552cf05eecdeb3e989b1449793c5abe7ea799aba6a4c7c454cabd9e86903`);
-the ARM64 DMG artifact is `15404556502`.
+The [evidence artifact](https://github.com/xzcode/design-ex/actions/runs/46475666378/artifacts/15406663176)
+is `15406663176` (SHA-256
+`2266f45bb2acb87be40db07040358818aa8b396b504a7bf92e99bfe242a08e97`).
+
+### Installation artifacts
+
+All artifacts below belong to desktop run `46475666378` and commit `6d81cd2`.
+The hashes are for the downloadable GitHub artifact ZIPs, not for the individual
+installer files inside them. These are CI preview packages, not a signed public
+release or evidence of clean installation on each target OS.
+
+| Target | Download | Artifact ZIP SHA-256 |
+|---|---|---|
+| Linux x86_64 | [DEB / AppImage](https://github.com/xzcode/design-ex/actions/runs/46475666378/artifacts/15405706365) | `dae07ed76aa1624fff829e313318cd19077ebd4e063f3b1b22b83b2aca02b456` |
+| Windows x86_64 | [NSIS / MSI](https://github.com/xzcode/design-ex/actions/runs/46475666378/artifacts/15405681261) | `b53b8a21419244cb06aeac21d21aec3027888b3a095c423d14cb5c8507739d12` |
+| macOS Intel | [x64 DMG](https://github.com/xzcode/design-ex/actions/runs/46475666378/artifacts/15404844879) | `33a0f2149ee86f88ac54feac05812b7aa38983db12a4ae2d07356749d81b1746` |
+| macOS ARM64 | [ARM64 DMG](https://github.com/xzcode/design-ex/actions/runs/46475666378/artifacts/15406363525) | `3e0b2b9c36d460755e6a7056d389123445de9d7e50564ee94feae2b9ef79016e` |
 
 ## Accepted functional boundaries
 
