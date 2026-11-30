@@ -6,8 +6,12 @@ Document schema 10; EXDESIGN ZIP container version 1.
 
 This record distinguishes executed local checks, independent format checks and
 remaining native/CI gates. It does not promote a successful build
-into an application runtime result. The final CI commit and run identifiers
-remain pending while those gates finish.
+into an application runtime result. Cloud verification targets code commit
+[`efdd913043188bd1395d38e0d40549b4556b3cc6`](https://github.com/xzcode/design-ex/commit/efdd913043188bd1395d38e0d40549b4556b3cc6),
+whose Git tree exactly matches the reviewed local source snapshot.
+The [CI run](https://github.com/xzcode/design-ex/actions/runs/46469802060) and
+[desktop run](https://github.com/xzcode/design-ex/actions/runs/46469802321)
+are the canonical cloud evidence for this implementation.
 
 ## Executed local evidence
 
@@ -89,9 +93,10 @@ as passed.** Workspace evidence is in
 `test-results/native-linux-local/build.log` and
 `test-results/native-linux-local/driver-1.log`.
 
-The updated [native smoke script](../../scripts/native-smoke.py) must execute in
-the installed-package CI environment before its M10 import, editing, profile-history and recovery assertions can be
-recorded as runtime evidence. Native chooser interaction remains a separate
+The updated [native smoke script](../../scripts/native-smoke.py) executed on
+a CI system with WebKit dependencies installed. The exact-code Linux release
+binary smoke passed M10 import, editing, profile-history and recovery assertions
+(see the cloud evidence below). Native chooser interaction remains a separate
 manual gate; file-input transport does not exercise operating-system dialogs.
 
 ## Browser evidence and CI gates
@@ -102,8 +107,11 @@ manual gate; file-input transport does not exercise operating-system dialogs.
 | SVG/group isolation browser regression | **2 passed** |
 | Clipping and inherited visibility | **3 passed**; independent PSD layer pixels and reimport appearance |
 | Production CSP/offline PDF rendering | **2 passed**; local worker/fonts, text pixels, no external requests or CSP violations, inert PDF actions |
-| Full portable CI on the integration commit | **Pending**; commit/run identifiers to be recorded |
-| Desktop build matrix and installed-package Linux native smoke | **Pending final CI results** |
+| Full portable CI on the integration commit | **Passed**: 175 unit tests, typecheck/build, all 69 E2E tests (5.6 minutes), 2 production tests (13.0 seconds), Rust tests/format |
+| Linux x86_64 | **Passed**: DEB/AppImage packaging and release-binary WebKit smoke |
+| Windows x86_64 | **Passed**: NSIS/MSI packaging; native interaction is not asserted |
+| macOS ARM64 | **Passed**: APP/DMG build, Launch Services startup, 20.3-second process observation and screenshot review |
+| macOS Intel | **Pending native-runner validation**: switched to the supported `macos-26-intel` runner after queue-only cancellation/delay |
 
 The browser suites are
 [interchange](../../tests/m10-interchange.spec.ts),
@@ -113,7 +121,8 @@ The browser suites are
 export flows, editable pixel changes, source-policy undo, schema-10 save/reopen,
 failed-import preservation, explicit unsupported-profile assumptions,
 backdrop-dependent flattening, physical PDF dimensions and local worker/font
-loading. The 10 M10 browser cases passed in focused batches. The final PDF
+loading. The 10 M10 browser cases passed in focused batches and again within
+the complete 69-case CI regression. The final PDF
 regression completed in 11.5 seconds with unchanged test timeouts. Debug phase
 logging isolated a long synchronous canvas readback when the PDF parsing worker
 transferred OffscreenCanvas-backed image bitmaps. The importer now requests
@@ -123,6 +132,50 @@ The production suite also passed (23.8 seconds overall), including standard-font
 text rasterization under native CSP without development hooks. CI rows remain
 distinct from these executed browser results. The desktop pipeline is defined in
 [desktop-build.yml](../../.github/workflows/desktop-build.yml).
+
+### Native Linux M10 assertions
+
+The exact-code Linux smoke recorded all nine M10 checks as true: ORA layer
+order/isolation; hidden layer/blend; editable imported pixels; pixel undo/redo;
+source-policy undo/redo; unchanged pixel content after policy changes; PDF
+rendering; ICCBased PDF appearance; and PDF resolution/physical size. It ran
+against the built release executable with installed system WebKit dependencies,
+not a clean DEB/AppImage installation. Schema 10 was read back from recovery.
+Native file dialogs were explicitly excluded from this automated UI run.
+
+The runtime evidence artifact is `design-ex-native-linux-evidence`
+(ID `15403067042`, SHA-256
+`6277b858e25b9103000a1e874c6ceeca4a844dd1fb4209759f6135d9d1b4c4a5`).
+It contains screenshots, recovery documents and the assertion report.
+The Linux package artifact is `15402393600`; the Windows package artifact is
+`15401449744`. All three refer to code commit `efdd913`.
+
+### Intel runner scheduling follow-up
+
+The first Intel-target job used `macos-latest` for cross-compilation. It was
+cancelled after approximately 15 minutes without any runner assignment or
+executed step; a targeted retry also remained queued. The follow-up changes
+only the Intel matrix runner to `macos-26-intel`, which GitHub documents as a
+standard Intel runner. Application source, tests and dependency locks are
+identical to `efdd913`; the earlier Linux, Windows and ARM64 evidence remains
+valid for that application source. This scheduling change does not turn the
+unexecuted Intel attempt into a successful build.
+See [GitHub runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+
+### macOS ARM64 launch scope
+
+The ARM64 job built the application/DMG, opened the actual bundle through
+Launch Services on macOS 26.7.2 arm64, observed its process for 20.3 seconds
+and captured a screenshot. Open returned exit code 0; the process remained
+alive through the observation period. The downloaded evidence ZIP matched its
+recorded SHA-256. Visual inspection of `desktop.png` showed the rendered toolbar,
+Pages/Layers sidebar, canvas grid/rulers, empty-document prompt, property panels
+and `sRGB / Skia · Software` status, with no visible error or loading overlay.
+This establishes launch and workbench rendering; native M10 interaction,
+operating-system dialogs and hardware GPU remain outside this macOS check.
+The evidence artifact is `15404501455` (SHA-256
+`17d8552cf05eecdeb3e989b1449793c5abe7ea799aba6a4c7c454cabd9e86903`);
+the ARM64 DMG artifact is `15404556502`.
 
 ## Accepted functional boundaries
 
@@ -172,9 +225,9 @@ These are specific resource limits, not a total process-memory guarantee.
 
 ## Release and manual gates
 
-Final integration-commit CI evidence, installed-package native runtime, clean
-installation, macOS/Windows manual behavior, hardware GPU behavior,
-signing/notarization and release packaging remain separate gates. Large dense
+Clean installation, native file chooser interactions, macOS/Windows manual
+behavior, hardware GPU behavior, signing/notarization and a public release
+remain separate gates. Large dense
 documents and varied external corpora need broader performance and fidelity
 measurement. Adobe application round trips, CMYK separations and print-proofing
 validation are not claimed.
