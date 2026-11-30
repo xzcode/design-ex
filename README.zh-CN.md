@@ -8,10 +8,18 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 共用的文档、命令和渲染基础上加入日常矢量排版与组织能力，核心编辑无需账号、服务端
 或运行时 CDN。
 
-> **M7 预览版 · 0.8.0-alpha.1。** 详见 [M7 验收记录](docs/milestones/M7_ACCEPTANCE.md)。
-> [M6](docs/milestones/M6_ACCEPTANCE.md)、[M5](docs/milestones/M5_ACCEPTANCE.md)、[M4](docs/milestones/M4_ACCEPTANCE.md)、[M3](docs/milestones/M3_ACCEPTANCE.md)、
+> **M8 预览版 · 0.9.0-alpha.1。** 详见 [M8 验收记录](docs/milestones/M8_ACCEPTANCE.md)。
+> [M7](docs/milestones/M7_ACCEPTANCE.md)、[M6](docs/milestones/M6_ACCEPTANCE.md)、[M5](docs/milestones/M5_ACCEPTANCE.md)、[M4](docs/milestones/M4_ACCEPTANCE.md)、[M3](docs/milestones/M3_ACCEPTANCE.md)、
 > [M2](docs/milestones/M2_ACCEPTANCE.md)、[M1](docs/milestones/M1_ACCEPTANCE.md)
 > 与 [M0](docs/milestones/M0_ACCEPTANCE.md) 保留历史证据。
+
+## M8 新增能力
+
+- 非破坏式图像调整：亮度、对比度、曝光、色相/饱和度、RGB 平衡、输入/输出色阶、伽马和可编辑曲线。
+- 灰度、反色、高斯模糊、锐化，滤镜读取相邻分块。
+- 独立图层蒙版：显示/隐藏、从选区创建、反转、浓度、启停、画笔/橡皮擦编辑。
+- 16 种图层混合模式、实时预览、对比、应用/取消、分块缓存和一致的 PNG/SVG 已提交效果输出。
+- 文档结构 8 严格迁移 1–7，保留源像素；导入图片转换为可编辑像素后可使用图像调整。
 
 ## M7 新增能力
 

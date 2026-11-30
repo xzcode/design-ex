@@ -1,7 +1,7 @@
 import { decodeTilePNG } from './tile-png';
 export * from './tile-png';
 import { strFromU8, strToU8, Unzip, UnzipInflate, zipSync } from 'fflate';
-import { migrateDocument, validateDocument } from '@design-ex/document-model';
+import { migrateDocument, validateDocument, nodeTileAssetIds } from '@design-ex/document-model';
 import type { AssetDescriptor, AssetStore, DesignDocument } from '@design-ex/document-model';
 
 export const FILE_LIMITS=Object.freeze({archiveBytes:256*1024*1024,totalBytes:512*1024*1024,entryBytes:128*1024*1024,jsonBytes:32*1024*1024,entries:10004});
@@ -68,7 +68,7 @@ export async function verifyAsset(descriptor:AssetDescriptor,data:Uint8Array):Pr
   assert(data?.byteLength===descriptor.byteLength,'Image byte length mismatch');const actual=validateImageBytes(data,descriptor.mime,{maxBytes:FILE_LIMITS.entryBytes});assert(actual.width===descriptor.width&&actual.height===descriptor.height,'Image dimension metadata mismatch');assert(await sha256(data)===descriptor.sha256,'Image checksum mismatch');
 }
 function verifyTiles(document:DesignDocument,assets:AssetStore):void{
- const seen=new Set<string>();for(const n of Object.values(document.nodes))for(const id of Object.values(n.raster?.tiles??{})){if(seen.has(id))continue;seen.add(id);const a=document.assets[id],bytes=assets.get(id);assert(bytes,'Missing tile bytes');decodeTilePNG(bytes,a.width,a.height);}
+ const seen=new Set<string>();for(const n of Object.values(document.nodes))for(const id of nodeTileAssetIds(n)){if(seen.has(id))continue;seen.add(id);const a=document.assets[id],bytes=assets.get(id);assert(bytes,'Missing tile bytes');decodeTilePNG(bytes,a.width,a.height);}
 }
 export async function encodeDocument(document:DesignDocument,assets:AssetStore):Promise<Uint8Array>{
   validateDocument(document);verifyTiles(document,assets);const data=strToU8(JSON.stringify(document));assert(data.byteLength<=FILE_LIMITS.jsonBytes,'Document exceeds JSON memory budget');

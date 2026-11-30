@@ -74,3 +74,9 @@ graph, on-canvas connections, presentation, inspection and verification limits.
 
 See [M7 plan](M7_PLAN.md) and [M7 acceptance](M7_ACCEPTANCE.md) for sparse
 RGBA tiles, pixel workspace, selection operations and 8K verification.
+
+
+## M8 work streams
+
+See [M8 plan](M8_PLAN.md) and [M8 acceptance](M8_ACCEPTANCE.md) for per-layer
+adjustments, sparse masks, neighboring-tile filters and expanded compositing.

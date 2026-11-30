@@ -1,9 +1,25 @@
 # Design EX handoff
 
-Milestone: M7 sparse pixel editing. Branch: milestone/m7-raster.
-Version: 0.8.0-alpha.1. Date: 2026-11-30.
-Based on M6 052870a. Separate review; no merge/release of earlier milestones.
-See [M7 contract](milestones/M7_PLAN.md) and [M7 acceptance](milestones/M7_ACCEPTANCE.md).
+Milestone: M8 image processing. Branch: milestone/m8-image-processing.
+Version: 0.9.0-alpha.1. Date: 2026-11-30.
+Based on M7 98c1e6d. Separate review; no merge/release of earlier milestones.
+See [M8 contract](milestones/M8_PLAN.md) and [M8 acceptance](milestones/M8_ACCEPTANCE.md).
+
+## M8 contract
+
+Schema 8 adds optional imageEffects and mask to editable raster layers.
+Adjustments are fixed-order per-layer sRGB parameters. The processor evaluates
+color transforms, input/output levels, gamma, master curve, grayscale/inversion,
+Gaussian blur, sharpen, then mask coverage. Neighbor halos are sampled from
+source tiles; blur uses premultiplied RGBA. Source PNGs are immutable.
+Masks use sparse alpha hidden coverage with inversion/density/enable and
+independent paint drafts. Asset reference discovery, clipboard remap, crop,
+archive validation and component asset overrides include mask resources.
+The Adjustments subpanel uses a transient preview; Apply commits one undo
+operation, Cancel drops it, and export/save use committed state. Sixteen Skia
+blend modes are available across scene layers. Processed images and decoded
+tile buffers have bounded caches. SVG flattens the committed effects/mask
+to embedded PNG tiles; EXDESIGN keeps editable parameters.
 
 ## M7 contract
 
@@ -83,7 +99,7 @@ contract for keyboard behavior, style policy and rejection rules.
 
 ## Architecture
 
-TypeScript owns document schema 7 and all command/history state. Vue presents
+TypeScript owns document schema 8 and all command/history state. Vue presents
 that editor; CanvasKit reads it. Rust manages native dialogs, exact-path grants,
 conflict-aware atomic saves and recovery. The EXDESIGN ZIP container remains
 version 1. Files and clipboard fragments share strict archive/resource validation.
@@ -136,7 +152,7 @@ Core editing needs no account, server or runtime CDN.
 Validate the original document-byte hash before parsing/migrating schema 1.
 Validate the original graph before adding guide defaults and verify every
 original resource before replacing live state. New saves use
-schema 7; M0–M6 reject these documents rather than silently dropping new data. The
+schema 8; M0–M7 reject these documents rather than silently dropping new data. The
 container version stays 1. Transport details are in
 [the file format](specifications/FILE_FORMAT.md) and
 [decision 0004](decisions/0004-m1-guides-and-clipboard.md).
@@ -188,17 +204,17 @@ cargo fmt --all -- --check
 pnpm desktop:dev
 ```
 
-The Desktop build workflow runs on M0/M1/M2/M3/M4/M5/M6/M7 feature-branch pushes or manual dispatch.
+The Desktop build workflow runs on M0/M1/M2/M3/M4/M5/M6/M7/M8 feature-branch pushes or manual dispatch.
 It creates Windows x64 EXE/MSI, macOS ARM64/Intel DMG and Linux x64 DEB/AppImage
 artifacts, plus native Linux and Mac ARM64 evidence. No public release is created.
-MSI numeric version `0.8.0.1` maps to application version `0.8.0-alpha.1`.
+MSI numeric version `0.9.0.1` maps to application version `0.9.0-alpha.1`.
 Keep exact JS/Rust clipboard-manager versions aligned at 2.5.0 and preserve the
 existing Tauri 2.12 framework line; the clipboard capability grants only text read
 and text write.
 
 ## Next phase
 
-M8: non-destructive image processing foundation: layer masks, brightness/contrast,
-levels, curves, hue/saturation, filters and expanded compositing. Reuse sparse
-tile storage, bounded per-tile processing, immutable history and schema validation.
-Keep M7's legacy conversions, pixel editing, large-image and platform regressions.
+M9: independent adjustment layers, embedded editable source objects, repair
+tools and more flexible non-destructive processing. Extend M8's per-layer
+effects/mask engine while retaining exact persistence and bounded memory.
+Do not claim Photoshop PSD compatibility until the interchange milestone.

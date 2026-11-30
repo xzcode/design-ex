@@ -188,3 +188,18 @@ No new ZIP entries or manifest version are necessary. The document metadata,
 immutable PNG bytes and references are validated before accepting a load.
 Selection masks, draft strokes and preview state are not serialized. Schemas
 1–6 are strictly validated before migration, and earlier readers reject 7.
+
+
+## Schema 8: per-layer image processing and masks
+
+Editable raster nodes may contain imageEffects and mask. imageEffects
+contains an enabled flag, bounded scalar color/tonal/filter parameters, input
+and output levels, gamma and 2–16 ordered master-curve points with fixed input
+endpoints 0 and 1. mask contains enabled, inverted, density (0–1), and a sparse
+RasterData grid matching the layer pixel dimensions. Mask PNG alpha stores
+hidden coverage; missing tiles have zero coverage. All mask tiles use the
+same canonical bounded PNG format and asset manifest as source raster tiles.
+Mask and source resources are validated and hashed independently.
+The schema admits 16 enumerated blend modes; older schemas retain their
+original three-mode validation. Schemas 1–7 migrate strictly to 8; earlier
+readers reject schema 8. Transient comparison/preview state is not serialized.

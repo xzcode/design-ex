@@ -75,6 +75,13 @@ export class RasterDraft {
    for(let y=t;y<bt;y++)for(let x=l;x<r;x++){const i=(y*tile.width+x)*4;if(tile.data[i+3]&&selectionContains(selection,ox+x+.5,oy+y+.5))visit(ox+x,oy+y,tile.data,i);}
   }
  }
+ /** Fill a bounded selection with opaque hidden coverage for a layer mask.
+  * Transparent regions remain sparse. Reveal uses clearSelection instead. */
+ fillSelection(selection:PixelSelection):void{
+  const b=selectionBounds(selection,this.base),black=[0,0,0,255];
+  if(b.width*b.height*4>RASTER_WORKING_BYTES)throw Error('Mask selection exceeds the working-tile budget');
+  for(let y=b.y;y<b.y+b.height;y++)for(let x=b.x;x<b.x+b.width;x++)if(selectionContains(selection,x+.5,y+.5))this.write(x,y,black,0,1);
+ }
  clearSelection(selection:PixelSelection|null):void{this.forSelection(selection,(x,y,data,i)=>this.write(x,y,data,i,1,true));}
  moveSelection(selection:PixelSelection,dx:number,dy:number):void{
   if(!Number.isInteger(dx)||!Number.isInteger(dy))throw Error('Pixel movement requires integer offsets');if(!dx&&!dy)return;

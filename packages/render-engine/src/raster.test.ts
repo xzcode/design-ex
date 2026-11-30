@@ -111,3 +111,21 @@ describe('M3 real Skia paint and typography',()=>{
   n.text='中文 😀 test';n.textRuns=[];const unicode=renderer.svgTextLines(n);expect(unicode.at(-1)!.end).toBe(n.text.length);
  });
 });
+
+describe('M8 real Skia processed raster and compositing',()=>{
+ it('renders effects, mask and difference blend from editable tiles',async()=>{
+  const {Editor}=await import('@design-ex/editor-core');
+  const {defaultImageEffects}=await import('@design-ex/document-model');
+  const e=new Editor(),id=e.createRasterLayer(4,4,{at:{x:0,y:0}}),draft=e.rasterDraft(id);
+  draft.setTile('0,0',{width:4,height:4,data:Uint8Array.from({length:64},(_,i)=>[51,102,204,255][i%4])});
+  await e.commitRasterDraft(id,draft,e.documentRevision);
+  e.setImageEffects(id,{...defaultImageEffects(),invert:true});
+  const read=(x:number,y:number)=>Array.from(renderer.exportRGBA(e.document,e.assets,{bounds:{x,y,width:1,height:1}}));
+  expect(read(1,1)).toEqual([204,153,51,255]);
+  e.createLayerMask(id);const m=e.rasterDraft(id,'mask');m.stroke({x:1.5,y:1.5},{x:1.5,y:1.5},{mode:'pencil',size:1,hardness:1,opacity:1,color:'#000000'});await e.commitMaskDraft(id,m,e.documentRevision);
+  expect(read(1,1)).toEqual([0,0,0,0]);expect(read(2,1)).toEqual([204,153,51,255]);
+  const base=e.create('rectangle',{width:4,height:4,fill:'#ffffff',cornerRadius:0});e.select([base]);e.reorderSelection('back');
+  e.update(id,{blendMode:'difference'});expect(read(2,1)).toEqual([51,102,204,255]);expect(read(1,1)).toEqual([255,255,255,255]);
+  expect(renderer.diagnostics.processedTileBytes).toBeGreaterThan(0);
+ });
+});
