@@ -88,3 +88,66 @@ test('CanvasKit WebGL: context loss falls back to software and restores',async({
   expect(result.fallback).toBe(true);expect(result.restored).toBe(true);expect(result.overlays).toBe(0);
   expect(result.recovered?.contextLosses).toBe(1);
 });
+
+test('on-demand GPU canvas presents Unicode edits and undo/redo after raster export',async({page})=>{
+  await page.goto('/');
+  await expect(page.locator('.canvas-loading')).toBeHidden({timeout:30000});
+  await expect(page.locator('.canvas-error')).toHaveCount(0);
+  await expect(page.locator('.renderer-status')).toContainText('GPU');
+  const draw=async(tool:string,x:number,y:number,w:number,h:number)=>{
+    await page.getByTestId(`tool-${tool}`).click();
+    const box=(await page.getByTestId('canvas-viewport').boundingBox())!;
+    await page.mouse.move(box.x+x,box.y+y);await page.mouse.down();
+    await page.mouse.move(box.x+x+w,box.y+y+h,{steps:8});await page.mouse.up();
+  };
+  const presented=()=>page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  await draw('rectangle',100,100,180,120);
+  await page.getByTestId('fill-hex').fill('#c75b3a');await page.getByTestId('fill-hex').press('Tab');
+  await page.getByTestId('rasterize').click();await expect(page.getByTestId('layer-raster')).toHaveCount(1);
+  await draw('ellipse',350,100,120,120);
+  await draw('text',100,300,0,0);
+  await page.getByTestId('fill-hex').fill('#ffffff');await page.getByTestId('fill-hex').press('Tab');
+  const field=page.getByTestId('text-content');const original=await field.inputValue();
+  await presented();const before=await page.getByTestId('artwork-canvas').screenshot();
+  const text='Native WebKit · 中文 · مرحبا';
+  await field.fill(text);await field.press('Tab');await presented();
+  const edited=await page.getByTestId('artwork-canvas').screenshot();
+  expect(edited.equals(before),'The displayed canvas must repaint text, not only update the document model.').toBe(false);
+  await page.getByTestId('undo').click();await expect(field).toHaveValue(original);await presented();
+  const undone=await page.getByTestId('artwork-canvas').screenshot();expect(undone).toEqual(before);
+  await page.getByTestId('redo').click();await expect(field).toHaveValue(text);await presented();
+  const redone=await page.getByTestId('artwork-canvas').screenshot();expect(redone).toEqual(edited);
+  await test.info().attach('canvas-before-text-edit',{body:before,contentType:'image/png'});
+  await test.info().attach('canvas-after-text-redo',{body:redone,contentType:'image/png'});
+});
+
+test('GPU presentation coalesces invalidations, settles once and stops while idle',async({page})=>{
+  await page.goto('/');await expect(page.locator('.canvas-loading')).toBeHidden({timeout:30000});
+  await expect(page.locator('.renderer-status')).toContainText('GPU');
+  const result=await page.evaluate(async()=>{
+    const stage=(window as any).__DESIGN_EX__.getStage();
+    const frame=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+    for(let i=0;i<4;i++)await frame();
+    const renderer=stage.getRenderer(),original=renderer.render.bind(renderer);let calls=0;
+    renderer.render=(...args:unknown[])=>{calls++;return original(...args);};
+    try {
+      for(let i=0;i<25;i++)stage.schedule();
+      for(let i=0;i<4;i++)await frame();
+      const burstCalls=calls;
+      await new Promise(resolve=>setTimeout(resolve,180));
+      const idleCalls=calls;
+      calls=0;
+      for(let i=0;i<6;i++){stage.schedule();await frame();}
+      for(let i=0;i<4;i++)await frame();
+      const movingCalls=calls;
+      await new Promise(resolve=>setTimeout(resolve,180));
+      return {burstCalls,idleCalls,movingCalls,afterMovingIdleCalls:calls};
+    } finally {renderer.render=original;}
+  });
+  expect(result.burstCalls).toBe(2);
+  expect(result.idleCalls).toBe(2);
+  expect(result.movingCalls).toBeLessThanOrEqual(7);
+  expect(result.movingCalls).toBeGreaterThanOrEqual(6);
+  expect(result.afterMovingIdleCalls).toBe(result.movingCalls);
+  await test.info().attach('bounded-presentation-scheduler',{body:JSON.stringify(result,null,2),contentType:'application/json'});
+});

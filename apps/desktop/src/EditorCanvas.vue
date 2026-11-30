@@ -13,6 +13,7 @@ const wrapper=ref<HTMLElement>();const canvas=ref<HTMLCanvasElement>();
 const viewport=reactive({x:80,y:80,zoom:1});const size=reactive({width:1,height:1});
 const loading=ref(true),failure=ref(''),space=ref(false);const marquee=ref<Bounds|null>(null);
 let renderer:Renderer|undefined,resizeObserver:ResizeObserver,animation=0,initGeneration=0,disposed=false;
+let renderGeneration=0,lastDrawnGeneration=-1;
 interface Drag {kind:'pan'|'move'|'draw'|'marquee'|'resize'|'rotate';start:Point;last:Point;initial:Point;nodes:SceneNode[];id?:string;corner?:number;inverse?:Matrix;center?:Point;angle?:number;selection?:string[];frameHit?:string;bounds?:Bounds;pointerId:number}
 let drag:Drag|null=null;
 const gridColors:Record<string,string>={black:'#2f333b',gray:'#414652',white:'#bbc2cf',soft:'#b2aea3'};
@@ -31,11 +32,23 @@ const outlines=computed(()=>selected.value.map(id=>{
 const single=computed(()=>outlines.value.length===1?outlines.value[0]:null);
 const rotatePoint=computed(()=>{if(!single.value)return null;const p=single.value.points;const x=(p[0].x+p[1].x)/2,y=(p[0].y+p[1].y)/2,dx=p[1].x-p[0].x,dy=p[1].y-p[0].y,l=Math.hypot(dx,dy)||1;return {x:x+dy/l*28,y:y-dx/l*28,base:{x,y}};});
 const labels=computed(()=>doc.value.nodes[props.editor.pageId]?.children.map(id=>doc.value.nodes[id]).filter(n=>n.type==='frame'&&n.visible).map(n=>({id:n.id,name:n.name,p:screen(applyMatrix(worldMatrix(doc.value,n.id),{x:0,y:0}))}))??[]);
-function schedule(){if(animation||disposed)return;animation=requestAnimationFrame(()=>{animation=0;if(!renderer)return;try{renderer.render(doc.value,props.editor.assets,viewport,{pageId:props.editor.pageId,background:colors[props.theme],grid:true,gridColor:gridColors[props.theme]});emit('status',{...renderer.diagnostics,backend:renderer.backend});}catch(e){failure.value=String(e);}});}
+function renderFrame(){
+ animation=0;if(!renderer||disposed)return;
+ const activeRenderer=renderer,generation=renderGeneration,settling=generation===lastDrawnGeneration;
+ try{
+  activeRenderer.render(doc.value,props.editor.assets,viewport,{pageId:props.editor.pageId,background:colors[props.theme],grid:true,gridColor:gridColors[props.theme]});
+  lastDrawnGeneration=generation;emit('status',{...activeRenderer.diagnostics,backend:activeRenderer.backend});
+  // WebKit can present the previous WebGL buffer when an on-demand draw is the
+  // final frame. Submit one matching frame after the latest change. Continuous
+  // gestures still coalesce to one draw per animation frame; idle stops here.
+  if(!disposed&&renderer===activeRenderer&&activeRenderer.backend==='gpu'&&!settling&&!animation)animation=requestAnimationFrame(renderFrame);
+ }catch(e){failure.value=String(e);}
+}
+function schedule(){if(disposed)return;renderGeneration++;if(!animation)animation=requestAnimationFrame(renderFrame);}
 function measure(){if(!wrapper.value)return;const b=wrapper.value.getBoundingClientRect();size.width=b.width;size.height=b.height;renderer?.resize(b.width,b.height,window.devicePixelRatio||1);schedule();}
 async function initialize(){
  const gen=++initGeneration;loading.value=true;failure.value='';renderer?.dispose();renderer=undefined;
- try{const next=await initRenderer(canvas.value!,{wasmUrl:'/wasm/canvaskit.wasm',fontUrls:['/fonts/NotoSans-Regular.ttf','/fonts/NotoSansCJKsc-Regular.otf','/fonts/NotoSansArabic-Regular.ttf'],backend:props.backend,onStatus:s=>{if(gen===initGeneration){emit('status',{...s});if(s.state==='error')failure.value=s.message||t('renderingError');}}});
+ try{const next=await initRenderer(canvas.value!,{wasmUrl:'/wasm/canvaskit.wasm',fontUrls:['/fonts/NotoSans-Regular.ttf','/fonts/NotoSansCJKsc-Regular.otf','/fonts/NotoSansArabic-Regular.ttf'],backend:props.backend,onStatus:s=>{if(gen===initGeneration){emit('status',{...s});if(s.state==='ready'&&renderer)schedule();if(s.state==='error')failure.value=s.message||t('renderingError');}}});
  if(disposed||gen!==initGeneration){next.dispose();return;}renderer=next;loading.value=false;measure();schedule();
  }catch(e){if(gen===initGeneration){failure.value=String(e);loading.value=false;}}
 }

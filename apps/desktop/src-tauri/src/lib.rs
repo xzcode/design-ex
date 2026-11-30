@@ -82,6 +82,46 @@ fn fit_initial_window(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+const REQUEST_QUIT: &str = "design-ex-request-quit";
+
+fn request_main_window_close(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        if let Err(error) = window.close() {
+            eprintln!("Could not request workbench close: {error}");
+        }
+    } else {
+        app.exit(0);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn guarded_macos_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem};
+
+    let menu = Menu::default(app)?;
+    let items = menu.items()?;
+    // In the pinned Tauri default menu, the application submenu is first and
+    // its final item is the predefined Quit action. That action calls Cocoa's
+    // terminate: directly, bypassing a cancellable Tauri exit request.
+    let app_menu = items
+        .first()
+        .and_then(|item| item.as_submenu())
+        .ok_or_else(|| std::io::Error::other("Missing default application menu"))?;
+    let entries = app_menu.items()?;
+    let quit = entries
+        .last()
+        .and_then(|item| item.as_predefined_menuitem())
+        .ok_or_else(|| std::io::Error::other("Missing default Quit menu item"))?;
+    let guarded_quit =
+        MenuItem::with_id(app, REQUEST_QUIT, quit.text()?, true, Some("CmdOrCtrl+Q"))?;
+    app_menu.remove_at(entries.len() - 1)?;
+    app_menu.append(&guarded_quit)?;
+    Ok(menu)
+}
+
 fn recovery_store(app: &AppHandle) -> Result<RecoveryStore, String> {
     app.path()
         .app_local_data_dir()
@@ -282,7 +322,7 @@ async fn recovery_clear(app: AppHandle, state: State<'_, NativeState>) -> Result
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             // M0 has one active document/recovery slot. A second launch focuses
             // this workbench rather than allowing concurrent recovery writers.
@@ -294,6 +334,11 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .manage(NativeState::default())
+        .on_menu_event(|app, event| {
+            if event.id().as_ref() == REQUEST_QUIT {
+                request_main_window_close(app);
+            }
+        })
         .setup(|app| {
             if let Err(error) = fit_initial_window(app.handle()) {
                 eprintln!("Could not fit the initial window to the display: {error}");
@@ -308,7 +353,23 @@ pub fn run() {
             recovery_save,
             recovery_load,
             recovery_clear,
-        ])
-        .run(tauri::generate_context!())
-        .expect("Design EX desktop failed to start");
+        ]);
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(guarded_macos_menu);
+
+    builder
+        .build(tauri::generate_context!())
+        .expect("Design EX desktop failed to start")
+        .run(|app, event| {
+            if let tauri::RunEvent::ExitRequested { api, .. } = event {
+                if app.get_webview_window("main").is_some() {
+                    api.prevent_exit();
+                    // close() queues a CloseRequested event; the existing JS
+                    // Save/Discard/Cancel handler remains the only authority.
+                    // Destroyed removes the window before final-window exit,
+                    // so that subsequent exit is allowed without recursion.
+                    request_main_window_close(app);
+                }
+            }
+        });
 }

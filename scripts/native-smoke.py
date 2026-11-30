@@ -220,6 +220,15 @@ class Driver:
         path.write_bytes(data)
         return data
 
+    def window_closed(self):
+        try:
+            return not self.call("GET", "/window/handles")
+        except WebDriverError as error:
+            # Closing the final Tauri window can also end its automation session.
+            if any(message in str(error).lower() for message in ("no such window", "invalid session id", "disconnected", "not connected")):
+                return True
+            raise
+
     def close(self):
         if self.session:
             try:
@@ -459,6 +468,43 @@ def main():
             report["nativeIpc"]["clearConfirmed"] = True
             report["recovery"]["newProcessRestorePassed"] = True
             assert driver.count('[role="alert"]') == 0, driver.script("return document.body.innerText")
+            # Crash recovery and an explicit Discard have different lifecycles.
+            # Create a fresh recoverable edit, then exercise the actual close UI.
+            close_name = "Close lifecycle check"
+            driver.fill('[data-testid="node-name"]', close_name)
+            driver.click('[data-testid="tool-select"]')
+            close_recovery = latest_recovery(driver)
+            with zipfile.ZipFile(io.BytesIO(close_recovery)) as archive:
+                close_document = json.loads(archive.read("document.json"))
+            assert any(node.get("name") == close_name for node in close_document["nodes"].values()), "Close test recovery did not contain the fresh edit"
+            driver.click(".window-close")
+            wait_until(lambda: driver.count('[data-testid="discard-changes"]') == 1, "dirty-close confirmation")
+            driver.click('[data-testid="cancel-changes"]')
+            wait_until(lambda: driver.count('[data-testid="discard-changes"]') == 0, "cancelled close dialog")
+            assert driver.value('[data-testid="node-name"]') == close_name
+            assert driver.value('[data-testid="text-content"]') == TEXT
+            assert bytes(driver.invoke("recovery_load")) == close_recovery, "Cancel changed recovery bytes"
+            report["closeLifecycle"] = {"cancelRetainedDocument": True, "cancelRetainedRecovery": True}
+            driver.screenshot(output / "native-close-cancel.png")
+            driver.click(".window-close")
+            wait_until(lambda: driver.count('[data-testid="discard-changes"]') == 1, "second dirty-close confirmation")
+            try:
+                driver.click('[data-testid="discard-changes"]')
+            except (WebDriverError, urllib.error.URLError, ConnectionError, TimeoutError) as error:
+                # The window may disappear before the click response arrives.
+                # The independent window/file checks below must still succeed.
+                report["closeLifecycle"]["closeResponse"] = str(error)
+            wait_until(driver.window_closed, "native window closed after Discard", 20)
+            wait_until(lambda: not list((profile / "data").rglob("recovery.exdesign")), "Discard removed native recovery", 20)
+            report["closeLifecycle"]["discardClosedWindow"] = True
+            report["closeLifecycle"]["discardRemovedRecoveryFile"] = True
+            driver.close()
+            driver = Driver(binary, env, output, 3)
+            wait_ready(driver)
+            assert all(driver.count(f'[data-testid="layer-{kind}"]') == 0 for kind in ("raster", "ellipse", "text")), "Discarded work reappeared on launch"
+            assert driver.invoke("recovery_load") is None
+            report["closeLifecycle"]["nextProcessStartedEmpty"] = True
+            driver.screenshot(output / "native-after-discard.png")
             assert all(item["completed"] for item in report["frameBarriers"].values()), "Native requestAnimationFrame failed the bounded two-frame liveness check"
             assert report["presentation"]["editedCanvasChanged"], "Native canvas pixels stayed unchanged after text edit and redo; inspect fit/CPU diagnostic captures"
             report["claims"]["nativeLinuxWebKit"] = True
