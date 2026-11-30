@@ -319,7 +319,7 @@ def validate_recovery(data, output):
         document_bytes = archive.read("document.json")
         document = json.loads(document_bytes)
         assert hashlib.sha256(document_bytes).hexdigest() == manifest["documentSha256"]
-        assert document["schemaVersion"] == 3, "Recovery must persist current schema"
+        assert document["schemaVersion"] == 4, "Recovery must persist current schema"
         assert manifest["version"] == 1, "M1 retains the EXDESIGN container version"
         nodes = list(document["nodes"].values())
         counts = {kind: sum(node["type"] == kind for node in nodes) for kind in ("ellipse", "text", "raster")}
@@ -525,6 +525,48 @@ def exercise_m3(driver, output):
     return {"gradientStopPersisted": True, "gradientHandleUndo": True, "paragraphFormatPersisted": True}
 
 
+def exercise_m4(driver, output):
+    # Start a new isolated design without relying on the M2/M3 artwork.
+    driver.click('[data-testid="file-menu"]')
+    driver.click('[data-testid="new-document"]')
+    wait_until(lambda: driver.count('[data-testid="discard-changes"]') == 1, "new M4 document confirmation")
+    driver.click('[data-testid="discard-changes"]')
+    wait_until(lambda: driver.count(".layer-row") == 0, "empty M4 document")
+    driver.draw("frame", 70, 80, 450, 340)
+    driver.draw("rectangle", 120, 140, 90, 60)
+    driver.draw("ellipse", 260, 200, 80, 70)
+    driver.click('[data-testid="layer-frame"]')
+    driver.click('[data-testid="add-auto-layout"]')
+    driver.click('[data-testid="layout-horizontal"]')
+    driver.fill('[data-testid="layout-gap"]', "20")
+    driver.click('[data-testid="layer-frame"]')
+    def layout_doc(d):
+        frames = [n for n in d["nodes"].values() if n["type"] == "frame" and n.get("layout",{}).get("direction") == "horizontal" and n["layout"]["gap"] == 20]
+        return len(frames)==1 and len(frames[0]["children"])==2
+    data = latest_recovery(driver, layout_doc, require_m1=False)
+    d=archive_document(data)
+    f=next(n for n in d["nodes"].values() if n["type"]=="frame")
+    a,b=[d["nodes"][id] for id in f["children"]]
+    assert a["transform"][4:]==[12,12], "M4 starting padding not applied"
+    assert abs(b["transform"][4]-(12+a["width"]+20)) < 1e-5, "M4 gap not applied"
+    driver.click('[data-testid="layer-ellipse"]')
+    driver.click('[data-testid="layout-size-width"] option[value="fill"]')
+    def fill_doc(d):
+        n=d["nodes"].get(b["id"],{})
+        frame=d["nodes"].get(f["id"],{})
+        return n.get("layoutItem",{}).get("width")=="fill" and abs(n["width"]-(frame["width"]-24-a["width"]-20))<1e-5
+    latest_recovery(driver, fill_doc, require_m1=False)
+    driver.click('[data-testid="layout-earlier"]')
+    latest_recovery(driver, lambda d: d["nodes"].get(f["id"],{}).get("children")==[b["id"],a["id"]], require_m1=False)
+    driver.click('[data-testid="undo"]')
+    latest_recovery(driver, lambda d: d["nodes"].get(f["id"],{}).get("children")==[a["id"],b["id"]], require_m1=False)
+    driver.click('[data-testid="layer-frame"]')
+    driver.frame_barrier()
+    driver.screenshot(output / "native-m4-layout.png")
+    assert driver.count('[role="alert"]')==0, driver.script("return document.body.innerText")
+    return {"autoLayoutPersisted":True,"fillSizingPersisted":True,"reorderUndo":True}
+
+
 def wait_ready(driver, recovery=False):
     wait_until(lambda: driver.count('[data-testid="canvas-viewport"]') == 1, "native application DOM", 60)
     wait_until(lambda: driver.count(".canvas-loading") == 0, "native CanvasKit startup", 60)
@@ -693,6 +735,7 @@ def main():
             driver.screenshot(output / "native-after-discard.png")
             report["m2"] = exercise_m2(driver, output)
             report["m3"] = exercise_m3(driver, output)
+            report["m4"] = exercise_m4(driver, output)
             assert all(item["completed"] for item in report["frameBarriers"].values()), "Native requestAnimationFrame failed the bounded two-frame liveness check"
             assert report["presentation"]["editedCanvasChanged"], "Native canvas pixels stayed unchanged after text edit and redo; inspect fit/CPU diagnostic captures"
             report["claims"]["nativeLinuxWebKit"] = True

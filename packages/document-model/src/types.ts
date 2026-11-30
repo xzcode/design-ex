@@ -1,4 +1,5 @@
-/** Serializable Design EX schema v3. Document coordinates are logical CSS pixels. */
+/** Serializable Design EX schema v4. Document coordinates are logical CSS pixels. */
+import type { FrameLayout, LayoutItem, FrameConstraints } from './layout';
 import type { FillGradient, CharacterStyle, ParagraphFormat, TextRun } from './styles';
 export type Matrix = [number, number, number, number, number, number];
 export interface Point { x: number; y: number }
@@ -33,6 +34,10 @@ export interface SceneNode {
   characterStyle?: CharacterStyle;
   paragraphFormat?: ParagraphFormat;
   textRuns?: TextRun[];
+  /** M4 layout configuration; resolved geometry is stored in the node. */
+  layout?: FrameLayout;
+  layoutItem?: LayoutItem;
+  constraints?: FrameConstraints;
   fillRule?: 'nonzero' | 'evenodd';
   pathData?: string;
   assetId?: string;
@@ -49,7 +54,7 @@ export interface AssetDescriptor {
   sha256: string;
 }
 export interface DesignDocument {
-  schemaVersion: 3;
+  schemaVersion: 4;
   id: string;
   name: string;
   colorSpace: 'srgb';

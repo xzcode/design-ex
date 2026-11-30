@@ -8,9 +8,17 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 共用的文档、命令和渲染基础上加入日常矢量排版与组织能力，核心编辑无需账号、服务端
 或运行时 CDN。
 
-> **M3 预览版 · 0.4.0-alpha.1。** 详见 [M3 验收记录](docs/milestones/M3_ACCEPTANCE.md)。
-> [M2](docs/milestones/M2_ACCEPTANCE.md)、[M1](docs/milestones/M1_ACCEPTANCE.md)
-> 与 [M0](docs/milestones/M0_ACCEPTANCE.md) 保留历史验证证据。
+> **M4 预览版 · 0.5.0-alpha.1。** 详见 [M4 验收记录](docs/milestones/M4_ACCEPTANCE.md)。
+> [M3](docs/milestones/M3_ACCEPTANCE.md)、[M2](docs/milestones/M2_ACCEPTANCE.md)、
+> [M1](docs/milestones/M1_ACCEPTANCE.md) 与 [M0](docs/milestones/M0_ACCEPTANCE.md) 保留历史证据。
+
+## M4 新增能力
+
+- 8 种画板预设、自定义和嵌套画板。
+- 横向/纵向自动布局、间距、四边内边距、对齐与分布。
+- 固定、适应内容、填充容器尺寸，最小/最大尺寸与绝对定位、响应式约束。
+- Shift+A 将相邻选中图层包裹为自动布局；在画布拖动子对象调整顺序。
+- 文档结构 4，从结构 1–3 严格校验后迁移。布局和实际几何尺寸共享撤销历史。
 
 ## M3 新增能力
 
@@ -115,7 +123,7 @@ TypeScript 编辑器是唯一文档数据源；Vue 负责界面，Rust 负责原
 
 ## 后续阶段
 
-M3 加入富文本、渐变与 SVG 交换。下一阶段 M4 加入自动布局、组件、
+M3 加入富文本、渐变与 SVG 交换。M4 已加入自动布局、组件、
 原型、专业位图处理、格式兼容、游戏资源、插件/MCP 和多人协作。
 PSD、CMYK/高色深以及实时协作仍属于后续阶段。
 

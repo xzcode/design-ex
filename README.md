@@ -9,9 +9,18 @@ Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
 to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M3 preview · 0.4.0-alpha.1.** See [M3 acceptance](docs/milestones/M3_ACCEPTANCE.md).
-> Historical [M2](docs/milestones/M2_ACCEPTANCE.md), [M1](docs/milestones/M1_ACCEPTANCE.md)
-> and [M0](docs/milestones/M0_ACCEPTANCE.md) evidence remains available.
+> **M4 preview · 0.5.0-alpha.1.** See [M4 acceptance](docs/milestones/M4_ACCEPTANCE.md).
+> Earlier [M3](docs/milestones/M3_ACCEPTANCE.md), [M2](docs/milestones/M2_ACCEPTANCE.md),
+> [M1](docs/milestones/M1_ACCEPTANCE.md) and [M0](docs/milestones/M0_ACCEPTANCE.md)
+> evidence remains available.
+
+## What M4 adds
+
+- Eight frame presets and custom/nested frame drawing.
+- Horizontal/vertical auto layout, gap, four-sided padding, alignment and distribution.
+- Fixed, hug and fill sizing, min/max, absolute positioning, and nested responsive constraints.
+- Wrap adjacent selections in auto layout (Shift+A); drag to reorder flow children.
+- Schema 4 with validated migration from versions 1–3. Layout and resolved geometry share undo history.
 
 ## What M3 adds
 
@@ -134,8 +143,8 @@ through native IPC.
 ## Scope and next steps
 
 M2 delivered pen/node editing and boolean operations; M3 adds rich typography,
-gradients and SVG interchange. Later
-milestones add layout/components, prototypes, professional raster operations,
+gradients and SVG interchange. M4 adds responsive layout. Later
+milestones add components, prototypes, professional raster operations,
 interchange, game-asset workflows, plugins/MCP and collaboration. PSD support,
 CMYK/high-bit-depth editing and real-time collaboration remain future work.
 

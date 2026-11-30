@@ -136,3 +136,13 @@ are optional: vector fillGradient, path fillRule, and text characterStyle, parag
 textRuns. Text ranges are sorted, non-overlapping, bounded UTF-16 code-point ranges.
 Gradient positions are normalized local coordinates with 2–32 sorted finite stops. Older
 editors reject schema 3; no lossy downgrade is provided.
+
+## M4 document schema 4
+
+The ZIP container remains version 1. Strictly validate schema 1/2/3 before migrating
+to 4. Frames may store layout (direction/gap/padding/align/justify); objects may
+store layoutItem (flow/absolute, fixed/hug/fill, min/max) and constraints (horizontal/
+vertical anchor rules). Validate known fields, finite values and min/max ordering.
+Resolved dimensions/transforms are stored with layout metadata so reopening and
+undo restore exact geometry. Older readers reject schema 4. SVG exports the resolved
+geometry, not the live layout policy.

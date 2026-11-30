@@ -3,7 +3,7 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } 
 import { useI18n } from 'vue-i18n';
 import { Editor } from '@design-ex/editor-core';
 import { initRenderer, type Renderer } from '@design-ex/render-engine';
-import { applyMatrix, invert, multiply, worldMatrix, nodeBounds, documentBounds, localBounds, boundsCorners, unionBounds, topLevelSelection, descendants, boxSelect, hitTest, effectiveState, identity, drawBounds, shapeGeometry, collectSnapTargets, snapPoint, snapBounds, editableContours, mapContours, serializePath, pathPatch, moveAnchor, moveControl, setAnchorMode, splitSegment, nearestSegment, pathKinds } from '@design-ex/document-model';
+import { applyMatrix, invert, multiply, worldMatrix, nodeBounds, documentBounds, localBounds, boundsCorners, unionBounds, topLevelSelection, descendants, boxSelect, hitTest, effectiveState, identity, drawBounds, shapeGeometry, collectSnapTargets, snapPoint, snapBounds, editableContours, mapContours, serializePath, pathPatch, moveAnchor, moveControl, setAnchorMode, splitSegment, nearestSegment, pathKinds, isFlowChild, layoutBox } from '@design-ex/document-model';
 import type { Point, Matrix, SceneNode, Bounds, NodeKind, ShapeTool, SnapTargets, SnapLine, SnapAxis, Anchor, Contour, PathAddress, BooleanOperation, FillGradient } from '@design-ex/document-model';
 
 export type Tool = 'select' | 'frame' | 'rectangle' | 'ellipse' | 'path' | 'text' | 'hand' | 'line' | 'arrow' | 'triangle' | 'polygon' | 'star' | 'pen' | 'nodes' | 'gradient';
@@ -19,6 +19,11 @@ const { t } = useI18n();
 const wrapper = ref<HTMLElement>(), canvas = ref<HTMLCanvasElement>();
 const viewport = reactive({ x: 80, y: 80, zoom: 1 }), size = reactive({ width: 1, height: 1 });
 const loading = ref(true), failure = ref(''), space = ref(false), marquee = ref<Bounds | null>(null);
+const layoutInsertion=ref<{a:Point;b:Point}|null>(null);
+function layoutInsertionPoints(a:Point,b:Point):string{
+ const dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy)||1,x=-dy/length*1.5,y=dx/length*1.5;
+ return [{x:a.x+x,y:a.y+y},{x:b.x+x,y:b.y+y},{x:b.x-x,y:b.y-y},{x:a.x-x,y:a.y-y}].map(p=>p.x+','+p.y).join(' ');
+}
 const snapLines = ref<SnapLine[]>([]), activeGuide = ref<string | null>(null), hoveredGuide = ref<string | null>(null), guideOutside = ref(false), editingGroup = ref<string | null>(null);
 let renderer: Renderer | undefined, resizeObserver: ResizeObserver, animation = 0, initGeneration = 0, disposed = false;
 let renderGeneration = 0, lastDrawnGeneration = -1;
@@ -28,7 +33,7 @@ interface Drag {
  id?: string; corner?: number; inverse?: Matrix; basis?: Matrix; center?: Point; angle?: number; handleOffset?: Point;
  selection?: string[]; frameHit?: string; bounds?: Bounds; targets?: SnapTargets;
  initialTransforms?: Record<string, Matrix>; drawTool?: Tool; guideAxis?: SnapAxis;
- duplicateRequested?: boolean; duplicated?: boolean; moved?: boolean;
+ duplicateRequested?: boolean; duplicated?: boolean; moved?: boolean; layoutParent?:string;
 }
 let drag: Drag | null = null, gestureTransaction = false;
 const shapeTools = new Set<Tool>(['line', 'arrow', 'triangle', 'polygon', 'star', 'path']);
@@ -152,6 +157,10 @@ function handlePathKey(e:KeyboardEvent):boolean{
  return false;
 }
 watch(()=>pathNode.value?.id,()=>{pathAnchor.value=null;});
+const layoutOverlay=computed(()=>{
+ const n=selected.value.length===1?doc.value.nodes[selected.value[0]]:null;if(!n?.layout)return null;
+ const p=n.layout.padding,m=worldMatrix(doc.value,n.id);return boundsCorners({x:p.left,y:p.top,width:Math.max(0,n.width-p.left-p.right),height:Math.max(0,n.height-p.top-p.bottom)}).map(q=>screen(applyMatrix(m,q)));
+});
 const gradientNode=computed(()=>{const n=selected.value.length===1?doc.value.nodes[selected.value[0]]:null;return props.tool==='gradient'&&n?.fillGradient?n:null;});
 const gradientHandles=computed(()=>{const n=gradientNode.value;if(!n)return null;const m=worldMatrix(doc.value,n.id),g=n.fillGradient!,map=(p:Point)=>screen(applyMatrix(m,{x:p.x*n.width,y:p.y*n.height}));return {start:map(g.start),end:map(g.end),stops:g.stops.map(s=>({...s,p:map({x:g.start.x+(g.end.x-g.start.x)*s.offset,y:g.start.y+(g.end.y-g.start.y)*s.offset})}))};});
 let gradientDrag:{id:string;side:'start'|'end';original:FillGradient;inverse:Matrix;offset:Point;width:number;height:number;pointerId:number}|null=null;
@@ -285,8 +294,8 @@ function doubleClick(e: MouseEvent) {
  if (hit && doc.value.nodes[hit].type === 'text') { select([hit]); emit('editText', hit); }
  if(hit&&doc.value.nodes[hit].type==='path'){select([hit]);emit('tool','nodes');}
 }
-function chooseParent(p: Point, type: Tool): string {
- if (type === 'frame') return props.editor.pageId;
+function chooseParent(p: Point, type: Tool, nested=false): string {
+ if (type === 'frame'&&!nested) return props.editor.pageId;
  if (editingGroup.value && doc.value.nodes[editingGroup.value] && !effectiveState(doc.value, editingGroup.value).locked) return editingGroup.value;
  const hit = hitTest(doc.value, props.editor.pageId, p, 0); let n = hit ? doc.value.nodes[hit] : undefined;
  while (n) { if (n.type === 'frame' && !effectiveState(doc.value, n.id).locked) return n.id; n = n.parentId ? doc.value.nodes[n.parentId] : undefined; }
@@ -299,7 +308,7 @@ function finishGesture() { props.editor.commitTransaction(); gestureTransaction 
 function beginMove(e: PointerEvent, p: Point, label = 'Move') {
  const nodes = snapshotNodes(); if (!nodes.length) return;
  beginGesture(e.altKey ? 'Duplicate and move' : label);
- drag = { kind: 'move', start: world(p), last: p, initial: p, nodes, pointerId: e.pointerId, bounds: unionBounds(nodes.map(n => nodeBounds(doc.value, n.id))), initialTransforms: snapshotTransforms(nodes), duplicateRequested: e.altKey };
+ drag = { kind: 'move', start: world(p), last: p, initial: p, nodes, pointerId: e.pointerId, bounds: unionBounds(nodes.map(n => nodeBounds(doc.value, n.id))), initialTransforms: snapshotTransforms(nodes), duplicateRequested: e.altKey, layoutParent:nodes.length===1&&isFlowChild(doc.value.nodes,nodes[0].id)?nodes[0].parentId!:undefined };
 }
 function operationFailed(error: unknown) { cancel(); emit('error', error instanceof Error ? error.message : String(error)); }
 function pointerDown(e: PointerEvent) {
@@ -329,7 +338,7 @@ function pointerDown(e: PointerEvent) {
    return;
   }
   const targets = snapTargets(), start = snapPoint(w, targets, viewport.zoom, { disabled: bypass(e) });
-  const parentId = chooseParent(w, props.tool), basis = worldMatrix(doc.value, parentId), inverse = invert(basis), local = applyMatrix(inverse, start.point);
+  const parentId = chooseParent(w, props.tool, e.ctrlKey||e.metaKey), basis = worldMatrix(doc.value, parentId), inverse = invert(basis), local = applyMatrix(inverse, start.point);
   beginGesture('Create object');
   const opts: Partial<SceneNode> = { parentId, name: t(props.tool), transform: [1, 0, 0, 1, local.x, local.y], width: 1, height: 1 };
   if (shapeTools.has(props.tool)) Object.assign(opts, shapeGeometry(props.tool as ShapeTool, local, local, { sides: props.polygonSides, points: props.starPoints }));
@@ -392,6 +401,19 @@ function pointerMove(e: PointerEvent) {
    if (!d.moved && Math.hypot(p.x - d.initial.x, p.y - d.initial.y) < 2) return;
    d.moved = true;
    if (d.duplicateRequested && !d.duplicated) { ed.duplicateSelection({ x: 0, y: 0 }); d.nodes = snapshotNodes(); d.initialTransforms = snapshotTransforms(d.nodes); d.duplicated = true; emit('select', [...ed.selection]); }
+   if(d.layoutParent&&d.nodes.length===1){
+    const current=ed.document,n=current.nodes[d.nodes[0].id],parent=current.nodes[d.layoutParent];
+    if(n&&parent?.layout&&isFlowChild(current.nodes,n.id)){
+     const local=applyMatrix(invert(worldMatrix(current,parent.id)),w),horizontal=parent.layout.direction==='horizontal',axis=horizontal?'x':'y',extent=horizontal?'width':'height';
+     const siblings=parent.children.filter(id=>id!==n.id&&current.nodes[id].visible&&isFlowChild(current.nodes,id));
+     const index=siblings.filter(id=>{const b=layoutBox(current.nodes,id);return local[axis]>b[axis]+b[extent]/2;}).length;
+     ed.reorderLayoutChild(n.id,index);
+     const after=ed.document,b=layoutBox(after.nodes,n.id),matrix=worldMatrix(after,parent.id),screenPoint=(p:Point)=>screen(applyMatrix(matrix,p));
+     layoutInsertion.value=horizontal?{a:screenPoint({x:b.x,y:0}),b:screenPoint({x:b.x,y:parent.height})}:{a:screenPoint({x:0,y:b.y}),b:screenPoint({x:parent.width,y:b.y})};
+     snapLines.value=[];return;
+    }
+   }
+   if(d.nodes.some(n=>isFlowChild(ed.document.nodes,n.id)))return;
    d.targets ??= snapTargets(d.nodes.map(n => n.id));
    let dx = w.x - d.start.x, dy = w.y - d.start.y, axes: SnapAxis[] = ['x', 'y'];
    if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) { dy = 0; axes = ['x']; } else { dx = 0; axes = ['y']; } }
@@ -434,7 +456,7 @@ function pointerUp(e: PointerEvent) {
    finishGesture(); returnToSelect = true;
   } else if (d.kind === 'guide') { if (outsideCanvas(p)) { ed.removeGuide(d.id!); activeGuide.value = null; } finishGesture(); }
   else if (['move', 'resize', 'rotate'].includes(d.kind)) finishGesture();
-  drag = null; marquee.value = null; snapLines.value = []; guideOutside.value = false;
+  drag = null; layoutInsertion.value=null; marquee.value = null; snapLines.value = []; guideOutside.value = false;
   if (wrapper.value?.hasPointerCapture(e.pointerId)) wrapper.value.releasePointerCapture(e.pointerId);
   if (returnToSelect) emit('tool', 'select');
  } catch (error) { operationFailed(error); }
@@ -445,7 +467,7 @@ function cancel() {
  const pointerId = drag?.pointerId;
  if (gestureTransaction && props.editor.inTransaction) props.editor.cancelTransaction();
  gestureTransaction = false;
- drag = null; marquee.value = null; snapLines.value = []; guideOutside.value = false;
+ drag = null; layoutInsertion.value=null; marquee.value = null; snapLines.value = []; guideOutside.value = false;
  if (activeGuide.value && !pageGuides.value.some(g => g.id === activeGuide.value)) activeGuide.value = null;
  if (pointerId !== undefined && wrapper.value?.hasPointerCapture(pointerId)) wrapper.value.releasePointerCapture(pointerId);
 }
@@ -571,6 +593,8 @@ defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => r
     <circle v-for="(stop,i) in gradientHandles.stops" :key="i" :cx="stop.p.x" :cy="stop.p.y" r="3" :fill="stop.color" class="gradient-stop-dot"/>
     <circle v-for="side in (['start','end'] as const)" :key="side" :cx="gradientHandles[side].x" :cy="gradientHandles[side].y" r="6" class="path-control interactive gradient-handle" :data-testid="`gradient-handle-${side}`" @pointerdown.stop="startGradientHandle($event,side)"/>
    </g>
+   <polygon v-if="layoutOverlay&&tool==='select'" :points="layoutOverlay.map(p=>p.x+','+p.y).join(' ')" class="layout-padding-outline" data-testid="layout-padding-overlay"/>
+   <polygon v-if="layoutInsertion" :points="layoutInsertionPoints(layoutInsertion.a,layoutInsertion.b)" class="layout-insertion-line" data-testid="layout-insertion"/>
    <rect v-if="marquee" v-bind="marquee" class="marquee" />
   </svg>
   <div v-if="showGuides && guideLabel" class="guide-coordinate" :class="{ removing: guideOutside }" :style="guideLabel.axis === 'x' ? { left: `${guideLabel.pixel + 7}px`, top: `${rulerInset + 6}px` } : { left: `${rulerInset + 6}px`, top: `${guideLabel.pixel + 7}px` }" data-testid="guide-coordinate">{{ guideLabel.axis.toUpperCase() }} {{ Math.round(guideLabel.position * 100) / 100 }}</div>
@@ -597,4 +621,4 @@ defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => r
 <style scoped>
 .canvas-ruler{position:absolute;z-index:9;background:var(--panel);color:var(--muted);touch-action:none;user-select:none}.canvas-ruler line{stroke:var(--border-strong);stroke-width:1}.canvas-ruler text{fill:currentColor;font-size:9px;font-family:var(--font-mono);pointer-events:none}.horizontal-ruler{top:0;left:0;border-bottom:1px solid var(--border);cursor:ns-resize}.vertical-ruler{top:0;left:0;border-right:1px solid var(--border);cursor:ew-resize}.ruler-corner{position:absolute;top:0;left:0;width:22px;height:22px;background:var(--panel);z-index:10;border-right:1px solid var(--border);border-bottom:1px solid var(--border)}.page-guide{stroke:#25a9c1;stroke-width:1;fill:none;pointer-events:none;vector-effect:non-scaling-stroke}.page-guide.active{stroke:#56d8ed}.page-guide.locked{stroke-dasharray:5 3;opacity:.7}.page-guide.removing{stroke:var(--danger);stroke-dasharray:4 3}.guide-hit{stroke:transparent;stroke-width:10;fill:none}.snap-line{stroke:#e16d99;stroke-width:1;stroke-dasharray:3 2;pointer-events:none;vector-effect:non-scaling-stroke}.member-outline{opacity:.5}.editing-group-outline{stroke:var(--accent);stroke-dasharray:5 4;stroke-width:1;fill:none;opacity:.5;pointer-events:none}.guide-coordinate{position:absolute;z-index:8;background:#164c57;color:#dcfaff;border-radius:3px;padding:3px 5px;font:10px var(--font-mono);pointer-events:none;white-space:nowrap}.guide-coordinate.removing{background:var(--danger);color:#fff}.group-exit{position:absolute;z-index:8;padding:5px 8px;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--panel);border:1px solid var(--border);box-shadow:0 2px 5px #0002;font-size:10px}
 .path-edit-outline{fill:none;stroke:var(--selection,#6485e8);stroke-width:1.5;pointer-events:none;vector-effect:non-scaling-stroke}.path-anchor,.path-control{fill:var(--panel);stroke:var(--selection,#6485e8);stroke-width:1.5;pointer-events:none}.path-anchor.chosen{fill:var(--selection,#6485e8);stroke:var(--panel)}.path-anchor.interactive,.path-control.interactive{pointer-events:all;cursor:crosshair}.path-control-line{stroke:var(--selection,#6485e8);stroke-width:1;pointer-events:none}.path-hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:8;max-width:95%;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--text);box-shadow:0 2px 8px #0003;font-size:11px}.path-hint button{padding:4px 7px;border:1px solid var(--border-strong);white-space:nowrap}
-.gradient-axis{stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 1px #000);pointer-events:none}.gradient-stop-dot{stroke:#fff;stroke-width:1;pointer-events:none}.gradient-handle{stroke:#1f75db;stroke-width:2;fill:white;cursor:grab}</style>
+.gradient-axis{stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 1px #000);pointer-events:none}.gradient-stop-dot{stroke:#fff;stroke-width:1;pointer-events:none}.gradient-handle{stroke:#1f75db;stroke-width:2;fill:white;cursor:grab}.layout-padding-outline{fill:none;stroke:#26b9a1;stroke-width:1;stroke-dasharray:5 3;pointer-events:none;vector-effect:non-scaling-stroke}.layout-insertion-line{fill:#26b9a1;pointer-events:none}</style>

@@ -1,6 +1,6 @@
-import { applyMatrix, boundsCorners, boundsFromPoints, createDocument, createNode, descendants, effectiveState, identity, invert, localBounds, MAX_GUIDES, multiply, newId, nodeBounds, topLevelSelection, unionBounds, validateDocument, worldMatrix, editableContours, pathPatch, pathKinds, applyCharacterStyle, rebaseTextRuns } from '@design-ex/document-model';
+import { applyMatrix, boundsCorners, boundsFromPoints, createDocument, createNode, descendants, effectiveState, identity, invert, localBounds, MAX_GUIDES, multiply, newId, nodeBounds, topLevelSelection, unionBounds, validateDocument, worldMatrix, editableContours, pathPatch, pathKinds, applyCharacterStyle, rebaseTextRuns, reflowLayout, defaultLayoutItem, defaultFrameLayout, layoutBox, isFlowChild } from '@design-ex/document-model';
 import { FILE_LIMITS, validateImageBytes, verifyAsset } from '@design-ex/file-format';
-import type { AssetDescriptor, AssetStore, Bounds, DesignDocument, Guide, Matrix, NodeKind, Point, SceneNode, Contour, CharacterStyle } from '@design-ex/document-model';
+import type { AssetDescriptor, AssetStore, Bounds, DesignDocument, Guide, Matrix, NodeKind, Point, SceneNode, Contour, CharacterStyle, LayoutDirection, LayoutItem, FrameLayout } from '@design-ex/document-model';
 
 export interface TransformSelectionOptions { nodeIds?:string[]; initialTransforms?:Record<string,Matrix> }
 export interface PasteDocumentOptions { parentId?:string; offset?:Point; at?:Point }
@@ -18,7 +18,7 @@ interface Transaction { label:string;before:DesignDocument;selection:string[];pa
 function diff<T>(a:Record<string,T>,b:Record<string,T>):Change<T>[] {
   const result:Change<T>[]=[];for(const id of new Set([...Object.keys(a),...Object.keys(b)]))if(a[id]!==b[id])result.push({id,before:a[id],after:b[id]});return result;
 }
-function freezeNode(n:SceneNode):SceneNode{Object.freeze(n.children);Object.freeze(n.transform);if(n.guides){for(const guide of n.guides)Object.freeze(guide);Object.freeze(n.guides);}if(n.fillGradient){Object.freeze(n.fillGradient.start);Object.freeze(n.fillGradient.end);for(const stop of n.fillGradient.stops)Object.freeze(stop);Object.freeze(n.fillGradient.stops);Object.freeze(n.fillGradient);}if(n.characterStyle)Object.freeze(n.characterStyle);if(n.paragraphFormat)Object.freeze(n.paragraphFormat);if(n.textRuns){for(const run of n.textRuns){Object.freeze(run.style);Object.freeze(run);}Object.freeze(n.textRuns);}return Object.freeze(n);}
+function freezeNode(n:SceneNode):SceneNode{Object.freeze(n.children);Object.freeze(n.transform);if(n.guides){for(const guide of n.guides)Object.freeze(guide);Object.freeze(n.guides);}if(n.fillGradient){Object.freeze(n.fillGradient.start);Object.freeze(n.fillGradient.end);for(const stop of n.fillGradient.stops)Object.freeze(stop);Object.freeze(n.fillGradient.stops);Object.freeze(n.fillGradient);}if(n.characterStyle)Object.freeze(n.characterStyle);if(n.paragraphFormat)Object.freeze(n.paragraphFormat);if(n.textRuns){for(const run of n.textRuns){Object.freeze(run.style);Object.freeze(run);}Object.freeze(n.textRuns);}if(n.layout){Object.freeze(n.layout.padding);Object.freeze(n.layout);}if(n.layoutItem)Object.freeze(n.layoutItem);if(n.constraints)Object.freeze(n.constraints);return Object.freeze(n);}
 function freezeDocument(d:DesignDocument):DesignDocument{
   for(const n of Object.values(d.nodes))if(!Object.isFrozen(n))freezeNode(n);
   for(const a of Object.values(d.assets))Object.freeze(a);
@@ -29,7 +29,7 @@ function validPatch(n:SceneNode,doc:DesignDocument):void {
   // Validate the changed node in a tiny isolated graph: hot pointer updates stay O(1).
   const p=createNode('page',{id:'validation-page',name:'Validation',children:n.type==='page'?[]:[n.id]});
   const isolated={...n,parentId:n.type==='page'?null:p.id,children:[]};
-  validateDocument({schemaVersion:3,id:'validation-document',name:'Validation',colorSpace:'srgb',pageIds:n.type==='page'?[n.id]:[p.id],nodes:n.type==='page'?{[n.id]:isolated}:{[p.id]:p,[n.id]:isolated},assets:n.assetId?{[n.assetId]:doc.assets[n.assetId]}:{}});
+  validateDocument({schemaVersion:4,id:'validation-document',name:'Validation',colorSpace:'srgb',pageIds:n.type==='page'?[n.id]:[p.id],nodes:n.type==='page'?{[n.id]:isolated}:{[p.id]:p,[n.id]:isolated},assets:n.assetId?{[n.assetId]:doc.assets[n.assetId]}:{}});
 }
 function validPoint(point:Point):void {if(!point||![point.x,point.y].every(Number.isFinite))throw new Error('Invalid point');}
 function validMatrix(matrix:Matrix):void {if(!Array.isArray(matrix)||matrix.length!==6||!matrix.every(Number.isFinite))throw new Error('Invalid transform');invert(matrix);}
@@ -80,7 +80,7 @@ export class Editor {
   private setDocument(d:DesignDocument):void{this._document=freezeDocument(d);this.documentRevision++;this.setView(this.pageId,this.selection);}
   private change(label:string,fn:(doc:DesignDocument)=>DesignDocument,after?:()=>void):void {
     const own=!this.transaction;if(own)this.beginTransaction(label);
-    try{const result=fn(this._document),changed=result!==this._document;if(changed)this.setDocument(result);after?.();if(changed||after)this.emit();if(own)this.commitTransaction();}
+    try{const raw=fn(this._document),result=raw===this._document?raw:reflowLayout(this._document,raw),changed=result!==this._document;if(changed)this.setDocument(result);after?.();if(changed||after)this.emit();if(own)this.commitTransaction();}
     catch(e){if(own)this.cancelTransaction();throw e;}
   }
   beginTransaction(label='Edit'):void {
@@ -201,11 +201,41 @@ export class Editor {
     if(effectiveState(this._document,id).locked&&!selfUnlock)throw new Error('Object is locked');
     if(node.parentId&&effectiveState(this._document,node.parentId).locked)throw new Error('Parent is locked');
     const next={...node,...clones(patch)};
+    if(node.layoutItem&&!Object.hasOwn(patch,'layoutItem')){
+      const item={...node.layoutItem};
+      if(patch.width!==undefined&&patch.width!==node.width)item.width='fixed';
+      if(patch.height!==undefined&&patch.height!==node.height)item.height='fixed';
+      if(Object.hasOwn(patch,'layout')&&!patch.layout){if(item.width==='hug')item.width='fixed';if(item.height==='hug')item.height='fixed';}
+      next.layoutItem=item;
+    }
     if(node.type==='text'&&typeof patch.text==='string'&&node.textRuns&&!Object.hasOwn(patch,'textRuns'))next.textRuns=rebaseTextRuns(node.text??'',patch.text,node.textRuns);
     validPatch(next,this._document);
     if(JSON.stringify(node)===JSON.stringify(next))return;
     if(Object.hasOwn(patch,'guides'))this.assertGuideCollection(id,next.guides);
     this.change('Update object',d=>({...d,nodes:{...d.nodes,[id]:next}}));
+  }
+  /** Wrap adjacent sibling selection in a transparent, hug-sized layout frame. */
+  wrapAutoLayout(direction:LayoutDirection='vertical'):string{
+    const d=this._document,ids=this.inSceneOrder(this.editableRoots());
+    if(!ids.length)throw Error('Select objects to create automatic layout');
+    const parentId=d.nodes[ids[0]].parentId!,parent=d.nodes[parentId],first=parent.children.indexOf(ids[0]);
+    if(ids.some((id,i)=>d.nodes[id].parentId!==parentId||parent.children[first+i]!==id))throw Error('Select adjacent siblings in one container');
+    this.assertNodeCapacity(1);for(const id of ids)this.assertPlacement(parentId,id,1);
+    const b=unionBounds(ids.map(id=>layoutBox(d.nodes,id))),layout=defaultFrameLayout(direction);
+    const frame=createNode('frame',{name:'Auto layout',parentId,children:ids,width:Math.max(1,b.width+24),height:Math.max(1,b.height+24),transform:[1,0,0,1,b.x-12,b.y-12],fill:'transparent',clip:false,layout,layoutItem:{...defaultLayoutItem(),width:'hug',height:'hug'}});
+    validPatch(frame,d);const nodes={...d.nodes,[frame.id]:frame};
+    for(const id of ids){const n=nodes[id],item={...defaultLayoutItem(),...n.layoutItem,position:'flow' as const};nodes[id]={...n,parentId:frame.id,transform:multiply([1,0,0,1,12-b.x,12-b.y],n.transform),layoutItem:item};}
+    const children=[...parent.children];children.splice(first,ids.length,frame.id);nodes[parentId]={...parent,children};
+    this.change('Wrap automatic layout',()=>({...d,nodes}),()=>this.setView(this.pageId,[frame.id]));return frame.id;
+  }
+  /** Reorder visible flow siblings by insertion position without moving absolute/hidden items. */
+  reorderLayoutChild(id:string,index:number):void{
+    const d=this._document,n=d.nodes[id];if(!n||!isFlowChild(d.nodes,id)||!n.visible||!this.editableRoots([id]).includes(id))throw Error('Select a managed layout child');
+    const parent=d.nodes[n.parentId!],flow=parent.children.filter(x=>d.nodes[x].visible&&isFlowChild(d.nodes,x)),others=flow.filter(x=>x!==id);
+    if(!Number.isInteger(index)||index<0||index>others.length)throw Error('Invalid layout insertion index');
+    others.splice(index,0,id);let i=0;const flowSet=new Set(flow),children=parent.children.map(x=>flowSet.has(x)?others[i++]:x);
+    if(equalArray(children,parent.children))return;
+    this.change('Reorder automatic layout',doc=>({...doc,nodes:{...doc.nodes,[parent.id]:{...parent,children}}}));
   }
   styleText(id:string,start:number,end:number,style:CharacterStyle):void {
     const n=this._document.nodes[id];if(!n||n.type!=='text')throw Error('Select a text layer');
