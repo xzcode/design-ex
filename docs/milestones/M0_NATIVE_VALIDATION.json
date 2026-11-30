@@ -1,0 +1,83 @@
+{
+  "milestone": "M0",
+  "applicationVersion": "0.1.0-alpha.1",
+  "status": "Native runtime verification is in progress",
+  "packagingEvidence": {
+    "sourceCommit": "ad8e4d1161b386bb46909d01abb01cb8f8a407ab",
+    "workflowRun": 46350772678,
+    "workflowUrl": "https://github.com/xzcode/design-ex/actions/runs/46350772678",
+    "platforms": [
+      {
+        "target": "x86_64-pc-windows-msvc",
+        "jobId": 141623536878,
+        "nativeServicesTests": "passed",
+        "releaseCompilation": "passed",
+        "packages": ["NSIS EXE", "MSI"],
+        "packaging": "passed",
+        "artifactId": 15346710582,
+        "nativeRuntime": "not exercised",
+        "note": "MSI numeric version 0.1.0.1 maps to application 0.1.0-alpha.1."
+      },
+      {
+        "target": "aarch64-apple-darwin",
+        "jobId": 141623536659,
+        "nativeServicesTests": "passed",
+        "releaseCompilation": "passed",
+        "packages": ["DMG"],
+        "packaging": "passed",
+        "artifactId": 15345719116,
+        "nativeRuntime": "not exercised",
+        "note": "Launch harness found no .app because dmg-only bundling cleans it. Follow-up workflow requests app,dmg."
+      },
+      {
+        "target": "x86_64-apple-darwin",
+        "jobId": 141623536384,
+        "nativeServicesTests": "passed on the runner architecture",
+        "releaseCompilation": "passed",
+        "packages": ["DMG"],
+        "packaging": "passed",
+        "artifactId": 15346216608,
+        "nativeRuntime": "not exercised"
+      },
+      {
+        "target": "x86_64-unknown-linux-gnu",
+        "jobId": 141623536679,
+        "nativeServicesTests": "passed",
+        "releaseCompilation": "passed",
+        "packages": ["DEB", "AppImage"],
+        "packaging": "passed",
+        "artifactId": 15345799177,
+        "nativeRuntime": "initial startup observed; complete smoke not passed",
+        "note": "Production app launched in WebKitGTK. Input-driver sequence failed during editing assertions; corrected harness awaits rerun."
+      }
+    ]
+  },
+  "runtimeEvidence": {
+    "linux": {
+      "sourceCommit": "ad8e4d1161b386bb46909d01abb01cb8f8a407ab",
+      "workflowRun": 46350772678,
+      "evidenceArtifactId": 15346715493,
+      "engine": "WebKitGTK 2.52.6 / Wry 0.57.4",
+      "origin": "tauri://localhost",
+      "productionTestHookAbsent": true,
+      "canvasCssPixels": [924, 819],
+      "fullEditingRecoverySmoke": "pending successful rerun"
+    },
+    "macosArm64": {
+      "sourceCommit": "ad8e4d1161b386bb46909d01abb01cb8f8a407ab",
+      "workflowRun": 46350772678,
+      "evidenceArtifactId": 15346053370,
+      "runner": "macOS 26.7.2 arm64",
+      "launchAttempted": false,
+      "failure": "The dmg-only build removed the intermediate .app bundle before the launch harness."
+    }
+  },
+  "limitations": [
+    "Installer creation does not prove installation on a clean user machine.",
+    "Compilation does not prove native WebView behavior.",
+    "Rust persistence unit cases do not prove file-dialog interaction.",
+    "Native startup alone does not prove editing, saving, recovery or hardware GPU performance.",
+    "Artifacts are unsigned preview builds retained by GitHub Actions for 14 days; no public release was created.",
+    "Windows and Intel macOS native application interaction remain pending."
+  ]
+}

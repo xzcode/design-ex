@@ -29,7 +29,7 @@ and recovering a prior session. Renderer/export output is checked with pixels.
 | Rust formatting | `cargo fmt --all -- --check` | Passed |
 | Vue/TypeScript | `pnpm typecheck` | Passed |
 | Production assets | `pnpm build` | Passed; offline WASM/fonts bundled |
-| Main browser workflow | 5 initial UI cases plus 2 focused follow-up cases | Passed |
+| Main browser workflow | 5 initial UI cases plus 3 focused follow-up cases | Passed |
 | Rendering/browser context lifecycle | 2 actual Chromium cases | Passed; SwiftShader WebGL |
 | 4K/8K mixed image/vector scenes | 2 browser cases, each CPU + WebGL | Passed |
 | Production desktop CSP | Real built bundle served with native CSP | Passed; no CSP violations, runtime external requests or test hooks |
@@ -75,14 +75,19 @@ Raw reports:
 
 Initial packaging run:
 [46349747833](https://github.com/xzcode/design-ex/actions/runs/46349747833),
-source `cae7d7a71bb3ef87ad28555d4577268cc98d7792`.
+source `cae7d7a71bb3ef87ad28555d4577268cc98d7792`. Follow-up
+[run 46350772678](https://github.com/xzcode/design-ex/actions/runs/46350772678)
+on `ad8e4d1161b386bb46909d01abb01cb8f8a407ab` confirms all installer formats.
+Windows MSI uses a numeric installer version while preserving the app prerelease
+version. The initial macOS launch harness expected a cleaned-up intermediate
+`.app`; the corrected matrix retains `app,dmg` for the real launch check.
 
 | Platform | Package build | Native launch/render | Native open/save/recovery |
 |---|---|---|---|
 | macOS Apple Silicon | DMG built and uploaded | Pending bounded launch evidence | Rust I/O tests; dialogs/manual review pending |
 | macOS Intel | DMG built and uploaded | Pending target-machine check | Rust I/O tests; dialogs/manual review pending |
-| Linux x64 | CI in progress | Native WebKit smoke queued for follow-up commit | Rust I/O passed; actual IPC/restart smoke pending |
-| Windows x64 | CI in progress | Pending actual WebView2 launch | Rust I/O passed; dialogs/manual review pending |
+| Linux x64 | DEB and AppImage built | Actual WebKit window, drawing and rasterization observed; full smoke rerun pending after input-driver correction | Rust I/O passed; full IPC/restart smoke pending |
+| Windows x64 | EXE and MSI built on follow-up run | Pending actual WebView2 launch | Rust I/O passed; dialogs/manual review pending |
 
 Local native persistence was tested on Debian 13 x64, Rust 1.100.1. Full local
 GUI compile cannot run without GTK/WebKit development packages; installing them

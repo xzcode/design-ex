@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { MousePointer2, Frame, Square, Circle, PenTool, Type, Hand, ImagePlus, Undo2, Redo2, Download, FolderOpen, Save, Plus, ChevronDown, ChevronRight, Layers, Eye, EyeOff, LockKeyhole, LockKeyholeOpen, SlidersHorizontal, X, Minus, Maximize2, Scan, Copy, Trash2, Group, Ungroup, ArrowUp, ArrowDown, Keyboard, Image, FilePlus2, Check, CircleHelp, Palette, Globe, Grid2X2, MoreHorizontal, Cpu, RotateCw } from '@lucide/vue';
 import { Editor } from '@design-ex/editor-core';
 import { exportBounds } from '@design-ex/render-engine';
-import { createDocument, createSampleDocument, worldMatrix, invert, applyMatrix, multiply, nodeBounds, unionBounds, topLevelSelection, effectiveState } from '@design-ex/document-model';
+import { createDocument, createSampleDocument, worldMatrix, invert, applyMatrix, multiply, nodeBounds, localBounds, unionBounds, topLevelSelection, effectiveState } from '@design-ex/document-model';
 import type { SceneNode, Matrix, Point } from '@design-ex/document-model';
 import { encodeDocument, decodeDocument, validateImageBytes as inspectImage } from '@design-ex/file-format';
 import EditorCanvas from './EditorCanvas.vue';
@@ -26,6 +26,7 @@ const fileInput=ref<HTMLInputElement>(),imageInput=ref<HTMLInputElement>(),expor
 const tools=[{id:'select',icon:MousePointer2,key:'V'},{id:'frame',icon:Frame,key:'F'},{id:'rectangle',icon:Square,key:'R'},{id:'ellipse',icon:Circle,key:'O'},{id:'path',icon:PenTool,key:'P'},{id:'text',icon:Type,key:'T'},{id:'hand',icon:Hand,key:'H'}] as const;
 const doc=computed(()=>{revision.value;return editor.document;}),selection=computed(()=>{revision.value;return editor.selection;}),dirty=computed(()=>{revision.value;return editor.isDirty;}),canUndo=computed(()=>{revision.value;return editor.canUndo;}),canRedo=computed(()=>{revision.value;return editor.canRedo;});
 const single=computed(()=>selection.value.length===1?doc.value.nodes[selection.value[0]]:null);
+const displayedSize=computed(()=>single.value?.type==='group'?localBounds(doc.value,single.value.id):single.value);
 const rotation=computed(()=>single.value?Math.atan2(single.value.transform[1],single.value.transform[0])*180/Math.PI:0);
 const nodeCount=computed(()=>Object.values(doc.value.nodes).filter(n=>n.type!=='page').length);
 const layerRows=computed(()=>{const result:{node:SceneNode;depth:number;visible:boolean;locked:boolean}[]=[];const walk=(id:string,depth:number)=>{const node=doc.value.nodes[id];if(!node)return;const state=effectiveState(doc.value,id);result.push({node,depth,...state});if(!collapsed.value.has(id))for(const child of [...node.children].reverse())walk(child,depth+1);};for(const id of [...(doc.value.nodes[editor.pageId]?.children??[])].reverse())walk(id,0);return result;});
@@ -39,7 +40,7 @@ function queueRecovery(task:()=>Promise<void>){recoveryQueue=recoveryQueue.then(
 function invalidateRecovery(){recoveryEpoch++;clearTimeout(autosaveTimer);lastRevision=-1;recoveryStatus.value=false;return queueRecovery(()=>clearRecovery());}
 function scheduleRecovery(){
  if(!recoveryReady||editor.inTransaction||editor.documentRevision===lastRevision||!editor.isDirty)return;
- const rev=editor.documentRevision;lastRevision=rev;clearTimeout(autosaveTimer);const epoch=recoveryEpoch;
+ recoveryStatus.value=false;const rev=editor.documentRevision;lastRevision=rev;clearTimeout(autosaveTimer);const epoch=recoveryEpoch;
  autosaveTimer=setTimeout(()=>{
   const snapshot=editor.document,assets=new Map(editor.assets);
   void queueRecovery(async()=>{const bytes=await encodeDocument(snapshot,assets);if(epoch!==recoveryEpoch||snapshot.id!==editor.document.id||editor.documentRevision!==rev)return;await writeRecovery(bytes);recoveryStatus.value=true;});
@@ -149,7 +150,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
 <template>
  <main class="application" :style="{'--left-width':`${leftWidth}px`,'--right-width':`${rightWidth}px`}">
   <header class="titlebar" data-tauri-drag-region>
-   <div class="wordmark" data-tauri-drag-region>Design <span>EX</span></div><span class="title-divider"/>
+   <div class="wordmark" data-tauri-drag-region>Design EX</div><span class="title-divider"/>
    <div class="file-control"><button class="text-button" data-testid="file-menu" @click="showFile=!showFile;showSettings=false">{{t('file')}}<ChevronDown :size="12"/></button>
     <div v-if="showFile" class="popover file-menu">
      <button data-testid="new-document" @click="newDocument()"><FilePlus2/><span>{{t('new')}}</span><kbd>⌘ N</kbd></button>
@@ -208,8 +209,8 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
      <div class="property-section"><h3>{{t('position')}}</h3><div class="field-grid">
       <label class="number-field"><span>X</span><input type="number" step="1" :value="+single.transform[4].toFixed(2)" aria-label="X" data-testid="property-x" @change="setPosition(4,numeric($event))"/></label>
       <label class="number-field"><span>Y</span><input type="number" step="1" :value="+single.transform[5].toFixed(2)" aria-label="Y" data-testid="property-y" @change="setPosition(5,numeric($event))"/></label>
-      <label class="number-field"><span>W</span><input type="number" min="1" step="1" :value="+single.width.toFixed(2)" :disabled="single.type==='group'" :aria-label="t('width')" data-testid="property-width" @change="update({width:Math.max(1,numeric($event))})"/></label>
-      <label class="number-field"><span>H</span><input type="number" min="1" step="1" :value="+single.height.toFixed(2)" :disabled="single.type==='group'" :aria-label="t('height')" data-testid="property-height" @change="update({height:Math.max(1,numeric($event))})"/></label>
+      <label class="number-field"><span>W</span><input type="number" min="1" step="1" :value="+(displayedSize?.width??single.width).toFixed(2)" :disabled="single.type==='group'" :aria-label="t('width')" data-testid="property-width" @change="update({width:Math.max(1,numeric($event))})"/></label>
+      <label class="number-field"><span>H</span><input type="number" min="1" step="1" :value="+(displayedSize?.height??single.height).toFixed(2)" :disabled="single.type==='group'" :aria-label="t('height')" data-testid="property-height" @change="update({height:Math.max(1,numeric($event))})"/></label>
       <label class="number-field"><RotateCw :size="12"/><input type="number" step="1" :value="+rotation.toFixed(1)" :aria-label="t('rotation')" @change="setRotation(numeric($event))"/><span>°</span></label>
       <label v-if="single.type==='rectangle'||single.type==='frame'" class="number-field"><span>⌜</span><input type="number" min="0" :value="single.cornerRadius??0" :aria-label="t('radius')" @change="update({cornerRadius:Math.max(0,numeric($event))})"/></label>
      </div><label v-if="single.type==='frame'" class="check-field"><input type="checkbox" :checked="single.clip" @change="update({clip:($event.target as HTMLInputElement).checked})"/>{{t('clip')}}</label></div>

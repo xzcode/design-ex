@@ -13,8 +13,9 @@ const wrapper=ref<HTMLElement>();const canvas=ref<HTMLCanvasElement>();
 const viewport=reactive({x:80,y:80,zoom:1});const size=reactive({width:1,height:1});
 const loading=ref(true),failure=ref(''),space=ref(false);const marquee=ref<Bounds|null>(null);
 let renderer:Renderer|undefined,resizeObserver:ResizeObserver,animation=0,initGeneration=0,disposed=false;
-interface Drag {kind:'pan'|'move'|'draw'|'marquee'|'resize'|'rotate';start:Point;last:Point;initial:Point;nodes:SceneNode[];id?:string;corner?:number;inverse?:Matrix;center?:Point;angle?:number;selection?:string[];bounds?:Bounds;pointerId:number}
+interface Drag {kind:'pan'|'move'|'draw'|'marquee'|'resize'|'rotate';start:Point;last:Point;initial:Point;nodes:SceneNode[];id?:string;corner?:number;inverse?:Matrix;center?:Point;angle?:number;selection?:string[];frameHit?:string;bounds?:Bounds;pointerId:number}
 let drag:Drag|null=null;
+const gridColors:Record<string,string>={black:'#2f333b',gray:'#414652',white:'#bbc2cf',soft:'#b2aea3'};
 const colors:Record<string,string>={black:'#111214',gray:'#202226',white:'#e7e9ed',soft:'#dedbd4'};
 const doc=computed(()=>{props.revision;return props.editor.document;});
 const selected=computed(()=>{props.revision;return topLevelSelection(doc.value,props.editor.selection).filter(id=>effectiveState(doc.value,id).visible);});
@@ -30,7 +31,7 @@ const outlines=computed(()=>selected.value.map(id=>{
 const single=computed(()=>outlines.value.length===1?outlines.value[0]:null);
 const rotatePoint=computed(()=>{if(!single.value)return null;const p=single.value.points;const x=(p[0].x+p[1].x)/2,y=(p[0].y+p[1].y)/2,dx=p[1].x-p[0].x,dy=p[1].y-p[0].y,l=Math.hypot(dx,dy)||1;return {x:x+dy/l*28,y:y-dx/l*28,base:{x,y}};});
 const labels=computed(()=>doc.value.nodes[props.editor.pageId]?.children.map(id=>doc.value.nodes[id]).filter(n=>n.type==='frame'&&n.visible).map(n=>({id:n.id,name:n.name,p:screen(applyMatrix(worldMatrix(doc.value,n.id),{x:0,y:0}))}))??[]);
-function schedule(){if(animation||disposed)return;animation=requestAnimationFrame(()=>{animation=0;if(!renderer)return;try{renderer.render(doc.value,props.editor.assets,viewport,{pageId:props.editor.pageId,background:colors[props.theme],grid:true});emit('status',{...renderer.diagnostics,backend:renderer.backend});}catch(e){failure.value=String(e);}});}
+function schedule(){if(animation||disposed)return;animation=requestAnimationFrame(()=>{animation=0;if(!renderer)return;try{renderer.render(doc.value,props.editor.assets,viewport,{pageId:props.editor.pageId,background:colors[props.theme],grid:true,gridColor:gridColors[props.theme]});emit('status',{...renderer.diagnostics,backend:renderer.backend});}catch(e){failure.value=String(e);}});}
 function measure(){if(!wrapper.value)return;const b=wrapper.value.getBoundingClientRect();size.width=b.width;size.height=b.height;renderer?.resize(b.width,b.height,window.devicePixelRatio||1);schedule();}
 async function initialize(){
  const gen=++initGeneration;loading.value=true;failure.value='';renderer?.dispose();renderer=undefined;
@@ -52,14 +53,16 @@ function pointerDown(e:PointerEvent){
  if(e.button===1||space.value||props.tool==='hand'){drag={kind:'pan',start:p,last:p,initial:{x:viewport.x,y:viewport.y},nodes:[],pointerId:e.pointerId};return;}
  if(props.tool==='select'){
  let hit=hitTest(doc.value,ed.pageId,w,3/viewport.zoom);
- // A selected container moves as a unit, even when its child is under the pointer.
- if(hit){let n=doc.value.nodes[hit];while(n?.parentId){if(ed.selection.includes(n.parentId)&&doc.value.nodes[n.parentId].type==='group'){hit=n.parentId;break;}n=doc.value.nodes[n.parentId];}}
+ // Groups select as a unit; the platform modifier permits direct child selection.
+ if(hit){let n=doc.value.nodes[hit];while(n?.parentId){if(doc.value.nodes[n.parentId].type==='group'&&!(e.ctrlKey||e.metaKey)){hit=n.parentId;}n=doc.value.nodes[n.parentId];}}
+ const frameHit=hit&&doc.value.nodes[hit].type==='frame'&&!ed.selection.includes(hit)?hit:undefined;
+ if(frameHit)hit=null;
  if(hit){const current=ed.selection;
   if(e.shiftKey){ed.select(current.includes(hit)?current.filter(id=>id!==hit):[...current,hit]);if(!ed.selection.includes(hit))return;}
   else if(!current.includes(hit))ed.select([hit]);
   const nodes=topLevelSelection(ed.document,ed.selection).map(id=>structuredClone(ed.document.nodes[id]));
   ed.beginTransaction('Move');drag={kind:'move',start:w,last:p,initial:p,nodes,pointerId:e.pointerId};
- }else{const before=e.shiftKey?[...ed.selection]:[];ed.select(before);drag={kind:'marquee',start:p,last:p,initial:w,nodes:[],selection:before,pointerId:e.pointerId};marquee.value={x:p.x,y:p.y,width:0,height:0};}
+ }else{const before=e.shiftKey?[...ed.selection]:[];ed.select(before);drag={kind:'marquee',start:p,last:p,initial:w,nodes:[],selection:before,frameHit,pointerId:e.pointerId};marquee.value={x:p.x,y:p.y,width:0,height:0};}
  return;
  }
  const parentId=chooseParent(w,props.tool),inverse=invert(worldMatrix(doc.value,parentId)),local=applyMatrix(inverse,w);
@@ -102,7 +105,7 @@ function pointerMove(e:PointerEvent){
 }
 function pointerUp(e:PointerEvent){
  if(!drag)return;const ed=props.editor;
- if(drag.kind==='marquee'&&marquee.value){const b=marquee.value,p=world({x:b.x,y:b.y});ed.select([...(drag.selection??[]),...boxSelect(doc.value,ed.pageId,{...p,width:b.width/viewport.zoom,height:b.height/viewport.zoom})]);}
+ if(drag.kind==='marquee'&&marquee.value){const b=marquee.value,p=world({x:b.x,y:b.y});if(drag.frameHit&&b.width<3&&b.height<3)ed.select([...(drag.selection??[]),drag.frameHit]);else ed.select([...(drag.selection??[]),...boxSelect(doc.value,ed.pageId,{...p,width:b.width/viewport.zoom,height:b.height/viewport.zoom})]);}
  else if(drag.kind==='draw'){
   const n=doc.value.nodes[drag.id!];if(n&&Math.hypot(drag.last.x-drag.initial.x,drag.last.y-drag.initial.y)<3&&n.type!=='text')ed.update(n.id,{width:n.type==='frame'?800:160,height:n.type==='frame'?600:120});
   ed.commitTransaction();emit('tool','select');
@@ -110,6 +113,12 @@ function pointerUp(e:PointerEvent){
  drag=null;marquee.value=null;if(wrapper.value?.hasPointerCapture(e.pointerId))wrapper.value.releasePointerCapture(e.pointerId);
 }
 function cancel(){if(drag&&props.editor.inTransaction)props.editor.cancelTransaction();drag=null;marquee.value=null;}
+function startFrameDrag(e:PointerEvent,id:string){
+ if(props.busy||loading.value||effectiveState(doc.value,id).locked)return;
+ e.preventDefault();e.stopPropagation();wrapper.value?.focus();wrapper.value!.setPointerCapture(e.pointerId);
+ const p=eventPoint(e);props.editor.select([id]);props.editor.beginTransaction('Move frame');
+ drag={kind:'move',start:world(p),last:p,initial:p,nodes:[structuredClone(doc.value.nodes[id])],pointerId:e.pointerId};
+}
 function startHandle(e:PointerEvent,kind:'resize'|'rotate',corner=2){
  if(props.busy||!single.value)return;e.preventDefault();e.stopPropagation();wrapper.value?.focus();wrapper.value!.setPointerCapture(e.pointerId);
  const n=structuredClone(single.value.node),m=worldMatrix(doc.value,n.id),w=world(eventPoint(e));props.editor.beginTransaction(kind);
@@ -132,7 +141,7 @@ defineExpose({fit,zoomTo,cancel,viewport,getRenderer:()=>renderer,center:()=>wor
   @wheel="wheel" @dragover.prevent @drop.prevent="emit('drop',Array.from($event.dataTransfer?.files??[]))" @contextmenu.prevent>
   <canvas ref="canvas" class="artwork-canvas" data-testid="artwork-canvas" :aria-label="t('design')" />
   <svg class="canvas-overlay" :width="size.width" :height="size.height" :viewBox="`0 0 ${size.width} ${size.height}`">
-   <text v-for="label in labels" :key="label.id" :x="label.p.x" :y="label.p.y-10" class="frame-label">{{label.name}}</text>
+   <text v-for="label in labels" :key="label.id" :x="label.p.x" :y="label.p.y-10" class="frame-label" @pointerdown.stop="startFrameDrag($event,label.id)">{{label.name}}</text>
    <polygon v-for="outline in outlines" :key="outline.id" :points="outline.points.map(p=>`${p.x},${p.y}`).join(' ')" class="selection-outline" />
    <template v-if="single&&tool==='select'">
     <line v-if="rotatePoint" :x1="rotatePoint.base.x" :y1="rotatePoint.base.y" :x2="rotatePoint.x" :y2="rotatePoint.y" class="selection-outline" />

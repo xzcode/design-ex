@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import plistlib
 import signal
 import subprocess
 import sys
@@ -18,6 +19,12 @@ app = Path(sys.argv[1]).resolve()
 out = Path(sys.argv[2] if len(sys.argv) > 2 else 'test-results/native-macos').resolve()
 out.mkdir(parents=True, exist_ok=True)
 binary = app / 'Contents/MacOS/design-ex-desktop'
+plist_path = app / 'Contents/Info.plist'
+if plist_path.is_file():
+    with plist_path.open('rb') as stream:
+        executable = plistlib.load(stream).get('CFBundleExecutable', '')
+    if isinstance(executable, str) and executable and Path(executable).name == executable:
+        binary = app / 'Contents/MacOS' / executable
 report = {
     'timestamp': datetime.datetime.now(datetime.timezone.utc).isoformat(),
     'platform': platform.platform(),
@@ -70,10 +77,14 @@ try:
         report['observationSeconds'] = round(time.monotonic() - start, 2)
         if not report['aliveAfterObservation']:
             raise RuntimeError('No live application process was observed')
-        capture = subprocess.run(['/usr/sbin/screencapture', '-x', str(out / 'desktop.png')], capture_output=True, text=True, timeout=8)
-        report['screenshotExitCode'] = capture.returncode
-        report['screenshotCaptured'] = capture.returncode == 0 and (out / 'desktop.png').is_file()
-        (out / 'screenshot.log').write_text(capture.stdout + capture.stderr)
+        try:
+            capture = subprocess.run(['/usr/sbin/screencapture', '-x', str(out / 'desktop.png')], capture_output=True, text=True, timeout=8)
+            report['screenshotExitCode'] = capture.returncode
+            report['screenshotCaptured'] = capture.returncode == 0 and (out / 'desktop.png').is_file()
+            (out / 'screenshot.log').write_text(capture.stdout + capture.stderr)
+        except subprocess.TimeoutExpired:
+            report['screenshotTimeout'] = True
+            (out / 'screenshot.log').write_text('Display capture exceeded the 8-second bound.\n')
         if not report['screenshotCaptured']:
             report['screenshotLimitation'] = 'Display capture unavailable. Only process startup/stability is evidenced; no permission change attempted.'
         predicate = ' OR '.join('processIdentifier == %d' % pid for pid in owned_pids)
@@ -92,12 +103,14 @@ finally:
     except Exception as exc:
         cleanup_pids = set()
         report['cleanupWarning'] = str(exc)
+    terminated_pids = []
     for pid in cleanup_pids:
         try:
             os.kill(pid, signal.SIGTERM)
+            terminated_pids.append(pid)
         except ProcessLookupError:
             pass
-    report['terminatedTestPids'] = sorted(owned_pids)
+    report['terminatedTestPids'] = sorted(terminated_pids)
     (out / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
     print(json.dumps(report, ensure_ascii=False))
 

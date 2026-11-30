@@ -147,9 +147,21 @@ class Driver:
     def fill(self, selector, value):
         element = self.element(selector)
         self.call("POST", f"/element/{element}/click", {})
-        # Ctrl+A replaces text without an artificial clear/change event for an empty value.
-        keys = "\ue009a\ue000" + value
-        self.call("POST", f"/element/{element}/value", {"text": keys, "value": list(keys)})
+        # WebKitGTK does not reliably release Control at an embedded NULL in
+        # Element Send Keys. Release each key explicitly before typing plain text.
+        # Avoid /clear: its empty change event is not a normal replacement edit.
+        self.call("POST", "/actions", {"actions": [{
+            "type": "key", "id": "design-ex-keyboard", "actions": [
+                {"type": "keyDown", "value": "\ue009"},
+                {"type": "keyDown", "value": "a"},
+                {"type": "keyUp", "value": "a"},
+                {"type": "keyUp", "value": "\ue009"},
+            ],
+        }]})
+        self.call("DELETE", "/actions")
+        self.call("POST", f"/element/{element}/value", {"text": value})
+        actual = self.value(selector)
+        assert actual == value, f"Native input {selector}: expected {value!r}, received {actual!r}"
 
     def value(self, selector):
         return self.script("return document.querySelector(arguments[0]).value", selector)
@@ -273,6 +285,22 @@ def validate_recovery(data, output):
     return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "nodes": counts, "pngAssets": images}
 
 
+def latest_recovery(driver):
+    """Wait for this edit sequence, since a status icon may refer to an older write."""
+    def read_if_current():
+        loaded = driver.invoke("recovery_load")
+        if not loaded:
+            return None
+        data = bytes(loaded)
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            document = json.loads(archive.read("document.json"))
+        nodes = list(document["nodes"].values())
+        current = any(node.get("text") == TEXT for node in nodes)
+        current = current and all(any(node["type"] == kind for node in nodes) for kind in ("raster", "ellipse"))
+        return data if current else None
+    return wait_until(read_if_current, "latest native recovery archive", 30)
+
+
 def wait_ready(driver, recovery=False):
     wait_until(lambda: driver.count('[data-testid="canvas-viewport"]') == 1, "native application DOM", 60)
     wait_until(lambda: driver.count(".canvas-loading") == 0, "native CanvasKit startup", 60)
@@ -338,11 +366,11 @@ def main():
             driver.fill('[data-testid="text-content"]', TEXT)
             driver.click('[data-testid="node-name"]')
             driver.click('[data-testid="undo"]')
-            assert driver.value('[data-testid="text-content"]') != TEXT
+            assert driver.value('[data-testid="text-content"]') != TEXT, "Text undo did not restore the previous content"
             driver.click('[data-testid="redo"]')
-            assert driver.value('[data-testid="text-content"]') == TEXT
+            assert driver.value('[data-testid="text-content"]') == TEXT, f"Text redo returned {driver.value('[data-testid=text-content]')!r}"
             wait_until(lambda: driver.count(".recovery-status") == 1, "automatic native recovery write", 30)
-            data = bytes(driver.invoke("recovery_load"))
+            data = latest_recovery(driver)
             report["recovery"] = validate_recovery(data, output)
             matches = list((profile / "data").rglob("recovery.exdesign"))
             assert len(matches) == 1 and matches[0].read_bytes() == data, "IPC did not match actual native recovery file"

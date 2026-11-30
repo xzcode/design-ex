@@ -84,3 +84,16 @@ test('text edit cancellation and save shortcut retain proper document history',a
  const download=page.waitForEvent('download');await field.press('Control+s');const file=await download;expect(file.suggestedFilename()).toMatch(/\.exdesign$/);
  await expect(page.getByTestId('save-status')).toHaveText('Saved');await field.blur();await page.getByTestId('undo').click();await expect(field).toHaveValue(original);
 });
+
+test('frame interiors allow marquee selection and groups pick as a unit',async({page})=>{
+ await ready(page);await sample(page);
+ const frame=(await nodes(page)).find(n=>n.type==='frame');
+ const view=await page.evaluate(()=>(window as any).__DESIGN_EX__.getStage().viewport);
+ const box=(await page.getByTestId('canvas-viewport').boundingBox())!;
+ const at=(x:number,y:number)=>({x:box.x+view.x+(frame.transform[4]+x)*view.zoom,y:box.y+view.y+(frame.transform[5]+y)*view.zoom});
+ const a=at(40,310),b=at(610,580);await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(b.x,b.y,{steps:15});await page.mouse.up();
+ expect(await page.evaluate(()=>(window as any).__DESIGN_EX__.editor.selection.length)).toBe(2);
+ expect((await nodes(page)).find(n=>n.type==='frame').transform).toEqual(frame.transform);
+ await page.keyboard.press('Control+g');await expect(page.getByTestId('layer-group')).toHaveCount(1);await page.keyboard.press('Escape');
+ const inside=at(120,420);await page.mouse.click(inside.x,inside.y);await expect(page.getByTestId('node-name')).toHaveValue('Group');
+});
