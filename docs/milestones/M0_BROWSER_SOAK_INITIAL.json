@@ -1,0 +1,106 @@
+{
+  "status": "interrupted-for-fix",
+  "requestedMinutes": 30,
+  "startedAt": "2026-11-30T03:49:52.276Z",
+  "environment": "Headless Chromium + ANGLE SwiftShader; no native WebView or physical GPU claim",
+  "scene": "1000 nodes:800 shapes,100 normalized paths,99 shaped text nodes,1 encoded bitmap; continuous10Hz pan/zoom; text edits every10s,path edits every30s; fresh renderer/canvas and alternating backend every5min",
+  "sourceHashes": {
+    "packages/render-engine/src/index.ts": "a4d4112c41676c957c67603154c4e79eaa9c553d757397a76860f68b05d1217f",
+    "packages/render-engine/src/geometry.ts": "bdad5e7f2ac87786f2b97afaa5e0738f12e8437f857bab4c67c6b5c0b85a4c20",
+    "packages/document-model/src/index.ts": "d3b1be0b71bffbf8286cb0e41b5f22e4bb4a0da4b9caea4e9e9aaacab13f4c37",
+    "packages/document-model/src/types.ts": "3b539dfff0f0daf201a21e9f4fea3cdf2a9985487a5f0259b8184769818d9859"
+  },
+  "sourceUnchanged": null,
+  "samples": [
+    {
+      "minute": 0,
+      "elapsedMs": 599.8000000000466,
+      "frames": 1,
+      "phase": 0,
+      "frameMeanMs": 205.5999999998603,
+      "frameP95Ms": 205.5999999998603,
+      "diagnostics": {
+        "backend": "gpu",
+        "frameMs": 205.5999999998603,
+        "renderedNodes": 1000,
+        "culledNodes": 0,
+        "cachedImages": 1,
+        "decodedImageBytes": 262144,
+        "cachedPaths": 100,
+        "cachedParagraphs": 99,
+        "surfaceWidth": 800,
+        "surfaceHeight": 700,
+        "webglRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "contextLosses": 0,
+        "wasmHeapBytes": 134217728
+      },
+      "jsHeapBytes": 21207638,
+      "postExplicitGc": true,
+      "attachedFallbackCanvases": 0,
+      "attachedCanvases": 1
+    },
+    {
+      "minute": 1,
+      "elapsedMs": 60098.60000000009,
+      "frames": 595,
+      "phase": 0,
+      "frameMeanMs": 10.834621848744739,
+      "frameP95Ms": 16.5,
+      "diagnostics": {
+        "backend": "gpu",
+        "frameMs": 8.800000000046566,
+        "renderedNodes": 1000,
+        "culledNodes": 0,
+        "cachedImages": 1,
+        "decodedImageBytes": 262144,
+        "cachedPaths": 100,
+        "cachedParagraphs": 99,
+        "surfaceWidth": 800,
+        "surfaceHeight": 700,
+        "webglRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "contextLosses": 0,
+        "wasmHeapBytes": 134217728
+      },
+      "jsHeapBytes": 21566295,
+      "postExplicitGc": true,
+      "attachedFallbackCanvases": 0,
+      "attachedCanvases": 1
+    },
+    {
+      "minute": 2,
+      "elapsedMs": 120027.80000000005,
+      "frames": 1193,
+      "phase": 0,
+      "frameMeanMs": 10.218166666665736,
+      "frameP95Ms": 15.5,
+      "diagnostics": {
+        "backend": "gpu",
+        "frameMs": 10.399999999906868,
+        "renderedNodes": 1000,
+        "culledNodes": 0,
+        "cachedImages": 1,
+        "decodedImageBytes": 262144,
+        "cachedPaths": 100,
+        "cachedParagraphs": 99,
+        "surfaceWidth": 800,
+        "surfaceHeight": 700,
+        "webglRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "contextLosses": 0,
+        "wasmHeapBytes": 134217728
+      },
+      "jsHeapBytes": 21560795,
+      "postExplicitGc": true,
+      "attachedFallbackCanvases": 0,
+      "attachedCanvases": 1
+    }
+  ],
+  "events": [
+    {
+      "elapsedMs": 386.10000000009313,
+      "backend": "gpu",
+      "state": "ready"
+    }
+  ],
+  "errors": [],
+  "reason": "Restarting after correction of stretched-path stroke geometry and export bounds."
+}

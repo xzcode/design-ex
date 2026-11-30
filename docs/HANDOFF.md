@@ -28,9 +28,9 @@ All calls use `invoke` from `@tauri-apps/api/core`:
 | Command | Arguments | Result |
 |---|---|---|
 | native_open_document | none | `{path,name,bytes}` or null on cancel |
-| native_save_document | `{path: string|null, bytes: number[]}` | saved path or null |
+| native_save_document | `{path: string|null, bytes: number[], suggestedName?: string}` | saved path or null |
 | native_import_image | none | `{path,name,bytes}` or null |
-| native_export_png | `{bytes: number[]}` | saved path or null |
+| native_export_png | `{bytes: number[], suggestedName?: string}` | saved path or null |
 | recovery_save | `{bytes: number[]}` | void |
 | recovery_load | none | byte array or null |
 | recovery_clear | none | void |
@@ -58,7 +58,10 @@ cargo fmt --all -- --check
 pnpm desktop:dev
 ```
 
-For packaging use the manually dispatched Desktop build workflow. It creates
+For packaging use the Desktop build workflow (feature-branch pushes or manual
+dispatch). MSI uses the explicit numeric installer version `0.1.0.1`, mapping to
+application version `0.1.0-alpha.1`; keep the MSI version mapping current when
+advancing preview versions. MSI cannot use the `alpha.1` identifier directly. It creates
 workflow artifacts, not a public release. Windows/macOS installation, native
 WebView rendering, clean-machine dependencies and signing remain separate gates.
 

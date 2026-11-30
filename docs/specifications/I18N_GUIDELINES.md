@@ -5,13 +5,12 @@ languages in order, normalize aliases, then fall back to English. Persist explic
 user preference. Do not overwrite it on each launch.
 
 Available locale choices: en, zh-CN, zh-TW, ja, ko, de, fr, es, pt-BR, ru, ms, id, ar.
-English and Simplified Chinese have the complete message catalog. Traditional
-Chinese and the other locales currently translate the main tool/property labels;
-some dialogs/errors use inherited Simplified Chinese or English fallback. They
-are partial localizations, not completed language releases. Additional
-locales require complete message coverage and human linguistic review before
-claiming a polished localization. Coverage and translation quality are separate
-measurements; fallback does not mean a locale has been translated.
+The initial catalogs contain all 159 current message keys in each of the 13
+locales, including recovery, export, help and diagnostics. An integrated coverage
+check found zero missing/unknown keys or interpolation-placeholder mismatches.
+This establishes message coverage, not a completed professional linguistic
+review. Native speakers should still review phrasing, typography, truncation and
+locale-specific conventions before a polished localization release.
 
 User-visible workbench strings come through message keys. User-created text,
 object names, source filenames and code/format tokens are document data and must

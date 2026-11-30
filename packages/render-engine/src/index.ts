@@ -152,7 +152,7 @@ export class Renderer {
   /** Accurate filled-path hit testing after the model has transformed the pointer to local space. */
   containsPath(node: SceneNode, x: number, y: number): boolean {
     if (node.type!=='path' || !node.pathData || node.width<=0 || node.height<=0) return false;
-    return this.getPath(node)?.contains(x/node.width*100,y/node.height*100) ?? false;
+    return this.getPath(node)?.contains(x,y) ?? false;
   }
 
   dispose(): void {
@@ -312,24 +312,30 @@ export class Renderer {
         if(node.type==='ellipse') canvas.drawOval(rect,paint);
         else if(node.type==='path') {
           const path=this.getPath(node);if(!path) return;
-          canvas.save();canvas.scale(node.width/100,node.height/100);canvas.drawPath(path,paint);canvas.restore();
+          canvas.drawPath(path,paint);
         } else if(node.cornerRadius && node.cornerRadius>0) canvas.drawRRect(kit.RRectXY(rect,Math.min(node.cornerRadius,node.width/2),Math.min(node.cornerRadius,node.height/2)),paint);
         else canvas.drawRect(rect,paint);
       };
       if(node.fill && node.fill!=='transparent') {paint.setColor(kit.parseColorString(node.fill));paint.setStyle(kit.PaintStyle.Fill);draw();}
       if(node.strokeWidth>0 && node.stroke && node.stroke!=='transparent') {
         paint.setColor(kit.parseColorString(node.stroke));paint.setStyle(kit.PaintStyle.Stroke);
-        paint.setStrokeWidth(node.type==='path' ? node.strokeWidth/(Math.max(.001,node.width+node.height)/200) : node.strokeWidth);
+        paint.setStrokeWidth(node.strokeWidth);
+        paint.setStrokeJoin(kit.StrokeJoin.Round);paint.setStrokeCap(kit.StrokeCap.Round);
         draw();
       }
     } finally {paint.delete();}
   }
   private getPath(node:SceneNode):Path | null {
-    const key=node.pathData || '';
+    const key=JSON.stringify([node.pathData,node.width,node.height]);
     const old=this.paths.get(node.id);
     if(old?.key===key) return old.value;
     old?.value.delete();this.paths.delete(node.id);
-    const path=this.kit.Path.MakeFromSVGString(key);
+    const normalized=this.kit.Path.MakeFromSVGString(node.pathData || '');
+    if(!normalized) return null;
+    const builder=new this.kit.PathBuilder(normalized);
+    let path:Path;
+    try {builder.transform([node.width/100,0,0,0,node.height/100,0,0,0,1]);path=builder.snapshot();}
+    finally {builder.delete();normalized.delete();}
     if(path) {
       this.paths.set(node.id,{key,value:path});
       if(this.paths.size>2048) {const first=this.paths.keys().next().value!;this.paths.get(first)!.value.delete();this.paths.delete(first);}

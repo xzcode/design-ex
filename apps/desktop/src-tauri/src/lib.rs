@@ -24,6 +24,21 @@ struct OpenedFile {
     bytes: Vec<u8>,
 }
 
+fn suggested_file_name(value: Option<String>, fallback: &str) -> String {
+    value
+        .as_deref()
+        .and_then(|name| std::path::Path::new(name).file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
+        .map(|name| {
+            name.chars()
+                .map(|c| if c.is_control() || c == '\\' { '_' } else { c })
+                .take(200)
+                .collect()
+        })
+        .unwrap_or_else(|| fallback.to_string())
+}
+
 fn recovery_store(app: &AppHandle) -> Result<RecoveryStore, String> {
     app.path()
         .app_local_data_dir()
@@ -80,6 +95,7 @@ async fn native_save_document(
     state: State<'_, NativeState>,
     path: Option<String>,
     bytes: Vec<u8>,
+    suggested_name: Option<String>,
 ) -> Result<Option<String>, String> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -99,7 +115,7 @@ async fn native_save_document(
             .dialog()
             .file()
             .add_filter("Design EX", &["exdesign"])
-            .set_file_name("Untitled.exdesign")
+            .set_file_name(suggested_file_name(suggested_name, "Untitled.exdesign"))
             .blocking_save_file()
         else {
             return Ok(None);
@@ -147,14 +163,18 @@ async fn native_import_image(app: AppHandle) -> Result<Option<OpenedFile>, Strin
 }
 
 #[tauri::command]
-async fn native_export_png(app: AppHandle, bytes: Vec<u8>) -> Result<Option<String>, String> {
+async fn native_export_png(
+    app: AppHandle,
+    bytes: Vec<u8>,
+    suggested_name: Option<String>,
+) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         validate_png_header(&bytes).map_err(|e| e.to_string())?;
         let Some(file) = app
             .dialog()
             .file()
             .add_filter("PNG", &["png"])
-            .set_file_name("Design.png")
+            .set_file_name(suggested_file_name(suggested_name, "Design.png"))
             .blocking_save_file()
         else {
             return Ok(None);

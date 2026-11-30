@@ -77,8 +77,8 @@ async function openBytes(bytes:Uint8Array,path:string|null){
 async function onFile(e:Event){const input=e.target as HTMLInputElement,file=input.files?.[0];input.value='';if(file)await openBytes(new Uint8Array(await file.arrayBuffer()),null);}
 async function save(as=false):Promise<boolean>{
  if(saving.value)return false;stage.value?.cancel();showFile.value=false;saving.value=true;
- const revision=editor.documentRevision,id=editor.document.id;
- try{const bytes=await encodeDocument(editor.document,new Map(editor.assets));const path=await saveDocument(bytes,editor.document.name,as?null:currentPath.value);
+ const revision=editor.documentRevision,id=editor.document.id,snapshot=editor.document,assets=new Map(editor.assets),savePath=as?null:currentPath.value;
+ try{const bytes=await encodeDocument(snapshot,assets);const path=await saveDocument(bytes,snapshot.name,savePath);
  if(path===null)return false;if(editor.document.id===id){if(native)currentPath.value=path;const clean=editor.markSavedRevision(revision);if(clean)await invalidateRecovery();notify(t(native?'saveDone':'savedBrowser'));return clean;}return false;
  }catch(e){fail(e);return false;}finally{saving.value=false;}
 }
@@ -103,7 +103,7 @@ async function rasterize(){
  try{
   if(!editor.canRasterizeSelection)throw new Error(t('rasterScope'));
   const ids=topLevelSelection(editor.document,selection.value),bounds=exportBounds(editor.document,editor.pageId,new Set(ids));
-  const png=renderer.exportPNG(editor.document,editor.assets,{nodeIds:ids,bounds,scale:1});
+  const png=renderer.exportPNG(editor.document,editor.assets,{pageId:editor.pageId,nodeIds:ids,bounds,scale:1});
   const dimensions=inspectImage(png,'image/png');
   await editor.replaceSelectionWithRaster(png,dimensions.width,dimensions.height,bounds,t('raster'));
  }catch(e){fail(e);}finally{busy.value=false;}
@@ -186,7 +186,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
       <div v-for="row in layerRows" :key="row.node.id" class="layer-row" :class="{selected:selection.includes(row.node.id),dim:!row.visible||row.locked}" :style="{paddingInlineStart:`${8+row.depth*15}px`}" :data-testid="`layer-${row.node.type}`" :data-node-id="row.node.id" @click="selectLayer(row.node.id,$event)">
        <button v-if="row.node.children.length" class="expand-button" @click.stop="toggleCollapse(row.node.id)"><ChevronRight v-if="collapsed.has(row.node.id)" :size="12"/><ChevronDown v-else :size="12"/></button><span v-else class="expand-spacer"/>
        <component :is="iconFor(row.node.type)" :size="14" class="layer-icon"/><span class="layer-name" :title="row.node.name">{{row.node.name}}</span>
-       <div class="layer-actions"><button :aria-label="t('visible')" @click.stop="safe(()=>editor.update(row.node.id,{visible:!row.node.visible}))"><Eye v-if="row.node.visible" :size="12"/><EyeOff v-else :size="12"/></button><button :aria-label="t('lock')" @click.stop="safe(()=>editor.update(row.node.id,{locked:!row.node.locked}))"><LockKeyhole v-if="row.node.locked" :size="12"/><LockKeyholeOpen v-else :size="12"/></button></div>
+       <div class="layer-actions"><button :aria-label="t('visible')" @click.stop="safe(()=>{editor.update(row.node.id,{visible:!row.node.visible});if(row.node.visible)editor.select(selection.filter(id=>id!==row.node.id));})"><Eye v-if="row.node.visible" :size="12"/><EyeOff v-else :size="12"/></button><button :aria-label="t('lock')" @click.stop="safe(()=>{editor.update(row.node.id,{locked:!row.node.locked});if(!row.node.locked)editor.select(selection.filter(id=>id!==row.node.id));})"><LockKeyhole v-if="row.node.locked" :size="12"/><LockKeyholeOpen v-else :size="12"/></button></div>
       </div>
      </div>
      <div class="layer-footer"><button class="icon-button" :title="t('group')" :disabled="selection.length<2" @click="safe(()=>editor.groupSelection())"><Group :size="16"/></button><button class="icon-button" :title="t('ungroup')" :disabled="single?.type!=='group'" @click="safe(()=>editor.ungroupSelection())"><Ungroup :size="16"/></button><span class="toolbar-spacer"/><button class="icon-button" :title="t('delete')" :disabled="!selection.length" @click="editor.deleteSelection()"><Trash2 :size="15"/></button></div>

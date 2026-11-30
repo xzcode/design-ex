@@ -30,6 +30,12 @@ account, server or runtime CDN.
 Implementation and validation are distinct. Consult the acceptance record for
 what has actually been executed, on which platform and with which backend.
 
+## Workbench preview
+
+![Editable M0 workbench](docs/screenshots/m0-workbench-gray.png)
+
+The screenshot is the running editor with editable objects, not a design mockup.
+
 ## Run
 
 Use Node 24 (minimum 22.12), the pnpm version pinned in `package.json`, and Rust
@@ -63,7 +69,7 @@ cargo fmt --all -- --check
 pnpm desktop:build
 ```
 
-The **CI** workflow runs portable and native-persistence checks. Manually dispatch
+The **CI** workflow runs portable and native-persistence checks. The M0 branch push or a manual dispatch starts
 **Desktop build** for Windows x64, macOS ARM64/Intel and Linux x64 installer
 artifacts. It does not publish a release. A successful build is not evidence of
 native launch, physical GPU acceleration, signing/notarization or installation on

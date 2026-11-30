@@ -3,8 +3,8 @@
   "tests": [
     {
       "name": "4096 px raster + vector composite decodes lazily and exports a thumbnail",
-      "status": "expected",
-      "durationMs": 3189,
+      "status": "passed",
+      "durationMs": 2978,
       "diagnostics": [
         {
           "size": 4096,
@@ -13,10 +13,10 @@
             {
               "backend": "cpu",
               "hiddenCache": 0,
-              "firstPreviewMs": 155.19999999995343,
+              "firstPreviewMs": 207.5999999998603,
               "diagnostics": {
                 "backend": "cpu",
-                "frameMs": 155.0999999998603,
+                "frameMs": 207.5999999998603,
                 "renderedNodes": 2,
                 "culledNodes": 0,
                 "cachedImages": 1,
@@ -45,10 +45,10 @@
             {
               "backend": "gpu",
               "hiddenCache": 0,
-              "firstPreviewMs": 131.4000000001397,
+              "firstPreviewMs": 133.19999999995343,
               "diagnostics": {
                 "backend": "gpu",
-                "frameMs": 131.4000000001397,
+                "frameMs": 133.19999999995343,
                 "renderedNodes": 2,
                 "culledNodes": 0,
                 "cachedImages": 1,
@@ -80,8 +80,8 @@
     },
     {
       "name": "8192 px raster + vector composite decodes lazily and exports a thumbnail",
-      "status": "expected",
-      "durationMs": 3570,
+      "status": "passed",
+      "durationMs": 3514,
       "diagnostics": [
         {
           "size": 8192,
@@ -90,10 +90,10 @@
             {
               "backend": "cpu",
               "hiddenCache": 0,
-              "firstPreviewMs": 522.2000000001863,
+              "firstPreviewMs": 374.5,
               "diagnostics": {
                 "backend": "cpu",
-                "frameMs": 522.2000000001863,
+                "frameMs": 374.5,
                 "renderedNodes": 2,
                 "culledNodes": 0,
                 "cachedImages": 1,
@@ -122,10 +122,10 @@
             {
               "backend": "gpu",
               "hiddenCache": 0,
-              "firstPreviewMs": 431.5,
+              "firstPreviewMs": 440.19999999995343,
               "diagnostics": {
                 "backend": "gpu",
-                "frameMs": 431.5,
+                "frameMs": 440.19999999995343,
                 "renderedNodes": 2,
                 "culledNodes": 0,
                 "cachedImages": 1,
@@ -157,8 +157,8 @@
     },
     {
       "name": "CanvasKit CPU: offline mixed document, export and DPR resizing",
-      "status": "expected",
-      "durationMs": 653,
+      "status": "passed",
+      "durationMs": 712,
       "diagnostics": [
         {
           "pixel": [
@@ -173,7 +173,7 @@
           ],
           "diagnostics": {
             "backend": "cpu",
-            "frameMs": 38.0999999998603,
+            "frameMs": 45.60000000009313,
             "renderedNodes": 6,
             "culledNodes": 0,
             "cachedImages": 1,
@@ -192,14 +192,14 @@
     },
     {
       "name": "CanvasKit WebGL: context loss falls back to software and restores",
-      "status": "expected",
-      "durationMs": 659,
+      "status": "passed",
+      "durationMs": 562,
       "diagnostics": [
         {
           "available": true,
           "original": {
             "backend": "gpu",
-            "frameMs": 20.699999999953434,
+            "frameMs": 40.799999999813735,
             "renderedNodes": 1,
             "culledNodes": 0,
             "cachedImages": 0,
@@ -232,7 +232,7 @@
           "overlays": 0,
           "recovered": {
             "backend": "gpu",
-            "frameMs": 1.8000000000465661,
+            "frameMs": 2,
             "renderedNodes": 1,
             "culledNodes": 0,
             "cachedImages": 0,
@@ -249,5 +249,5 @@
       ]
     }
   ],
-  "startedAt": "2026-11-30T03:47:16.793Z"
+  "startedAt": "2026-11-30T03:53:21.439Z"
 }

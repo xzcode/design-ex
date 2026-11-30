@@ -23,6 +23,7 @@ jobs:
       - run: pnpm check
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+      - run: pnpm exec playwright test -c playwright.production.config.ts
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

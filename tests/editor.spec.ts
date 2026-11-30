@@ -68,3 +68,19 @@ test('workbench screenshots use the editable example and all four themes',async(
  }
  await page.getByTestId('settings').click();await page.getByTestId('language-select').selectOption('zh-CN');await page.locator('.popover-dismiss').click({position:{x:400,y:300}});await page.screenshot({path:'docs/screenshots/m0-workbench-zh-CN.png'});
 });
+
+test('second-page rasterization preserves pixels and can be undone back to a vector',async({page})=>{
+ await ready(page);await page.getByTestId('add-page').click();await draw(page,'rectangle');
+ await page.getByTestId('fill-hex').fill('#1eaa77');await page.getByTestId('fill-hex').press('Tab');
+ const capture=()=>page.evaluate(()=>{const api=(window as any).__DESIGN_EX__,ed=api.editor;return Array.from(api.getStage().getRenderer().exportPNG(ed.document,ed.assets,{pageId:ed.pageId}));});
+ const before=await capture();await page.getByTestId('rasterize').click();await expect(page.getByTestId('layer-raster')).toHaveCount(1);await expect(page.getByTestId('layer-rectangle')).toHaveCount(0);
+ expect(await capture()).toEqual(before);await page.getByTestId('undo').click();await expect(page.getByTestId('layer-rectangle')).toHaveCount(1);await expect(page.getByTestId('layer-raster')).toHaveCount(0);
+});
+
+test('text edit cancellation and save shortcut retain proper document history',async({page})=>{
+ await ready(page);await draw(page,'text',150,140,0,0);const field=page.getByTestId('text-content');const original=await field.inputValue();
+ await field.fill('Should be cancelled');await field.press('Escape');await expect(field).toHaveValue(original);
+ await field.blur();await field.focus();await field.fill('中文 · مرحبا · Design EX');
+ const download=page.waitForEvent('download');await field.press('Control+s');const file=await download;expect(file.suggestedFilename()).toMatch(/\.exdesign$/);
+ await expect(page.getByTestId('save-status')).toHaveText('Saved');await field.blur();await page.getByTestId('undo').click();await expect(field).toHaveValue(original);
+});

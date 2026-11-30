@@ -1,58 +1,114 @@
 # M0 acceptance record
 
-Date: 2026-11-30. Branch: `milestone/m0-foundation`.
-Status: implementation and verification in progress; native platform acceptance
-must be updated from observed results, never inferred from build configuration.
+Date: 2026-11-30 (Asia/Kuala_Lumpur). Branch: `milestone/m0-foundation`.
+Version: `0.1.0-alpha.1`. [Review PR](https://github.com/xzcode/design-ex/pull/1).
 
-## User workflow
+**Implementation is functional. Final platform acceptance is in progress.**
+The portable editing and persistence workflow has been executed; native desktop
+builds and native WebView behavior are recorded separately below.
 
-Create a document → add frame, vectors, text and an image → change geometry/style
-and layer order → undo/redo → save EXDESIGN → close/reopen → continue editing →
-export PNG. The saved/reopened document must retain editability and original
-image resources. Export excludes grid, selection handles and editor chrome.
+## Demonstrated user workflow
+
+Create a document → draw frame/vector/text → import an original PNG → edit
+properties and layer order → drag, cancel, undo and redo → save EXDESIGN → open
+the saved archive → continue editing → export PNG. Automated browser validation
+compares the reopened graph and image bytes, not just whether buttons exist.
+
+Additional cases cover a second page, converting a top-level vector selection
+into a raster layer and undoing back to editable objects, cancelling a focused
+text edit, saving with focus inside the text editor, corrupt-file rejection,
+and recovering a prior session. Renderer/export output is checked with pixels.
 
 ## Evidence matrix
 
-| Area | Evidence | Status |
+| Area | Observed evidence | Result |
 |---|---|---|
-| Document graph and commands | Focused portable unit tests | Pending integrated run |
-| ZIP/resource round trip and rejection paths | Portable codec tests | Pending integrated run |
-| Rust atomic save/grants/recovery | `cargo test -p design-ex-native-services` | Passed locally, 5 tests |
-| Rust formatting | `cargo fmt --all -- --check` | Passed locally |
-| Vue/TypeScript integration | `pnpm typecheck` | Pending |
-| Production browser build | `pnpm build` | Pending |
-| Browser editing/save/reopen/export | Playwright | Pending |
-| CanvasKit forced CPU | Actual rendered fixture/export | Pending |
-| CanvasKit WebGL | Actual context/renderer string and output | Pending |
-| Context loss and recovery | Forced loss plus observable recovery | Pending |
-| Resource disposal | Repeated lifecycle and memory/caches | Pending |
-| Four themes and language preference | UI integration test | Pending |
-| 1K/10K scene benchmark | Recorded machine/result | Pending |
-| 4K/8K bitmap scenario | Recorded image/render result | Pending |
-| 30-minute stability | Native target session | Pending |
+| Graph, coordinates, commands, archive | 24 focused portable core tests | Passed |
+| Actual CanvasKit CPU rasterization | 8 geometry/render tests using shipped WASM | Passed |
+| Native atomic save/grants/recovery | 5 Rust cases; also executed by OS build jobs | Passed |
+| Rust formatting | `cargo fmt --all -- --check` | Passed |
+| Vue/TypeScript | `pnpm typecheck` | Passed |
+| Production assets | `pnpm build` | Passed; offline WASM/fonts bundled |
+| Main browser workflow | 5 initial UI cases plus 2 focused follow-up cases | Passed |
+| Rendering/browser context lifecycle | 2 actual Chromium cases | Passed; SwiftShader WebGL |
+| 4K/8K mixed image/vector scenes | 2 browser cases, each CPU + WebGL | Passed |
+| Production desktop CSP | Real built bundle served with native CSP | Passed; no CSP violations, runtime external requests or test hooks |
+| Four themes/panel persistence | Browser interactions and screenshots | Passed |
+| 13 language catalogs | 159 keys each; missing/unknown/placeholder errors = 0 | Passed coverage; human linguistic review remains separate |
+| 1K/10K renderer baseline | `M0_RENDERER_BENCHMARK.json` | Recorded; see qualifications below |
+| 30-minute renderer stability | `M0_BROWSER_SOAK.json` | Running on final renderer source; do not infer pass |
+| Linux native WebKit workflow | `scripts/native-smoke.py` in desktop CI | Pending actual CI execution |
+
+The portable test count is **32** across five files. The Rust count is **5**;
+running these on several OSes does not create additional unique tests.
+
+## Performance and image evidence
+
+The baseline uses 1,000 × 700 CSS pixels, DPR 1, all objects visible, 20 warmup
+frames and 60 measured pan frames in headless Chromium 158 on a Linux container.
+It measures renderer/frame-loop behavior, not a guarantee of physical display
+refresh, native desktop input latency or performance on the user's computer.
+
+| Objects | Backend | Mean render time | P95 render time | Observed loop FPS |
+|---|---|---:|---:|---:|
+| 1,000 | CanvasKit CPU | 7.96 ms | 11.30 ms | 59.48 |
+| 1,000 | WebGL / SwiftShader | 6.73 ms | 14.50 ms | 58.07 |
+| 10,000 | CanvasKit CPU | 69.18 ms | 104.00 ms | 14.37 |
+| 10,000 | WebGL / SwiftShader | 49.59 ms | 63.10 ms | 19.90 |
+
+10K remains a stress baseline requiring optimization. The renderer includes
+viewport culling and bounded caches but this scene deliberately keeps all objects
+visible. Do not describe the 1K result as a 10K/100K performance guarantee.
+
+4,096² and 8,192² PNG fixtures were lazily decoded, combined with vectors and
+exported as a bounded thumbnail, with pixel checks and memory diagnostics on both
+backends. This proves large image ingestion/composition, not a professional tile
+painting engine or a full-size 8K export stress test.
+
+Raw reports:
+
+- [Renderer baseline](M0_RENDERER_BENCHMARK.json)
+- [Image and context validation](M0_RENDERER_VALIDATION.json)
+- [Browser stability run](M0_BROWSER_SOAK.json)
 
 ## Platform matrix
 
-| Platform | Package build | Native launch | GPU/CPU rendering | Native open/save/recovery |
-|---|---|---|---|---|
-| Linux x64 | Pending; local GTK/WebKit dev libraries unavailable | Pending | Pending | Rust I/O tests only |
-| Windows x64 | Pending CI run | Pending | Pending | Pending |
-| macOS Apple Silicon | Pending CI run | Pending | Pending | Pending |
-| macOS Intel | Pending CI run | Pending | Pending | Pending |
+Initial packaging run:
+[46349747833](https://github.com/xzcode/design-ex/actions/runs/46349747833),
+source `cae7d7a71bb3ef87ad28555d4577268cc98d7792`.
 
-Local native persistence validation: Debian 13 x64; Rust 1.100.1. `cargo check --locked -p design-ex-desktop` reached native dependency builds and
-failed because `glib-2.0.pc`/GTK/WebKit development libraries are missing. Standard local
-installation of GTK/WebKit dev libraries failed because this runtime has no root
-or sudo access. This limits full native GUI compilation here; it is not a graphics
-engine failure. Desktop-build workflow is ready to run on OS-specific CI runners.
+| Platform | Package build | Native launch/render | Native open/save/recovery |
+|---|---|---|---|
+| macOS Apple Silicon | DMG built and uploaded | Pending bounded launch evidence | Rust I/O tests; dialogs/manual review pending |
+| macOS Intel | DMG built and uploaded | Pending target-machine check | Rust I/O tests; dialogs/manual review pending |
+| Linux x64 | CI in progress | Native WebKit smoke queued for follow-up commit | Rust I/O passed; actual IPC/restart smoke pending |
+| Windows x64 | CI in progress | Pending actual WebView2 launch | Rust I/O passed; dialogs/manual review pending |
 
-## Acceptance rules
+Local native persistence was tested on Debian 13 x64, Rust 1.100.1. Full local
+GUI compile cannot run without GTK/WebKit development packages; installing them
+requires unavailable host privileges. CI supplies supported native build hosts.
+This environmental limitation is distinct from an application build failure.
 
-- Unit tests do not establish GUI behavior; browser tests do not establish native
-  WebView behavior; WebGL context existence does not prove physical GPU use.
-- The branch remains a technical preview until essential native results are known.
-- M0 proves a raster resource node, not professional painting/color management.
-- Main-language coverage can pass while additional translations still need human
-  review; record both dimensions.
-- Official EX brand asset and public signing/release are separate outstanding
-  delivery decisions, not substituted by a guessed logo.
+## Known M0 boundaries
+
+- One active document and recovery slot; native single-instance startup prevents
+  competing desktop processes. Multiple-document windows/tabs are later work.
+- Path tool creates the initial normalized path primitive. A full pen/node editor,
+  boolean operations, guides, snapping and advanced typography are later phases.
+- Rasterization is reversible through undo and supports adjacent top-level objects
+  with normal blending. It rejects unsupported nesting/blends instead of silently
+  changing appearance. Raster layers are image-backed, without a professional brush.
+- Archive v1 uses JSON and original resources, with explicit memory/file budgets.
+  Worker serialization, incremental storage and preview thumbnails are later work.
+- WebGL in this environment uses **SwiftShader**. Physical GPU behavior and native
+  system-WebView behavior require their own evidence.
+- Development icon is explicitly temporary; the agreed EX brand asset is not
+  replaced by a guessed design. There is no public signed/notarized release yet.
+
+## Completion rule
+
+A compile result is not a native launch result. A native launch alone does not
+prove all tools/dialogs. A WebGL surface alone does not prove physical GPU use.
+Keep the draft and rendering decision provisional until remaining platform gates
+are reconciled, and carry each unresolved item into HANDOFF rather than silently
+marking M0 fully accepted.

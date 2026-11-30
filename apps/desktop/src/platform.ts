@@ -15,12 +15,12 @@ export function downloadBytes(bytes:Uint8Array,name:string,type:string){
  setTimeout(()=>URL.revokeObjectURL(url),15000);
 }
 export async function saveDocument(bytes:Uint8Array,name:string,path:string|null):Promise<string|null>{
- if(native)return invoke<string|null>('native_save_document',{path,bytes:Array.from(bytes)});
+ if(native)return invoke<string|null>('native_save_document',{path,bytes:Array.from(bytes),suggestedName:`${name.replace(/[\\/:*?"<>|]/g,'_')||'Untitled'}.exdesign`});
  downloadBytes(bytes,`${name.replace(/[\\/:*?"<>|]/g,'_')||'Untitled'}.exdesign`,'application/octet-stream');
  return name;
 }
 export async function exportImage(bytes:Uint8Array,name:string){
- if(native)return invoke<string|null>('native_export_png',{bytes:Array.from(bytes)});
+ if(native)return invoke<string|null>('native_export_png',{bytes:Array.from(bytes),suggestedName:`${name.replace(/[\\/:*?"<>|]/g,'_')||'Untitled'}.png`});
  downloadBytes(bytes,`${name.replace(/[\\/:*?"<>|]/g,'_')||'Untitled'}.png`,'image/png');return name;
 }
 let db:Promise<IDBDatabase>|undefined;

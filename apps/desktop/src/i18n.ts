@@ -1,4 +1,5 @@
 import { createI18n } from 'vue-i18n';
+import { extraMessages } from './locales-extra';
 export const languageOptions = [
  ['system','System'],['en','English'],['zh-CN','简体中文'],['zh-TW','繁體中文'],['ja','日本語'],['ko','한국어'],['de','Deutsch'],['fr','Français'],['es','Español'],['pt-BR','Português'],['ru','Русский'],['ms','Bahasa Melayu'],['id','Bahasa Indonesia'],['ar','العربية']
 ] as const;
@@ -83,8 +84,8 @@ const zh: typeof en = {
  clearFill:'移除填充',clearStroke:'移除描边',scale:'比例',
 };
 const zhTW = {...zh, file:'檔案',new:'新增文件',open:'開啟…',save:'儲存',saveAs:'另存新檔…',export:'匯出 PNG',import:'匯入圖片',undo:'復原',redo:'重做',layers:'圖層',assets:'資源',pages:'頁面',addPage:'新增頁面',properties:'屬性',select:'選取',frame:'畫板',rectangle:'矩形',ellipse:'橢圓',path:'路徑',text:'文字',hand:'抓手',position:'位置與尺寸',appearance:'外觀',fill:'填色',stroke:'筆畫',opacity:'不透明度',radius:'圓角',typography:'文字樣式',fontSize:'字級',content:'內容',name:'名稱',rotation:'旋轉',theme:'主題',black:'純黑',gray:'灰色',white:'白色',soft:'柔和白',language:'語言',system:'跟隨系統',saved:'已儲存',unsaved:'有尚未儲存的變更',saving:'儲存中…',ready:'就緒',fit:'符合畫布',zoom:'縮放',group:'群組',ungroup:'取消群組',duplicate:'建立副本',delete:'刪除',up:'上移一層',down:'下移一層',visible:'顯示 / 隱藏',lock:'鎖定 / 解鎖',help:'快捷鍵',close:'關閉',cancel:'取消',discard:'放棄變更',confirmClose:'要儲存變更嗎？',confirmDetail:'此文件有尚未儲存至檔案的變更。',recovery:'復原工作',recoveryDetail:'上次工作階段留有一份復原副本。',resume:'復原文件',empty:'從這裡開始新的創意。',emptyHint:'繪製圖形、建立畫板，或匯入圖片。',noSelection:'選取圖層以編輯屬性。',noAssets:'匯入的圖片會顯示在這裡。',image:'圖片',raster:'像素圖層',rasterize:'點陣化選取物件',normal:'正常',multiply:'色彩增值',screen:'濾色',blend:'混合模式',clip:'裁切內容',selection:'已選取 {count} 個物件',objects:'{count} 個物件',untitled:'未命名',pageName:'頁面 {number}',newText:'輸入文字'};
-// Compact locale dictionaries cover primary M0 controls. Technical/recovery details
-// intentionally use the English fallback until reviewed translations are supplied.
+// Compact dictionaries cover the primary controls; supplemental catalogs provide
+// the remaining M0 dialogs and help text. Human linguistic review remains separate.
 const keys='file|new|open|save|saveAs|export|import|undo|redo|layers|assets|pages|addPage|properties|select|frame|rectangle|ellipse|path|text|hand|position|appearance|fill|stroke|opacity|radius|typography|fontSize|content|name|rotation|theme|black|gray|white|soft|language|system|saved|unsaved|saving|ready|fit|zoom|group|ungroup|duplicate|delete|up|down|visible|lock|help|close|cancel|discard|image|raster|normal|multiply|screen|blend|clip|untitled|newText'.split('|');
 const rows:Record<string,string>={
  ja:'ファイル|新規ドキュメント|開く…|保存|名前を付けて保存…|PNGを書き出す|画像を読み込む|元に戻す|やり直す|レイヤー|アセット|ページ|ページを追加|プロパティ|選択|フレーム|長方形|楕円|パス|テキスト|手のひら|位置とサイズ|外観|塗り|線|不透明度|角丸|文字設定|文字サイズ|内容|名前|回転|テーマ|黒|グレー|白|ソフトホワイト|言語|システムに従う|保存済み|未保存の変更|保存中…|準備完了|画面に合わせる|ズーム|グループ化|グループ解除|複製|削除|前面へ|背面へ|表示 / 非表示|ロック / 解除|ショートカット|閉じる|キャンセル|破棄|画像|ラスターレイヤー|通常|乗算|スクリーン|描画モード|内容をクリップ|名称未設定|テキストを入力',
@@ -104,6 +105,8 @@ for(const [locale,row] of Object.entries(rows)){
  if(values.length!==keys.length)throw new Error(`Invalid locale ${locale}: ${values.length}/${keys.length}`);
  messages[locale]=Object.fromEntries(keys.map((key,i)=>[key,values[i]]));
 }
+for(const [code,extra] of Object.entries(extraMessages))Object.assign(messages[code]??={},extra);
+export { messages as localeMessages };
 export function resolveLocale(value:string){
  const code=value==='system'?(navigator.language||'en'):value;
  if(code.startsWith('zh'))return /TW|HK|Hant/i.test(code)?'zh-TW':'zh-CN';

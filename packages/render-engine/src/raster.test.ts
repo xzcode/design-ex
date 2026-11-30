@@ -62,6 +62,18 @@ describe('real CanvasKit software raster output',()=>{
     expect(pixel(png,35,35)).toEqual([0,255,0,255]);
     const image=kit.MakeImageFromEncoded(png)!;expect([image.width(),image.height()]).toEqual([50,50]);image.delete();
   });
+  it('keeps stretched path strokes constant-width and includes them in exported bounds',()=>{
+    const doc=createDocument();
+    const node=add(doc,createNode('path',{id:'stretched',width:40,height:200,fill:'transparent',stroke:'#ff0000',strokeWidth:10,pathData:'M 0 0 L 100 0 L 100 100 L 0 100 Z'}));
+    const png=renderer.exportPNG(doc,new Map());
+    const image=kit.MakeImageFromEncoded(png)!;expect([image.width(),image.height()]).toEqual([50,210]);image.delete();
+    // Both top and left stroke extend exactly 5 local units outside the geometry.
+    expect(pixel(png,25,1)).toEqual([255,0,0,255]);
+    expect(pixel(png,1,100)).toEqual([255,0,0,255]);
+    expect(pixel(png,25,100)[3]).toBe(0);
+    expect(renderer.containsPath(node,20,100)).toBe(true);
+    expect(renderer.containsPath(node,41,100)).toBe(false);
+  });
   it('loads offline Unicode fonts, shapes Chinese/Arabic and releases stale caches',()=>{
     expect(renderer.fonts).toEqual(expect.arrayContaining(['Noto Sans','Noto Sans CJK SC','Noto Sans Arabic']));
     const doc=createDocument();

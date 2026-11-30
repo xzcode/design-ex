@@ -49,8 +49,10 @@ WASM capacity can remain allocated after frees; it is not the same as live alloc
   opacity 0.5 applies opacity once to its composited result, including overlapping
   children; it does not multiply opacity independently on each child.
 - M0 path strings use a fixed **0–100 local coordinate space**, then scale to node
-  width/height. UI resize and hit testing share this convention. Nonuniform path
-  scaling also affects stroke shape; professional stroke expansion is deferred.
+  width/height by transforming cached geometry before painting. UI resize and hit
+  testing share this convention. Stroke width remains constant in local node units
+  after nonuniform resizing; M0 uses round joins/caps so export bounds include it.
+  Advanced per-path join/cap controls and stroke expansion are deferred.
 - Text uses SkParagraph and bundled Noto Latin/CJK/Arabic fallback; line wrapping is
   constrained by width and text is clipped at the document node's height. The first
   strong Arabic character selects RTL paragraph direction. Rich text, interactive

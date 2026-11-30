@@ -18,7 +18,8 @@
     "check": "pnpm test && pnpm build",
     "desktop:dev": "pnpm --dir apps/desktop tauri dev",
     "desktop:build": "pnpm --dir apps/desktop tauri build",
-    "benchmark": "node benchmarks/renderer.mjs"
+    "benchmark": "node benchmarks/renderer.mjs",
+    "test:production": "pnpm build && playwright test -c playwright.production.config.ts"
   },
   "dependencies": {
     "@lucide/vue": "^1.83.0",
