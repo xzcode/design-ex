@@ -13,10 +13,12 @@ account, server or runtime CDN.
 > evidence are recorded in [M1 acceptance](docs/milestones/M1_ACCEPTANCE.md).
 > [M0 acceptance](docs/milestones/M0_ACCEPTANCE.md) preserves the earlier
 > performance baseline and outstanding manual platform gates.
+> [Preview installers](docs/milestones/M1_ACCEPTANCE.md#preview-installers) ·
+> [SHA-256 checksums](docs/milestones/M1_INSTALLERS.sha256).
 
 ## What M1 adds
 
-- Line, arrow, triangle, polygon and star tools, plus an honest curve preset.
+- Line, arrow, triangle, polygon and star tools, plus a curve preset.
   Shift constrains geometry; Alt draws from the center. Polygon/star counts are
   creation settings. Free-form pen and node editing belong to M2.
 - Combined selection resize/rotation, Alt-drag duplication, six alignments,

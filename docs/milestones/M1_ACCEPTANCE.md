@@ -3,10 +3,26 @@
 Date: 2026-11-30 (Asia/Taipei). Branch: `milestone/m1-vector`.
 Version: `0.2.0-alpha.1`; Windows MSI `0.2.0.1`.
 
-M1 implements the [everyday vector editing contract](M1_PLAN.md). The complete
-local checks passed on the source prepared for the M1 implementation commit.
-Native packaging/runtime evidence is tracked separately; pending native checks
-below are not implied passes.
+M1 implements the [everyday vector editing contract](M1_PLAN.md). Implementation
+commit: `b3a329cd2e142e71623b11c846890f3586ed6270`. Verification revision:
+`653248e8b55ec33a8f9bd3a4b35f8cd5677cd7e9`, which changes only two test harnesses
+and has identical application/package code. The [draft PR](https://github.com/xzcode/design-ex/pull/2)
+is stacked on the open M0 branch. Automated checks are complete for the declared
+scope; platform interaction and release limits remain explicit below.
+
+## Source-matched CI
+
+[Push CI 46365623845](https://github.com/xzcode/design-ex/actions/runs/46365623845)
+and [PR CI 46365630565](https://github.com/xzcode/design-ex/actions/runs/46365630565)
+passed on verification revision `653248e`: **58 portable, 29 browser and 1
+production CSP cases**, plus **5 Rust persistence cases**, TypeScript, production
+build and Rust formatting. Both browser runs passed without retries.
+
+The earlier push run `46364469437` exposed an asynchronous test-read race after
+file selection: it compared the new empty document before archive/hash validation
+had finished; the retry and independent PR run passed. The corrected test waits
+for exact full-document equality before comparing original asset bytes and export
+pixels. No arbitrary sleep or weaker data assertion was added.
 
 ## Implemented workflow
 
@@ -72,14 +88,48 @@ and guide IDs. Copy/Paste remaps node IDs and preserves resources.
 
 | Platform | Package build | Runtime evidence for M1 |
 |---|---|---|
-| Linux x64 | Pending fresh DEB/AppImage build | Extended production WebKit workflow pending: actual native clipboard, alignment, guide/page persistence, image bytes, process recovery and Cancel/Discard |
-| macOS ARM64 | Pending fresh APP/DMG build | Bounded CPU startup/screenshot pending; menu/clipboard/dialog interaction remains manual |
-| macOS Intel | Pending fresh DMG cross-build | Target-machine interaction remains unverified |
-| Windows x64 | Pending fresh NSIS/MSI build | Target WebView2 interaction remains unverified |
+| Linux x64 | DEB/AppImage passed | Production WebKit workflow passed in 17.208 s: actual system clipboard, alignment, guide/page persistence, original image bytes, new-process recovery and Cancel/Discard |
+| macOS ARM64 | APP/DMG passed | Process remained alive for 20.65 s; fresh screenshot visibly shows the CPU grid/rulers and a fully fitted window. Menu/clipboard/dialog interaction remains manual |
+| macOS Intel | DMG cross-build passed | Target-machine interaction remains unverified; its 5 Rust cases ran on the ARM build host |
+| Windows x64 | NSIS/MSI passed | 4 applicable Rust cases passed; target WebView2 interaction remains unverified |
+
+All four jobs in [Desktop/native run 46365623899](https://github.com/xzcode/design-ex/actions/runs/46365623899)
+passed for verification revision `653248e`. Detailed source/artifact provenance,
+runtime assertions and platform limits are in [native validation](M1_NATIVE_VALIDATION.json).
+The unchanged raw reports are [Linux](M1_NATIVE_LINUX.json) and
+[Mac ARM64](M1_NATIVE_MACOS_ARM64.json); actual screenshots show
+[Linux M1 editing](../screenshots/m1-native-linux.png),
+[new-process restoration](../screenshots/m1-native-linux-restored.png) and
+[Mac CPU startup](../screenshots/m1-native-macos-arm64.png).
+
+The first Linux run reached a text control below the inspector's first viewport,
+where WebKit Element Click did not scroll the nested panel. The harness now
+scrolls the control into view before real WebDriver click/key input. The original
+failure and successful rerun have the **same native binary SHA-256**. No direct
+input-value assignment or synthetic typing event bypasses the workbench.
 
 The native smoke uses the production binary without the development test hook.
 The Linux job requests software GL; browser WebGL uses SwiftShader. A GPU surface
 or successful package does not establish physical-GPU performance.
+
+## Preview installers
+
+Six files were downloaded from the same verified build, checked against GitHub's
+artifact ZIP SHA-256 values, checked for ZIP CRC errors and hashed individually.
+The [installer manifest](M1_INSTALLERS.json) records original archive names,
+normalized download filenames, exact sizes and SHA-256 values; a plain
+[checksum list](M1_INSTALLERS.sha256) is also available.
+
+| Target | Verified GitHub artifact | Contents |
+|---|---|---|
+| macOS Apple Silicon | [ARM64 build](https://github.com/xzcode/design-ex/actions/runs/46365623899/artifacts/15352826679) | DMG |
+| macOS Intel | [x64 build](https://github.com/xzcode/design-ex/actions/runs/46365623899/artifacts/15352581486) | DMG |
+| Windows x64 | [Windows build](https://github.com/xzcode/design-ex/actions/runs/46365623899/artifacts/15351973214) | NSIS EXE and MSI |
+| Linux x64 | [Linux build](https://github.com/xzcode/design-ex/actions/runs/46365623899/artifacts/15351898633) | DEB and AppImage |
+
+These are preview artifacts retained by the workflow for 14 days. No public
+release was created. Developer ID/Windows release signing and notarization remain
+unconfigured; this statement does not assess an ad-hoc Mac signature.
 
 ## Retained findings and manual gates
 

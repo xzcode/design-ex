@@ -1,0 +1,26 @@
+{
+  "timestamp": "2026-11-30T06:23:03.665403+00:00",
+  "platform": "macOS-26.7.2-arm64-arm-64bit-Mach-O",
+  "architecture": "arm64",
+  "app": "/Users/runner/work/design-ex/design-ex/target/aarch64-apple-darwin/release/bundle/macos/Design EX.app",
+  "binary": "/Users/runner/work/design-ex/design-ex/target/aarch64-apple-darwin/release/bundle/macos/Design EX.app/Contents/MacOS/design-ex-desktop",
+  "launchAttempted": true,
+  "processObserved": true,
+  "aliveAfterObservation": true,
+  "screenshotCaptured": true,
+  "renderVerification": "Not automatically assessed. A captured screenshot must be inspected separately.",
+  "limitations": [
+    "No interaction or native file-dialog test",
+    "No hardware GPU claim",
+    "No TCC permissions changed"
+  ],
+  "openExitCode": 0,
+  "pids": [
+    6735
+  ],
+  "observationSeconds": 20.65,
+  "screenshotExitCode": 0,
+  "terminatedTestPids": [
+    6735
+  ]
+}

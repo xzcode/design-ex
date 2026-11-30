@@ -11,6 +11,8 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 > **M1 预览版 · 0.2.0-alpha.1。** 已实现的流程与实际平台证据见
 > [M1 验收记录](docs/milestones/M1_ACCEPTANCE.md)。
 > [M0 验收记录](docs/milestones/M0_ACCEPTANCE.md) 保留先前的性能基线与尚待人工完成的平台验收项。
+> [预览安装包](docs/milestones/M1_ACCEPTANCE.md#preview-installers) ·
+> [SHA-256 校验值](docs/milestones/M1_INSTALLERS.sha256)。
 
 ## M1 新增能力
 

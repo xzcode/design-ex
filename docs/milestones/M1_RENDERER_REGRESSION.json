@@ -4,7 +4,8 @@
   "recordedAt": "2026-11-30T06:04:25.954516+00:00",
   "originalRun": {
     "result": "28/29 passed; byte equality failed only at text undo capture",
-    "trace": "test-results/browser/renderer.browser-on-demand-ef80b-do-redo-after-raster-export/trace.zip"
+    "trace": "test-results/browser/renderer.browser-on-demand-ef80b-do-redo-after-raster-export/trace.zip",
+    "traceAvailability": "Historical nonpersistent local path, overwritten by the final combined browser suite. The exact reconstructed comparison images are preserved at the relative paths in reconstruction.artifacts."
   },
   "reconstruction": {
     "method": "Matched all known received-PNG bytes from the original unified diff against a fresh exact-equality passing capture; reverse-applied every diff hunk to reconstruct the original expected PNG.",
@@ -15,7 +16,13 @@
     "originalBeforePngBytes": 19162,
     "originalUndoPngBytes": 19032,
     "originalBeforeSha256": "5c236cc98e0c0eb423fff495c1f72ce37f05fc7d51b8d4fcfbf095905135e60f",
-    "originalUndoSha256": "9ced2214e9ebf4912dc8cb5c9d7d6bf69ae42c22baa67a1721021e2a6bc35b9a"
+    "originalUndoSha256": "9ced2214e9ebf4912dc8cb5c9d7d6bf69ae42c22baa67a1721021e2a6bc35b9a",
+    "artifacts": {
+      "originalBefore": "evidence/m1-renderer/original-before.png",
+      "originalUndo": "evidence/m1-renderer/original-undo.png",
+      "pathsRelativeTo": "docs/milestones/M1_RENDERER_REGRESSION.json",
+      "provenance": "original-before.png was reconstructed by reversing every original trace diff hunk. original-undo.png is the fresh capture whose full known received-byte sequence matched that original failure. Both files were checked against the SHA-256 and byte length recorded before archival; decode them as RGBA to reproduce decodedPixelComparison."
+    }
   },
   "decodedPixelComparison": {
     "size": [
@@ -73,6 +80,7 @@
       "retries": 0,
       "runtimeChangesAfterFocusedVerification": false
     },
-    "environment": "Chromium158 / WebGL through SwiftShader; no native or physical-GPU claim"
+    "environment": "Chromium158 / WebGL through SwiftShader; no native or physical-GPU claim",
+    "combinedSourceCommit": "b3a329cd2e142e71623b11c846890f3586ed6270"
   }
 }

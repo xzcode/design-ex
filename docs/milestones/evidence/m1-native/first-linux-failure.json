@@ -1,0 +1,76 @@
+{
+  "status": "failed",
+  "platform": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+  "startedAt": "2026-11-30T06:16:22Z",
+  "claims": {
+    "nativeLinuxWebKit": false,
+    "hardwareGPU": false,
+    "nativeWindows": false,
+    "nativeMacOS": false,
+    "nativeFileDialogs": false
+  },
+  "binary": {
+    "path": "/home/runner/work/design-ex/design-ex/target/x86_64-unknown-linux-gnu/release/design-ex-desktop",
+    "sha256": "52f8f50951d4b8a4e1c2942a54b24341830454a1ab1eeee4f89e115ce2d2fa6d"
+  },
+  "sourceCommit": "b3a329cd2e142e71623b11c846890f3586ed6270",
+  "webKitGtkVersion": "2.52.6",
+  "environment": {
+    "DISPLAY": ":99",
+    "GDK_BACKEND": "x11",
+    "LIBGL_ALWAYS_SOFTWARE": "1",
+    "WEBKIT_DISABLE_DMABUF_RENDERER": "1"
+  },
+  "runtime": {
+    "href": "tauri://localhost",
+    "ua": "Mozilla/5.0 (X11; Ubuntu; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15",
+    "native": true,
+    "testHook": false,
+    "canvas": {
+      "height": 819,
+      "width": 924
+    }
+  },
+  "capabilities": {
+    "browserName": "wry",
+    "browserVersion": "0.57.4",
+    "platformName": "linux",
+    "acceptInsecureCerts": false,
+    "strictFileInteractability": false,
+    "setWindowRect": true,
+    "unhandledPromptBehavior": "dismiss",
+    "pageLoadStrategy": "normal",
+    "proxy": {},
+    "timeouts": {
+      "script": 30000,
+      "pageLoad": 300000,
+      "implicit": 0
+    }
+  },
+  "frameBarriers": {
+    "beforeTextEdit": {
+      "hasFocus": true,
+      "visibilityState": "visible",
+      "canvasError": null,
+      "elapsedMs": 3.0000000000004547,
+      "frames": [
+        0,
+        3
+      ],
+      "dpr": 1,
+      "completed": true,
+      "canvas": {
+        "cssHeight": 818.984375,
+        "x": 237,
+        "width": 924,
+        "cssWidth": 924,
+        "height": 819,
+        "y": 93
+      }
+    }
+  },
+  "error": "POST /session/77762510-ec81-48f6-8d2f-5c0c89054f3d/element/node-90D42F18-8E98-4437-8D12-E95EF40F8E96/click: {\"value\":{\"error\":\"element not interactable\",\"message\":\"\",\"stacktrace\":\"\"}}",
+  "traceback": "Traceback (most recent call last):\n  File \"/home/runner/work/design-ex/design-ex/scripts/native-smoke.py\", line 108, in request\n    with self.opener.open(request, timeout=timeout) as response:\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.12/urllib/request.py\", line 521, in open\n    response = meth(req, response)\n               ^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.12/urllib/request.py\", line 630, in http_response\n    response = self.parent.error(\n               ^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.12/urllib/request.py\", line 559, in error\n    return self._call_chain(*args)\n           ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.12/urllib/request.py\", line 492, in _call_chain\n    result = func(*args)\n             ^^^^^^^^^^^\n  File \"/usr/lib/python3.12/urllib/request.py\", line 639, in http_error_default\n    raise HTTPError(req.full_url, code, msg, hdrs, fp)\nurllib.error.HTTPError: HTTP Error 400: Bad Request\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/home/runner/work/design-ex/design-ex/scripts/native-smoke.py\", line 503, in main\n    driver.fill('[data-testid=\"text-content\"]', TEXT)\n  File \"/home/runner/work/design-ex/design-ex/scripts/native-smoke.py\", line 153, in fill\n    self.call(\"POST\", f\"/element/{element}/click\", {})\n  File \"/home/runner/work/design-ex/design-ex/scripts/native-smoke.py\", line 119, in call\n    return self.request(method, f\"/session/{self.session}{path}\", payload, timeout)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/design-ex/design-ex/scripts/native-smoke.py\", line 111, in request\n    raise WebDriverError(f\"{method} {path}: {error.read().decode(errors='replace')}\") from error\nWebDriverError: POST /session/77762510-ec81-48f6-8d2f-5c0c89054f3d/element/node-90D42F18-8E98-4437-8D12-E95EF40F8E96/click: {\"value\":{\"error\":\"element not interactable\",\"message\":\"\",\"stacktrace\":\"\"}}\n",
+  "failureText": "Design EX\nFile\nEdit\nView\n\nM1 Preview\n\n\n\n\n\nDesign\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nSave\nExport PNG\nLayers\nAssets\nPages\n\n\nPage 1\n\nLayers\n3\n\nText\n\n\nEllipse\n\n\nRaster layer\n\n\n\n\n\n0\n100\n200\n300\n400\n500\n600\n700\n800\n0\n100\n200\n300\n400\n500\n600\n700\n\n\n\nProperties\nAlign\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nPosition & size\n\nX\n\nY\n\nW\n\nH\n\n\n°\nAppearance\n\n\n\n%\nFill\n\n\n100%\nStroke\n\n\nTypography\n\n\n\n\nRasterize selection\nSelection\nGuides\n\n\n\n\n\nDrag a ruler to create a guide.\nUnsaved changes\n/\n3 objects\nSpace + drag to pan\n·\nsRGB\n\nSkia · GPU surface",
+  "durationSeconds": 5.552
+}
