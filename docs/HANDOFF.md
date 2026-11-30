@@ -46,6 +46,28 @@ perform signature/size checks; the frontend must still perform full ZIP/model
 validation before replacing the document. Always handle dialog null distinctly
 from success. Serialize save/recovery jobs and use saved-revision checks.
 
+## Preview backend and exit behavior
+
+Automatic rendering on native macOS currently resolves to CanvasKit CPU. The
+macOS CI WebView initialized a GPU surface but did not visibly present its grid;
+explicit GPU mode is retained for target-machine investigation. Other platforms
+keep automatic GPU selection with software fallback. Treat macOS GPU behavior as
+an open architecture gate, and consult the native evidence before changing this
+policy. The core renderer/model source used by the 30-minute soak is unchanged.
+
+On-demand GPU rendering submits one final frame after the latest invalidation.
+Continuous edits coalesce to one draw per animation frame; once idle, the extra
+matching draw stops. This resolved the measured Linux WebKit stale-presentation
+problem. The mechanism and evidence are in `architecture/RENDER_ENGINE.md`.
+
+The main-window close flow preserves work on Cancel and clears recovery before
+destroying the window after an explicit Discard. The default macOS app-menu Quit
+and Cmd+Q route through that same close request. Direct Cocoa Dock Quit and OS
+termination remain outside this prompt route; recovery is a debounced snapshot,
+so those paths must be resolved or explicitly accepted before a stable release.
+Native macOS quit-menu interaction and system file dialogs still need manual
+verification on a target machine.
+
 ## Verification commands
 
 ```

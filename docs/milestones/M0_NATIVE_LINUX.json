@@ -1,7 +1,7 @@
 {
   "status": "passed",
   "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
-  "startedAt": "2026-11-30T04:42:40Z",
+  "startedAt": "2026-11-30T04:51:48Z",
   "claims": {
     "nativeLinuxWebKit": true,
     "hardwareGPU": false,
@@ -11,9 +11,9 @@
   },
   "binary": {
     "path": "/home/runner/work/design-ex/design-ex/target/x86_64-unknown-linux-gnu/release/design-ex-desktop",
-    "sha256": "d5c0224115448f837ff6c5267064b634ce2feec76654b94452aa4da2c21f678b"
+    "sha256": "215d224ac58f17a620eec40dfaff4832b8868ca9ebaac2bf42078cb1da8dafc3"
   },
-  "sourceCommit": "c141c747ae678febbd44604d88f822d4ef77eac2",
+  "sourceCommit": "6ee797acfca21fd5f9706ef7e173b86a14af9f18",
   "webKitGtkVersion": "2.52.6",
   "environment": {
     "DISPLAY": ":99",
@@ -52,10 +52,10 @@
       "hasFocus": true,
       "visibilityState": "visible",
       "canvasError": null,
-      "elapsedMs": 18,
+      "elapsedMs": 9.999999999999545,
       "frames": [
-        2,
-        18
+        0.9999999999995453,
+        8.999999999999545
       ],
       "dpr": 1,
       "completed": true,
@@ -72,10 +72,10 @@
       "hasFocus": true,
       "visibilityState": "visible",
       "canvasError": null,
-      "elapsedMs": 20,
+      "elapsedMs": 8,
       "frames": [
-        4,
-        20
+        1,
+        8
       ],
       "dpr": 1,
       "completed": true,
@@ -92,7 +92,7 @@
       "hasFocus": true,
       "visibilityState": "visible",
       "canvasError": null,
-      "elapsedMs": 18,
+      "elapsedMs": 18.00000000000091,
       "frames": [
         2,
         18
@@ -112,10 +112,10 @@
       "hasFocus": true,
       "visibilityState": "visible",
       "canvasError": null,
-      "elapsedMs": 21,
+      "elapsedMs": 6,
       "frames": [
-        4,
-        21
+        1,
+        6
       ],
       "dpr": 1,
       "completed": true,
@@ -132,10 +132,10 @@
       "hasFocus": true,
       "visibilityState": "visible",
       "canvasError": null,
-      "elapsedMs": 14,
+      "elapsedMs": 24,
       "frames": [
         1,
-        13
+        23
       ],
       "dpr": 1,
       "completed": true,
@@ -152,10 +152,10 @@
       "hasFocus": true,
       "visibilityState": "visible",
       "canvasError": null,
-      "elapsedMs": 20,
+      "elapsedMs": 34,
       "frames": [
-        4,
-        20
+        18,
+        34
       ],
       "dpr": 1,
       "completed": true,
@@ -191,7 +191,7 @@
       "cachedPaths": "0",
       "culledNodes": "0",
       "cachedImages": "1",
-      "frameMs": "3",
+      "frameMs": "3.9999999999990905",
       "webglRenderer": "Apple GPU",
       "renderedNodes": "3",
       "backend": "gpu",
@@ -201,7 +201,7 @@
   },
   "recovery": {
     "bytes": 2059,
-    "sha256": "e9a1b978822b36b54ce0789cc7a89de6448b869bfddd9163deb3b040c4b48cd1",
+    "sha256": "fc6616dd7cc79387fa667ac48eef4e15aa6f51a5bf7396e6909253de99c2adc7",
     "nodes": {
       "ellipse": 1,
       "text": 1,
@@ -253,5 +253,5 @@
     "discardRemovedRecoveryFile": true,
     "nextProcessStartedEmpty": true
   },
-  "durationSeconds": 14.314
+  "durationSeconds": 14.32
 }

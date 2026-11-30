@@ -26,6 +26,9 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M0 
 
 功能实现与验证结果分别记录；不能用浏览器测试通过代替原生桌面运行验收。
 
+本预览版的 **macOS 原生“自动”模式使用 CanvasKit 软件渲染**，GPU 选项保留供
+后续真机验证。Mac 的软件画布显示与 Linux 的 GPU 编辑流程已有各自的原生验证记录。
+
 ## 工作台预览
 
 ![中文界面的可编辑 M0 工作台](docs/screenshots/m0-workbench-zh-CN.png)

@@ -30,6 +30,11 @@ account, server or runtime CDN.
 Implementation and validation are distinct. Consult the acceptance record for
 what has actually been executed, on which platform and with which backend.
 
+In this preview, **Automatic rendering on native macOS uses CanvasKit CPU**.
+Explicit GPU mode remains available for target-machine investigation. The native
+software-rendered Mac workbench and Linux GPU-surface editing flow have separate
+evidence in the acceptance record.
+
 ## Workbench preview
 
 ![Editable M0 workbench](docs/screenshots/m0-workbench-gray.png)

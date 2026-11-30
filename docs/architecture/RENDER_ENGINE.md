@@ -112,6 +112,15 @@ physical GPU performance; those remain separate validation gates. The change is 
 the UI scheduler and leaves the renderer/model sources used by the 30-minute engine
 soak unchanged.
 
+### macOS preview policy
+
+Native macOS Automatic mode resolves to CanvasKit CPU. The `c141c747` macOS
+capture initialized a GPU surface but did not visibly present its first grid;
+the `6ee797ac` software capture visibly rendered that grid and the complete
+workbench. Explicit GPU mode remains available for target-machine validation.
+This is a scoped preview policy, not a claim that macOS hardware GPU rendering is
+fixed. Browser/Linux/Windows automatic backend selection is unchanged.
+
 ## Validation
 
 Geometry tests cover matrix layout, rotated stroke bounds, inherited clip bounds and

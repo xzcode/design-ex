@@ -3,7 +3,7 @@
 Date: 2026-11-30 (Asia/Kuala_Lumpur). Branch: `milestone/m0-foundation`.
 Version: `0.1.0-alpha.1`. [Review PR](https://github.com/xzcode/design-ex/pull/1).
 
-**Implementation is functional. Final platform acceptance is in progress.**
+**M0 is available as a working technical preview. Remaining manual platform gates stay open.**
 The portable editing and persistence workflow has been executed; native desktop
 builds and native WebView behavior are recorded separately below.
 
@@ -38,12 +38,12 @@ and recovering a prior session. Renderer/export output is checked with pixels.
 | 13 language catalogs | 159 keys each; missing/unknown/placeholder errors = 0 | Passed coverage; human linguistic review remains separate |
 | 1K/10K renderer baseline | `M0_RENDERER_BENCHMARK.json` | Recorded; see qualifications below |
 | 30-minute renderer stability | `M0_BROWSER_SOAK.json`; 17,994 frames and 6 renderer lifecycles | Passed this workload; source hashes unchanged; qualifications below |
-| Linux native WebKit workflow | `scripts/native-smoke.py` in desktop CI | Pending actual CI execution |
+| Linux native WebKit workflow | Production release binary; editing/pixels, recovery and three process lifecycles | Passed, including Close → Cancel/Discard |
 
 The portable test count is **32** across five files. The Rust count is **5**;
 running these on several OSes does not create additional unique tests. On source
-`c141c747ae678febbd44604d88f822d4ef77eac2`, [CI run
-46354579332](https://github.com/xzcode/design-ex/actions/runs/46354579332)
+`6ee797acfca21fd5f9706ef7e173b86a14af9f18`, [CI run
+46355471311](https://github.com/xzcode/design-ex/actions/runs/46355471311)
 passed all **14** browser cases together, the additional **1** production-CSP
 case, portable tests, type checking, production build and Rust checks.
 
@@ -94,21 +94,41 @@ workload is leak-free or that native hardware GPU behavior is validated.
 
 ## Platform matrix
 
-Initial packaging run:
-[46349747833](https://github.com/xzcode/design-ex/actions/runs/46349747833),
-source `cae7d7a71bb3ef87ad28555d4577268cc98d7792`. Follow-up
-[run 46350772678](https://github.com/xzcode/design-ex/actions/runs/46350772678)
-on `ad8e4d1161b386bb46909d01abb01cb8f8a407ab` confirms all installer formats.
-Windows MSI uses a numeric installer version while preserving the app prerelease
-version. The initial macOS launch harness expected a cleaned-up intermediate
-`.app`; the corrected matrix retains `app,dmg` for the real launch check.
+Final runtime source: `6ee797acfca21fd5f9706ef7e173b86a14af9f18`.
+[Desktop build and native validation run 46355471292](https://github.com/xzcode/design-ex/actions/runs/46355471292)
+passed all four platform jobs. Full job/artifact identifiers, raw reports, screenshot
+observations and the ARM64 DMG checksum are in
+[M0_NATIVE_VALIDATION.json](M0_NATIVE_VALIDATION.json).
 
 | Platform | Package build | Native launch/render | Native open/save/recovery |
 |---|---|---|---|
-| macOS Apple Silicon | DMG built and uploaded | Pending bounded launch evidence | Rust I/O tests; dialogs/manual review pending |
-| macOS Intel | DMG built and uploaded | Pending target-machine check | Rust I/O tests; dialogs/manual review pending |
-| Linux x64 | DEB and AppImage built | Actual WebKit window, drawing and rasterization observed; full smoke rerun pending after input-driver correction | Rust I/O passed; full IPC/restart smoke pending |
-| Windows x64 | EXE and MSI built on follow-up run | Pending actual WebView2 launch | Rust I/O passed; dialogs/manual review pending |
+| macOS Apple Silicon | APP/DMG built; DMG downloaded and verified | Passed 20.06-second launch; fitted window, software-backend badge and actual grid visually verified | Rust I/O passed; interactive editing/dialogs/manual quit review pending |
+| macOS Intel | DMG built by cross-compilation | Pending target-machine check; automatic mode uses CPU | Rust cases ran on ARM build host; target runtime/dialogs pending |
+| Linux x64 | DEB and AppImage built | Passed actual WebKit drawing, rasterization, Unicode edit/undo/redo pixels and fit geometry on a GPU surface | Recovery IPC, actual file bytes, corrupt-write preservation, process restart, Cancel/Discard and next empty launch passed; system file dialogs pending |
+| Windows x64 | NSIS EXE and MSI built | Pending actual WebView2 interaction | 4 applicable Rust cases passed; system dialogs/manual runtime pending |
+
+The Rust suite has five unique cases; its symlink case applies to Unix only.
+Windows MSI uses numeric installer version `0.1.0.1`, preserving application
+version `0.1.0-alpha.1`.
+
+### Native findings and resulting behavior
+
+Linux WebKit initially presented GPU edits one frame late. A bounded final GPU
+submission resolved the observed stale text and geometry; continuous interaction
+still coalesces to one draw per animation frame and idle stops. Native pixel and
+window-lifecycle checks passed in 14.32 seconds on the final runtime source.
+
+The macOS CI GPU surface initialized without visibly drawing the grid. **Native
+macOS Automatic mode therefore uses CanvasKit CPU for this preview.** The final
+software-rendered workbench and grid were visually checked. Explicit GPU mode
+remains available for target-machine validation; macOS hardware-GPU correctness
+and performance remain open. Earlier GPU evidence is preserved in the native
+validation record rather than silently reclassified as a pass.
+
+The startup window now fits the monitor work area. Explicit Discard clears the
+recovery file before closing, while Cancel preserves both the document and its
+recovery. The macOS app-menu Quit/Cmd+Q implementation routes through the same
+close decision; direct menu interaction still needs manual confirmation.
 
 Local native persistence was tested on Debian 13 x64, Rust 1.100.1. Full local
 GUI compile cannot run without GTK/WebKit development packages; installing them
@@ -126,8 +146,12 @@ This environmental limitation is distinct from an application build failure.
   changing appearance. Raster layers are image-backed, without a professional brush.
 - Archive v1 uses JSON and original resources, with explicit memory/file budgets.
   Worker serialization, incremental storage and preview thumbnails are later work.
-- WebGL in this environment uses **SwiftShader**. Physical GPU behavior and native
-  system-WebView behavior require their own evidence.
+- Browser WebGL validation uses **SwiftShader**. The Linux native smoke requests
+  software GL separately. Neither establishes physical-GPU performance.
+- macOS Dock Quit remains a direct Cocoa termination path outside the save prompt.
+  Recovery is debounced; it is not a guarantee that the final in-flight edit was
+  written. This exit-path gap remains a stable-release gate alongside native
+  dialog and clean-machine installation checks.
 - Development icon is explicitly temporary; the agreed EX brand asset is not
   replaced by a guessed design. There is no public signed/notarized release yet.
 
