@@ -1,22 +1,26 @@
 <script setup lang="ts">
 import { ref, computed, watch, markRaw, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { MousePointer2, Frame, Square, Circle, PenTool, Type, Hand, ImagePlus, Undo2, Redo2, Download, FolderOpen, Save, Plus, ChevronDown, ChevronRight, Layers, Eye, EyeOff, LockKeyhole, LockKeyholeOpen, SlidersHorizontal, X, Minus, Maximize2, Scan, Copy, Trash2, Group, Ungroup, ArrowUp, ArrowDown, Keyboard, Image, FilePlus2, Check, CircleHelp, Palette, Globe, Grid2X2, MoreHorizontal, Cpu, RotateCw } from '@lucide/vue';
+import { MousePointer2, Frame, Square, Circle, Spline, PenTool, Type, Hand, ImagePlus, Undo2, Redo2, Download, FolderOpen, Save, Plus, ChevronDown, ChevronRight, Layers, Eye, EyeOff, LockKeyhole, LockKeyholeOpen, SlidersHorizontal, X, Minus, Maximize2, Scan, Copy, Trash2, Group, Ungroup, ArrowUp, ArrowDown, Keyboard, Image, FilePlus2, Check, Palette, Globe, Grid2X2, MoreHorizontal, Cpu, RotateCw, MoveRight, Triangle, Pentagon, Star, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, FlipHorizontal2, FlipVertical2, Search, Ruler } from '@lucide/vue';
 import { Editor } from '@design-ex/editor-core';
 import { exportBounds } from '@design-ex/render-engine';
 import { createDocument, createSampleDocument, worldMatrix, invert, applyMatrix, multiply, nodeBounds, localBounds, unionBounds, topLevelSelection, effectiveState } from '@design-ex/document-model';
 import type { SceneNode, Matrix, Point } from '@design-ex/document-model';
 import { encodeDocument, decodeDocument, validateImageBytes as inspectImage } from '@design-ex/file-format';
 import EditorCanvas from './EditorCanvas.vue';
-import type { Tool } from './EditorCanvas.vue';
+import type { Tool, CanvasContextMenu } from './EditorCanvas.vue';
+import ActionMenu from './ActionMenu.vue';
+import CommitInput from './CommitInput.vue';
+import type { MenuItem } from './ActionMenu.vue';
+import { encodeSelectionClipboard, decodeSelectionClipboard, CLIPBOARD_PREFIX } from './clipboard';
 import { initialLanguage, resolveLocale, languageOptions } from './i18n';
-import { native, openNativeDocument, importNativeImage, saveDocument, exportImage, loadRecovery, writeRecovery, clearRecovery, readPreference, writePreference } from './platform';
+import { native, openNativeDocument, importNativeImage, saveDocument, exportImage, loadRecovery, writeRecovery, clearRecovery, readPreference, writePreference, readClipboardText, writeClipboardText } from './platform';
 const {t,locale}=useI18n();
 const editor=markRaw(new Editor(createDocument(t('untitled'))));
 const revision=ref(0),stage=ref<InstanceType<typeof EditorCanvas>>(),tool=ref<Tool>('select'),zoom=ref(1);
 const theme=ref(readPreference('theme','gray')),language=ref(initialLanguage),backend=ref<'auto'|'gpu'|'cpu'>(['auto','gpu','cpu'].includes(readPreference('backend','auto'))?readPreference('backend','auto') as 'auto'|'gpu'|'cpu':'auto');
 // The macOS native WebView initializes WebGL but its first canvas presentation
-// remains unverified. M0 automatic mode therefore uses software rendering;
+// remains unverified. Automatic mode therefore uses software rendering;
 // an explicit GPU preference remains available for target-machine validation.
 const automaticBackend:'auto'|'cpu'=native&&/^Mac/i.test(navigator.platform)?'cpu':'auto';
 const resolvedBackend=computed(()=>backend.value==='auto'?automaticBackend:backend.value);
@@ -24,17 +28,37 @@ if(!['black','gray','white','soft'].includes(theme.value))theme.value='gray';
 const leftWidth=ref(Math.max(185,Math.min(400,Number(readPreference('leftWidth','236'))||236)));
 const rightWidth=ref(Math.max(240,Math.min(420,Number(readPreference('rightWidth','278'))||278)));
 const leftTab=ref<'layers'|'assets'>('layers'),collapsed=ref(new Set<string>()),showFile=ref(false),showSettings=ref(false),showHelp=ref(false),showDiagnostics=ref(false),showExport=ref(false);
+function booleanPreference(key:string,fallback:boolean){const value=ref(readPreference(key,String(fallback))==='true');watch(value,v=>writePreference(key,String(v)));return value;}
+const showRulers=booleanPreference('rulers',true),showGuides=booleanPreference('guides',true),showGrid=booleanPreference('grid',true),snapEnabled=booleanPreference('snap',true),snapObjects=booleanPreference('snapObjects',true),snapGuides=booleanPreference('snapGuides',true),snapGrid=booleanPreference('snapGrid',false),guidesLocked=booleanPreference('guidesLocked',false);
+const polygonSides=ref(Math.max(3,Math.min(12,Number(readPreference('polygonSides','6'))||6))),starPoints=ref(Math.max(3,Math.min(12,Number(readPreference('starPoints','5'))||5)));
+watch(polygonSides,v=>writePreference('polygonSides',String(v)));watch(starPoints,v=>writePreference('starPoints',String(v)));
+const layerSearch=ref(''),renameTarget=ref<{kind:'page'|'layer';id:string}|null>(null);
+type MenuContext={kind:'edit'|'view'|'canvas'|'layer'|'page';x:number;y:number;pageId?:string;world?:Point;guideId?:string};
+const menu=ref<MenuContext|null>(null),layerDrop=ref<{id:string;placement:'before'|'after'|'inside'}|null>(null);
+let draggedLayers:string[]=[];
 const busy=ref(false),saving=ref(false),toast=ref(''),error=ref(''),diagnostics=ref<Record<string,unknown>>({}),currentPath=ref<string|null>(null);
 const recoveryStatus=ref(false),recoveryCandidate=ref<Uint8Array|null>(null),recoveryPrompt=ref(false),confirmPrompt=ref(false);
 let pendingAction:(()=>void|Promise<void>)|null=null,autosaveTimer:ReturnType<typeof setTimeout>|undefined,toastTimer:ReturnType<typeof setTimeout>|undefined,recoveryReady=false,recoveryEpoch=0,lastRevision=-1,recoveryQueue=Promise.resolve(),unlistenClose:(()=>void)|undefined;
 const fileInput=ref<HTMLInputElement>(),imageInput=ref<HTMLInputElement>(),exportScale=ref(1),exportTarget=ref<'page'|'selection'>('page');
-const tools=[{id:'select',icon:MousePointer2,key:'V'},{id:'frame',icon:Frame,key:'F'},{id:'rectangle',icon:Square,key:'R'},{id:'ellipse',icon:Circle,key:'O'},{id:'path',icon:PenTool,key:'P'},{id:'text',icon:Type,key:'T'},{id:'hand',icon:Hand,key:'H'}] as const;
+const tools=[{id:'select',icon:MousePointer2,key:'V'},{id:'frame',icon:Frame,key:'F'},{id:'rectangle',icon:Square,key:'R'},{id:'ellipse',icon:Circle,key:'O'},{id:'line',icon:Minus,key:'L'},{id:'arrow',icon:MoveRight,key:'A'},{id:'triangle',icon:Triangle,key:''},{id:'polygon',icon:Pentagon,key:''},{id:'star',icon:Star,key:''},{id:'path',icon:Spline,key:'P'},{id:'text',icon:Type,key:'T'},{id:'hand',icon:Hand,key:'H'}] as const;
+const alignButtons=[{id:'left',label:'alignLeft',icon:AlignStartVertical},{id:'center',label:'alignCenter',icon:AlignCenterVertical},{id:'right',label:'alignRight',icon:AlignEndVertical},{id:'top',label:'alignTop',icon:AlignStartHorizontal},{id:'middle',label:'alignMiddle',icon:AlignCenterHorizontal},{id:'bottom',label:'alignBottom',icon:AlignEndHorizontal}] as const;
 const doc=computed(()=>{revision.value;return editor.document;}),selection=computed(()=>{revision.value;return editor.selection;}),dirty=computed(()=>{revision.value;return editor.isDirty;}),canUndo=computed(()=>{revision.value;return editor.canUndo;}),canRedo=computed(()=>{revision.value;return editor.canRedo;});
 const single=computed(()=>selection.value.length===1?doc.value.nodes[selection.value[0]]:null);
-const displayedSize=computed(()=>single.value?.type==='group'?localBounds(doc.value,single.value.id):single.value);
+const selectedRoots=computed(()=>topLevelSelection(doc.value,selection.value));
+const selectionBounds=computed(()=>unionBounds(selectedRoots.value.map(id=>nodeBounds(doc.value,id))));
+const canAlign=computed(()=>selectedRoots.value.length>1||(selectedRoots.value.length===1&&doc.value.nodes[doc.value.nodes[selectedRoots.value[0]].parentId!]?.type==='frame'));
+const currentGuides=computed(()=>doc.value.nodes[editor.pageId]?.guides??[]);
+const commonFill=computed(()=>{const values=selection.value.map(id=>doc.value.nodes[id].fill);return values.every(v=>v===values[0])?values[0]:'';});
+const commonOpacity=computed(()=>{const values=selection.value.map(id=>doc.value.nodes[id].opacity);return values.every(v=>v===values[0])?Math.round(values[0]*100):'';});
+const displayedSize=computed(()=>single.value?.type==='group'?selectionBounds.value:single.value);
 const rotation=computed(()=>single.value?Math.atan2(single.value.transform[1],single.value.transform[0])*180/Math.PI:0);
 const nodeCount=computed(()=>Object.values(doc.value.nodes).filter(n=>n.type!=='page').length);
-const layerRows=computed(()=>{const result:{node:SceneNode;depth:number;visible:boolean;locked:boolean}[]=[];const walk=(id:string,depth:number)=>{const node=doc.value.nodes[id];if(!node)return;const state=effectiveState(doc.value,id);result.push({node,depth,...state});if(!collapsed.value.has(id))for(const child of [...node.children].reverse())walk(child,depth+1);};for(const id of [...(doc.value.nodes[editor.pageId]?.children??[])].reverse())walk(id,0);return result;});
+const layerRows=computed(()=>{
+ const result:{node:SceneNode;depth:number;visible:boolean;locked:boolean}[]=[],query=layerSearch.value.trim().toLocaleLowerCase(),matches=new Set<string>();
+ if(query)for(const node of Object.values(doc.value.nodes))if(`${node.name} ${node.type} ${t(node.type)}`.toLocaleLowerCase().includes(query)){let n:SceneNode|undefined=node;while(n&&n.type!=='page'){matches.add(n.id);n=n.parentId?doc.value.nodes[n.parentId]:undefined;}}
+ const walk=(id:string,depth:number)=>{const node=doc.value.nodes[id];if(!node||(query&&!matches.has(id)))return;result.push({node,depth,...effectiveState(doc.value,id)});if(query||!collapsed.value.has(id))for(const child of [...node.children].reverse())walk(child,depth+1);};
+ for(const id of [...(doc.value.nodes[editor.pageId]?.children??[])].reverse())walk(id,0);return result;
+});
 const assetUrls=new Map<string,string>();
 const assetList=computed(()=>{revision.value;return Object.values(doc.value.assets).map(asset=>{if(!assetUrls.has(asset.id)){const bytes=editor.assets.get(asset.id);if(bytes)assetUrls.set(asset.id,URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:asset.mime})));}return {...asset,url:assetUrls.get(asset.id)};});});
 function clearAssetUrls(){for(const url of assetUrls.values())URL.revokeObjectURL(url);assetUrls.clear();}
@@ -57,17 +81,109 @@ watch(language,v=>{locale.value=resolveLocale(v);writePreference('locale',v);},{
 watch(locale,v=>{document.documentElement.lang=v;document.documentElement.dir=v==='ar'?'rtl':'ltr';},{immediate:true});
 watch(backend,v=>writePreference('backend',v));
 watch([leftWidth,rightWidth],([l,r])=>{writePreference('leftWidth',String(l));writePreference('rightWidth',String(r));});
-function chooseTool(value:Tool){stage.value?.cancel();tool.value=value;showFile.value=false;}
+function chooseTool(value:Tool){stage.value?.cancel();tool.value=value;showFile.value=false;menu.value=null;}
 function toggleCollapse(id:string){const next=new Set(collapsed.value);next.has(id)?next.delete(id):next.add(id);collapsed.value=next;}
 function selectLayer(id:string,e:MouseEvent){if(e.shiftKey)editor.select(selection.value.includes(id)?selection.value.filter(x=>x!==id):[...selection.value,id]);else editor.select([id]);}
 function iconFor(type:string){return ({frame:Frame,group:Group,rectangle:Square,ellipse:Circle,path:PenTool,text:Type,image:Image,raster:Grid2X2} as Record<string,unknown>)[type]??Square;}
 function update(patch:Partial<SceneNode>){if(single.value)safe(()=>editor.update(single.value!.id,patch));}
 function numeric(e:Event){const value=(e.target as HTMLInputElement).valueAsNumber;return Number.isFinite(value)?value:0;}
 function setPosition(axis:4|5,value:number){if(!single.value)return;const matrix:Matrix=[...single.value.transform];matrix[axis]=value;update({transform:matrix});}
-function setRotation(degrees:number){if(!single.value)return;const n=single.value,m=n.transform,r=degrees*Math.PI/180,sx=Math.hypot(m[0],m[1]),sy=Math.hypot(m[2],m[3])*(m[0]*m[3]-m[1]*m[2]<0?-1:1);update({transform:[Math.cos(r)*sx,Math.sin(r)*sx,-Math.sin(r)*sy,Math.cos(r)*sy,m[4],m[5]]});}
+function setRotation(degrees:number){if(!single.value)return;const m=single.value.transform,delta=degrees*Math.PI/180-Math.atan2(m[1],m[0]),c=Math.cos(delta),s=Math.sin(delta);update({transform:[c*m[0]-s*m[1],s*m[0]+c*m[1],c*m[2]-s*m[3],s*m[2]+c*m[3],m[4],m[5]]});}
 function fillInput(e:Event,field:'fill'|'stroke'){update({[field]:(e.target as HTMLInputElement).value});}
 function beginProperty(label:string){if(!editor.inTransaction)editor.beginTransaction(label);}
 function endProperty(){editor.commitTransaction();}
+function updateSelection(patch:Partial<SceneNode>){safe(()=>{editor.beginTransaction('Update selection');try{for(const id of selectedRoots.value){const node=editor.document.nodes[id];if((patch.fill!==undefined||patch.stroke!==undefined)&&['group','image','raster'].includes(node.type))continue;editor.update(id,patch);}editor.commitTransaction();}catch(e){editor.cancelTransaction();throw e;}});}
+function setSelectionBounds(field:'x'|'y'|'width'|'height',value:number){
+ if(!selectedRoots.value.length||!Number.isFinite(value))return;const b=selectionBounds.value;let matrix:Matrix=[1,0,0,1,0,0];
+ if(field==='x')matrix[4]=value-b.x;else if(field==='y')matrix[5]=value-b.y;
+ else if(field==='width'&&b.width>0){const scale=Math.max(1,value)/b.width;matrix=[scale,0,0,1,b.x*(1-scale),0];}
+ else if(field==='height'&&b.height>0){const scale=Math.max(1,value)/b.height;matrix=[1,0,0,scale,0,b.y*(1-scale)];}
+ safe(()=>editor.transformSelection(matrix));
+}
+async function editText(id:string){editor.select([id]);await nextTick();const field=document.querySelector<HTMLTextAreaElement>('[data-testid="text-content"]');field?.focus();field?.select();}
+function startRename(kind:'page'|'layer',id:string){renameTarget.value={kind,id};void nextTick(()=>{const field=document.querySelector<HTMLInputElement>('[data-testid="rename-input"]');field?.focus();field?.select();});}
+function finishRename(event:Event){const target=renameTarget.value;if(!target)return;const name=(event.target as HTMLInputElement).value.trim();renameTarget.value=null;if(name)safe(()=>target.kind==='page'?editor.renamePage(target.id,name):editor.update(target.id,{name}));}
+function renameKey(event:KeyboardEvent){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();renameTarget.value=null;}else if(event.key==='Enter'){event.preventDefault();event.stopPropagation();(event.target as HTMLInputElement).blur();}}
+function selectPage(id:string){stage.value?.cancel();editor.setPage(id);layerSearch.value='';menu.value=null;stage.value?.fit();}
+function openMenu(kind:'edit'|'view',event:MouseEvent){const box=(event.currentTarget as HTMLElement).getBoundingClientRect();const same=menu.value?.kind===kind;showFile.value=false;showSettings.value=false;menu.value=same?null:{kind,x:box.left,y:box.bottom+5};}
+function canvasMenu(event:CanvasContextMenu){showFile.value=false;showSettings.value=false;menu.value={kind:'canvas',x:event.clientX,y:event.clientY,world:event.world,guideId:event.guideId};}
+function layerMenu(id:string,event:MouseEvent){if((event.target as HTMLElement).closest('input'))return;event.preventDefault();if(!selection.value.includes(id))editor.select([id]);showFile.value=false;menu.value={kind:'layer',x:event.clientX,y:event.clientY};}
+function pageMenu(id:string,event:MouseEvent){event.preventDefault();menu.value={kind:'page',x:event.clientX,y:event.clientY,pageId:id};showFile.value=false;}
+const menuItems=computed<MenuItem[]>(()=>{
+ const context=menu.value;if(!context)return[];const item=(id:string,label=id,disabled=false,shortcut?:string):MenuItem=>({id,label:t(label),disabled,shortcut}),sep=(id:string):MenuItem=>({id,separator:true});
+ if(context.kind==='page'){const index=doc.value.pageIds.indexOf(context.pageId!);return[item('pageRename'),item('pageDuplicate'),sep('page-position'),item('pageMoveUp','pageMoveUp',index===0),item('pageMoveDown','pageMoveDown',index===doc.value.pageIds.length-1),sep('page-delete'),item('pageDelete','pageDelete',doc.value.pageIds.length===1)];}
+ if(context.kind==='view')return[
+  {id:'rulers',label:t('rulers'),checked:showRulers.value,shortcut:'⇧ R'},{id:'guides',label:t('guides'),checked:showGuides.value},{id:'showGrid',label:t('showGrid'),checked:showGrid.value},sep('snapping'),
+  {id:'snap',label:t('snap'),checked:snapEnabled.value,shortcut:'⇧ S'},{id:'snapObjects',label:t('snapObjects'),checked:snapObjects.value},{id:'snapGuides',label:t('snapGuides'),checked:snapGuides.value},{id:'snapGrid',label:t('snapGrid'),checked:snapGrid.value},sep('guide-actions'),
+  {id:'lockGuides',label:t('lockGuides'),checked:guidesLocked.value},item('clearGuides','clearGuides',guidesLocked.value||!currentGuides.value.length),sep('fit-actions'),item('fit','fit',false,'0'),item('fitSelection','fitSelection',!selection.value.length,'⇧ 2')];
+ if(context.guideId)return[item('deleteGuide','deleteGuide',guidesLocked.value),{id:'lockGuides',label:t('lockGuides'),checked:guidesLocked.value},item('clearGuides','clearGuides',guidesLocked.value||!currentGuides.value.length)];
+ const empty=!selection.value.length,parent=single.value?.parentId?doc.value.nodes[single.value.parentId]:null;
+ return[
+  ...(context.kind==='edit'?[item('undo','undo',!canUndo.value,'⌘/Ctrl Z'),item('redo','redo',!canRedo.value,'⌘/Ctrl ⇧ Z'),sep('history')]:[]),
+  item('cut','cut',empty,'⌘/Ctrl X'),item('copy','copy',empty,'⌘/Ctrl C'),item('paste','paste',false,'⌘/Ctrl V'),item('pasteInPlace','pasteInPlace',false,'⌘/Ctrl ⇧ V'),item('duplicate','duplicate',empty,'⌘/Ctrl D'),sep('structure'),
+  item('group','group',selectedRoots.value.length<2,'⌘/Ctrl G'),item('ungroup','ungroup',!selection.value.some(id=>doc.value.nodes[id].type==='group'),'⌘/Ctrl ⇧ G'),item('rename','rename',!single.value,'F2'),
+  item('selectParent','selectParent',!parent||parent.type==='page'),item('moveOut','moveOut',!parent||parent.type==='page'),item('moveToPage','moveToPage',empty||selectedRoots.value.every(id=>doc.value.nodes[id].parentId===editor.pageId)),sep('stacking'),
+  item('bringToFront','bringToFront',empty),item('up','up',empty),item('down','down',empty),item('sendToBack','sendToBack',empty),sep('selection'),item('selectAll','selectAll',false,'⌘/Ctrl A'),item('delete','delete',empty,'⌫ / Delete')];
+});
+async function copySelection(cut=false){
+ if(busy.value||!selection.value.length)return;stage.value?.cancel();const snapshot=editor.document,revision=editor.documentRevision,ids=[...editor.selection];busy.value=true;
+ try{const fragment=editor.exportSelection();if(!fragment)return;const text=await encodeSelectionClipboard(fragment.document,fragment.assets);const result=await writeClipboardText(text);
+  // An in-window browser copy is useful for Paste but is not durable enough to
+  // justify removing the source. Native writes resolve only after OS success.
+  if(cut&&!result.system){notify(t('clipboardLocal'));return;}
+  if(cut){if(editor.document!==snapshot||editor.documentRevision!==revision||editor.inTransaction||editor.selection.join('\0')!==ids.join('\0')){notify(t('operationChanged'));return;}editor.deleteSelection();}
+  notify(result.system?t(cut?'clipboardCut':'clipboardCopied',{count:fragment.document.nodes[fragment.document.pageIds[0]].children.length}):t('clipboardLocal'));
+ }catch(e){fail(e);}finally{busy.value=false;}
+}
+async function pasteSelection(inPlace=false,at?:Point,eventText?:string){
+ if(busy.value)return;stage.value?.cancel();const snapshot=editor.document,revision=editor.documentRevision,pageId=editor.pageId;busy.value=true;
+ try{const text=eventText??await readClipboardText();if(!text){notify(t('clipboardEmpty'));return;}if(!text.startsWith(CLIPBOARD_PREFIX)){notify(t('clipboardInvalid'));return;}
+  const fragment=await decodeSelectionClipboard(text);if(editor.document!==snapshot||editor.documentRevision!==revision||editor.pageId!==pageId||editor.inTransaction){notify(t('operationChanged'));return;}
+  const ids=await editor.pasteDocument(fragment.document,fragment.assets,inPlace?{offset:{x:0,y:0}}:{at:at??stage.value?.center()??{x:80,y:80}});tool.value='select';notify(t('clipboardPasted',{count:ids.length}));
+ }catch(e){fail(e);}finally{busy.value=false;}
+}
+async function menuAction(id:string){
+ const context=menu.value;menu.value=null;if(!context)return;
+ try{
+  const toggles:Record<string,{value:boolean}>={rulers:showRulers,guides:showGuides,showGrid,snap:snapEnabled,snapObjects,snapGuides,snapGrid,lockGuides:guidesLocked};
+  if(toggles[id]){toggles[id].value=!toggles[id].value;return;}
+  if(id==='copy'||id==='cut'){await copySelection(id==='cut');return;}if(id==='paste'||id==='pasteInPlace'){await pasteSelection(id==='pasteInPlace',context.world);return;}
+  if(id==='pageRename'){startRename('page',context.pageId!);return;}if(id==='pageDuplicate'){editor.duplicatePage(context.pageId!);stage.value?.fit();return;}
+  if(id==='pageDelete'){editor.deletePage(context.pageId!);stage.value?.fit();return;}
+  if(id==='pageMoveUp'||id==='pageMoveDown'){editor.reorderPage(context.pageId!,doc.value.pageIds.indexOf(context.pageId!)+(id==='pageMoveUp'?-1:1));return;}
+  if(id==='rename'&&single.value){startRename('layer',single.value.id);return;}
+  if(id==='deleteGuide'&&context.guideId){editor.removeGuide(context.guideId);return;}
+  if(id==='clearGuides'){editor.clearGuides();return;}if(id==='fit'){stage.value?.fit();return;}if(id==='fitSelection'){stage.value?.fitSelection();return;}
+  if(id==='undo')editor.undo();else if(id==='redo')editor.redo();else if(id==='duplicate')editor.duplicateSelection();else if(id==='delete')editor.deleteSelection();else if(id==='group')editor.groupSelection();else if(id==='ungroup')editor.ungroupSelection();else if(id==='selectAll')editor.select(doc.value.nodes[editor.pageId].children);
+  else if(id==='bringToFront'||id==='sendToBack'||id==='up'||id==='down')editor.reorderSelection(({bringToFront:'front',sendToBack:'back',up:'forward',down:'backward'} as const)[id]);
+  else if(id==='moveToPage')editor.moveSelectionToParent(editor.pageId);
+  else if(id==='selectParent'&&single.value?.parentId)editor.select([single.value.parentId]);
+  else if(id==='moveOut'&&single.value?.parentId){const parent=doc.value.nodes[single.value.parentId];if(parent.parentId)editor.moveSelectionToParent(parent.parentId);}
+ }catch(e){fail(e);}
+}
+function dragLayer(id:string,event:DragEvent){if((event.target as HTMLElement).closest('input')){event.preventDefault();return;}if(!selection.value.includes(id))editor.select([id]);draggedLayers=[...selectedRoots.value];if(!draggedLayers.length){event.preventDefault();return;}event.dataTransfer!.effectAllowed='move';event.dataTransfer!.setData('application/x-design-ex-layer',id);}
+function dragOverLayer(id:string,event:DragEvent){
+ if(!draggedLayers.length)return;event.preventDefault();const node=doc.value.nodes[id],rect=(event.currentTarget as HTMLElement).getBoundingClientRect(),fraction=(event.clientY-rect.top)/rect.height;
+ const placement=(node.type==='group'||node.type==='frame')&&fraction>.25&&fraction<.75?'inside':fraction<.5?'before':'after';layerDrop.value={id,placement};event.dataTransfer!.dropEffect='move';
+}
+function dropLayer(event:DragEvent){
+ event.preventDefault();const target=layerDrop.value,ids=draggedLayers;layerDrop.value=null;draggedLayers=[];if(!target||!ids.length)return;
+ safe(()=>{const node=doc.value.nodes[target.id];editor.select(ids);if(target.placement==='inside'){editor.moveSelectionToParent(node.id);collapsed.value=new Set([...collapsed.value].filter(id=>id!==node.id));}
+ else if(node.parentId){const siblings=doc.value.nodes[node.parentId].children,index=siblings.indexOf(node.id);/* The layer list displays stacking order in reverse. */editor.moveSelectionToParent(node.parentId,index+(target.placement==='before'?1:0));}});
+}
+function addGuide(axis:'x'|'y'){if(guidesLocked.value)return;showGuides.value=true;safe(()=>editor.addGuide(axis,Math.round((stage.value?.center()??{x:0,y:0})[axis])));}
+function editableTarget(target:EventTarget|null){return target instanceof HTMLElement&&!!target.closest('input,textarea,select,[contenteditable=true]');}
+// Cocoa's native Edit menu dispatches clipboard events as well as keyboard
+// shortcuts. Preserve native text editing; handle only the object clipboard.
+function clipboardEvent(event:ClipboardEvent){
+ if(editableTarget(event.target)||editableTarget(document.activeElement)||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value)return;
+ event.preventDefault();if(busy.value)return;
+ if(event.type==='paste')void pasteSelection(false,undefined,event.clipboardData?.getData('text/plain')||undefined);else void copySelection(event.type==='cut');
+}
+function clipboardAvailability(event:Event){
+ if(busy.value||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||editableTarget(event.target)||editableTarget(document.activeElement))return;
+ if(event.type==='beforepaste'||selection.value.length)event.preventDefault();
+}
 function newDocument(example=false){if(busy.value)return;showFile.value=false;void withUnsaved(async()=>{await invalidateRecovery();clearAssetUrls();editor.replaceDocument(example?createSampleDocument():createDocument(t('untitled')));currentPath.value=null;collapsed.value=new Set();if(example)editor.markUnsaved();await nextTick();stage.value?.fit();});}
 async function withUnsaved(action:()=>void|Promise<void>){stage.value?.cancel();if(editor.isDirty){pendingAction=action;confirmPrompt.value=true;}else await action();}
 async function finishConfirm(choice:'save'|'discard'|'cancel'){
@@ -123,15 +239,18 @@ function nudge(dx:number,dy:number){safe(()=>{editor.beginTransaction('Nudge');t
 function keydown(e:KeyboardEvent){
  if(e.defaultPrevented||busy.value||recoveryPrompt.value||confirmPrompt.value)return;
  const input=(e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable=true]');
- if(e.key==='Escape'){stage.value?.cancel();if(editor.inTransaction)editor.cancelTransaction();showFile.value=false;showSettings.value=false;showExport.value=false;showHelp.value=false;if(!input)editor.select([]);return;}
+ if(e.key==='Escape'){stage.value?.cancel();if(editor.inTransaction)editor.cancelTransaction();showFile.value=false;showSettings.value=false;showExport.value=false;showHelp.value=false;menu.value=null;if(!input)editor.select([]);return;}
  const key=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey;
  if(mod&&(key==='s'||key==='o')){e.preventDefault();if(editor.inTransaction)editor.commitTransaction();if(key==='s')void save(e.shiftKey);else void open();return;}
  if(input)return;
- if(mod){const handled=['s','o','n','z','y','d','g','a'].includes(key);if(handled)e.preventDefault();
- if(key==='s')void save(e.shiftKey);else if(key==='o')void open();else if(key==='n')newDocument();else if(key==='z')e.shiftKey?editor.redo():editor.undo();else if(key==='y')editor.redo();else if(key==='d')editor.duplicateSelection();else if(key==='g')safe(()=>e.shiftKey?editor.ungroupSelection():editor.groupSelection());else if(key==='a')editor.select(editor.document.nodes[editor.pageId].children);return;}
+ if(mod){const handled=['s','o','n','z','y','d','g','a','c','x','v','[',']'].includes(key);if(handled){e.preventDefault();menu.value=null;}
+ if(key==='s')void save(e.shiftKey);else if(key==='o')void open();else if(key==='n')newDocument();else if(key==='z')e.shiftKey?editor.redo():editor.undo();else if(key==='y')editor.redo();else if(key==='d')safe(()=>editor.duplicateSelection());else if(key==='g')safe(()=>e.shiftKey?editor.ungroupSelection():editor.groupSelection());else if(key==='a')editor.select(editor.document.nodes[editor.pageId].children);
+ else if(key==='c'||key==='x')void copySelection(key==='x');else if(key==='v')void pasteSelection(e.shiftKey);else if(key==='['||key===']')safe(()=>editor.reorderSelection(key==='['?(e.shiftKey?'back':'backward'):(e.shiftKey?'front':'forward')));return;}
  if(showHelp.value||showExport.value||showSettings.value)return;
+ if(e.shiftKey){if(key==='r'){e.preventDefault();showRulers.value=!showRulers.value;return;}if(key==='s'){e.preventDefault();snapEnabled.value=!snapEnabled.value;return;}if(key==='h'||key==='v'){e.preventDefault();safe(()=>editor.flipSelection(key==='h'?'horizontal':'vertical'));return;}if(key==='@'||key==='2'){stage.value?.fitSelection();return;}}
+ if(key==='f2'&&single.value){e.preventDefault();startRename('layer',single.value.id);return;}
  const shortcut=tools.find(item=>item.key.toLowerCase()===key);if(shortcut){chooseTool(shortcut.id);return;}
- if(key==='delete'||key==='backspace'){e.preventDefault();editor.deleteSelection();}
+ if(key==='delete'||key==='backspace'){e.preventDefault();if(stage.value?.getActiveGuide())stage.value.deleteGuide();else safe(()=>editor.deleteSelection());}
  else if(key==='0'){stage.value?.fit();}else if(key==='1'){stage.value?.zoomTo(1);}
  else if(key.startsWith('arrow')){e.preventDefault();const step=e.shiftKey?10:1;nudge(key==='arrowleft'?-step:key==='arrowright'?step:0,key==='arrowup'?-step:key==='arrowdown'?step:0);}
 }
@@ -142,21 +261,21 @@ function panelResize(e:PointerEvent,side:'left'|'right'){
 }
 function beforeUnload(e:BeforeUnloadEvent){if(editor.isDirty){e.preventDefault();e.returnValue='';}}
 async function windowAction(action:'minimize'|'maximize'|'close'){const {getCurrentWindow}=await import('@tauri-apps/api/window');const win=getCurrentWindow();if(action==='minimize')await win.minimize();else if(action==='maximize')await win.toggleMaximize();else await win.close();}
-const shortcuts=computed(()=>[[t('helpSelect'),'V'],[t('helpDraw'),'R · O · P · T · F'],[t('helpPan'),'Space + drag / H'],[t('helpZoom'),'0'],[t('helpSave'),'⌘ / Ctrl + S'],[t('helpOpen'),'⌘ / Ctrl + O'],[t('helpUndo'),'⌘ / Ctrl + Z · ⇧ Z'],[t('helpGroup'),'⌘ / Ctrl + G · ⇧ G'],[t('helpDuplicate'),'⌘ / Ctrl + D'],[t('helpDelete'),'⌫ / Delete'],[t('helpNudge'),'↑ ↓ ← → / ⇧'],[t('helpCancel'),'Esc']]);
+const shortcuts=computed(()=>[[t('helpSelect'),'V'],[t('helpDraw'),'R · O · L · A · P · T · F'],[t('helpPan'),'Space + drag / H'],[t('helpZoom'),'0'],[t('fitSelection'),'⇧ 2'],[t('helpSave'),'⌘ / Ctrl + S'],[t('helpOpen'),'⌘ / Ctrl + O'],[t('helpUndo'),'⌘ / Ctrl + Z · ⇧ Z'],[t('helpGroup'),'⌘ / Ctrl + G · ⇧ G'],[t('helpCopy'),'⌘ / Ctrl + C · X · V'],[t('helpPastePlace'),'⌘ / Ctrl + ⇧ V'],[t('helpDuplicate'),'⌘ / Ctrl + D'],[t('helpDuplicateDrag'),'Alt + drag'],[t('helpRulers'),'⇧ R'],[t('helpSnapping'),'⇧ S'],[t('helpBypassSnap'),'⌘ / Ctrl'],[t('helpFlip'),'⇧ H · ⇧ V'],[t('rename'),'F2'],[t('helpDelete'),'⌫ / Delete'],[t('helpNudge'),'↑ ↓ ← → / ⇧'],[t('helpCancel'),'Esc']]);
 onMounted(async()=>{
- window.addEventListener('keydown',keydown);window.addEventListener('beforeunload',beforeUnload);
+ window.addEventListener('keydown',keydown);window.addEventListener('beforeunload',beforeUnload);for(const name of ['copy','cut','paste'] as const)window.addEventListener(name,clipboardEvent);for(const name of ['beforecopy','beforecut','beforepaste'])window.addEventListener(name,clipboardAvailability);
  if(native){const {getCurrentWindow}=await import('@tauri-apps/api/window');const win=getCurrentWindow();unlistenClose=await win.onCloseRequested(async event=>{if(editor.isDirty){event.preventDefault();await withUnsaved(async()=>{await invalidateRecovery();await win.destroy();});}});}
  try{const bytes=await loadRecovery();if(bytes){recoveryCandidate.value=bytes;recoveryPrompt.value=true;}else recoveryReady=true;}catch(e){recoveryReady=true;fail(e);}
  if(import.meta.env.VITE_DESIGN_EX_TEST==='1')Object.assign(window,{__DESIGN_EX__:{editor,getStage:()=>stage.value,encode:()=>encodeDocument(editor.document,editor.assets),openBytes,resolveRecovery}});
 });
-onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer);clearTimeout(toastTimer);clearAssetUrls();window.removeEventListener('keydown',keydown);window.removeEventListener('beforeunload',beforeUnload);});
+onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer);clearTimeout(toastTimer);clearAssetUrls();window.removeEventListener('keydown',keydown);window.removeEventListener('beforeunload',beforeUnload);for(const name of ['copy','cut','paste'] as const)window.removeEventListener(name,clipboardEvent);for(const name of ['beforecopy','beforecut','beforepaste'])window.removeEventListener(name,clipboardAvailability);});
 </script>
 
 <template>
  <main class="application" :style="{'--left-width':`${leftWidth}px`,'--right-width':`${rightWidth}px`}">
   <header class="titlebar" data-tauri-drag-region>
    <div class="wordmark" data-tauri-drag-region>Design EX</div><span class="title-divider"/>
-   <div class="file-control"><button class="text-button" data-testid="file-menu" @click="showFile=!showFile;showSettings=false">{{t('file')}}<ChevronDown :size="12"/></button>
+   <div class="file-control"><button class="text-button" data-testid="file-menu" @click="showFile=!showFile;showSettings=false;menu=null">{{t('file')}}<ChevronDown :size="12"/></button>
     <div v-if="showFile" class="popover file-menu">
      <button data-testid="new-document" @click="newDocument()"><FilePlus2/><span>{{t('new')}}</span><kbd>⌘ N</kbd></button>
      <button data-testid="open-document" @click="open"><FolderOpen/><span>{{t('open')}}</span><kbd>⌘ O</kbd></button>
@@ -167,14 +286,16 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
      <hr/><button data-testid="open-example" @click="newDocument(true)"><Grid2X2/><span>{{t('example')}}</span></button>
     </div>
    </div>
-   <div class="document-title" data-tauri-drag-region><input :value="doc.name" :aria-label="t('fileName')" data-testid="document-name" @change="safe(()=>editor.renameDocument(($event.target as HTMLInputElement).value||t('untitled')))"/><span v-if="dirty" class="dirty-dot" :title="t('unsaved')"/></div>
-   <div class="title-actions"><span class="preview-badge">{{t('preview')}}</span><button class="icon-button" :aria-label="t('help')" @click="showHelp=true"><Keyboard :size="17"/></button><button class="icon-button" data-testid="settings" :aria-label="t('theme')" @click="showSettings=!showSettings;showFile=false"><SlidersHorizontal :size="17"/></button>
+   <button class="text-button" data-testid="edit-menu" :aria-expanded="menu?.kind==='edit'" @click="openMenu('edit',$event)">{{t('edit')}}<ChevronDown :size="12"/></button>
+   <button class="text-button" data-testid="view-menu" :aria-expanded="menu?.kind==='view'" @click="openMenu('view',$event)">{{t('view')}}<ChevronDown :size="12"/></button>
+   <div class="document-title" data-tauri-drag-region><CommitInput :key="doc.id" :value="doc.name" :aria-label="t('fileName')" data-testid="document-name" @change="safe(()=>editor.renameDocument(($event.target as HTMLInputElement).value||t('untitled')))"/><span v-if="dirty" class="dirty-dot" :title="t('unsaved')"/></div>
+   <div class="title-actions"><span class="preview-badge">{{t('preview')}}</span><button class="icon-button" :aria-label="t('help')" @click="showHelp=true;menu=null"><Keyboard :size="17"/></button><button class="icon-button" data-testid="settings" :aria-label="t('theme')" @click="showSettings=!showSettings;showFile=false;menu=null"><SlidersHorizontal :size="17"/></button>
     <template v-if="native"><span class="title-divider"/><button class="window-button" :aria-label="t('minimize')" @click="windowAction('minimize')"><Minus :size="14"/></button><button class="window-button" :aria-label="t('maximize')" @click="windowAction('maximize')"><Maximize2 :size="12"/></button><button class="window-button window-close" :aria-label="t('close')" @click="windowAction('close')"><X :size="16"/></button></template>
    </div>
   </header>
   <section class="toolbar">
    <div class="workspace-label"><span class="workspace-dot"/>{{t('design')}}</div><span class="toolbar-divider"/>
-   <div class="tool-buttons"><button v-for="item in tools" :key="item.id" class="tool-button" :class="{active:tool===item.id}" :data-testid="`tool-${item.id}`" :aria-label="t(item.id)" :title="`${t(item.id)} (${item.key})`" @click="chooseTool(item.id)"><component :is="item.icon" :size="18"/></button></div>
+   <div class="tool-buttons"><button v-for="item in tools" :key="item.id" class="tool-button" :class="{active:tool===item.id}" :data-testid="`tool-${item.id}`" :aria-label="t(item.id==='path'?'curve':item.id)" :title="t(item.id==='path'?'curve':item.id)+(item.key?` (${item.key})`:'')" @click="chooseTool(item.id)"><component :is="item.icon" :size="18"/></button></div>
    <span class="toolbar-divider"/><button class="tool-button" data-testid="import-image" :title="t('import')" :aria-label="t('import')" @click="importImage"><ImagePlus :size="18"/></button>
    <div class="toolbar-spacer"/><button class="tool-button" data-testid="undo" :title="t('undo')" :aria-label="t('undo')" :disabled="!canUndo" @click="editor.undo()"><Undo2 :size="17"/></button><button class="tool-button" data-testid="redo" :title="t('redo')" :aria-label="t('redo')" :disabled="!canRedo" @click="editor.redo()"><Redo2 :size="17"/></button>
    <span class="toolbar-divider"/><button class="subtle-button save-button" :disabled="saving" data-testid="save" @click="save(false)"><Save :size="15"/>{{t(saving?'saving':'save')}}</button>
@@ -184,54 +305,68 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
    <aside class="left-panel">
     <div class="panel-tabs"><button :class="{active:leftTab==='layers'}" @click="leftTab='layers'"><Layers :size="14"/>{{t('layers')}}</button><button :class="{active:leftTab==='assets'}" @click="leftTab='assets'"><Grid2X2 :size="14"/>{{t('assets')}}</button></div>
     <template v-if="leftTab==='layers'">
-     <div class="section-heading"><span>{{t('pages')}}</span><button class="icon-button small" data-testid="add-page" :aria-label="t('addPage')" @click="editor.addPage(t('pageName',{number:doc.pageIds.length+1}))"><Plus :size="14"/></button></div>
-     <div class="pages-list"><button v-for="id in doc.pageIds" :key="id" :class="{active:editor.pageId===id}" :data-testid="`page-${doc.pageIds.indexOf(id)}`" @click="editor.setPage(id);stage?.fit()"><span class="page-indicator"/>{{doc.nodes[id].name}}<Check v-if="editor.pageId===id" :size="13"/></button></div>
+     <div class="section-heading"><span>{{t('pages')}}</span><button class="icon-button small" data-testid="add-page" :aria-label="t('addPage')" @click="safe(()=>editor.addPage(t('pageName',{number:doc.pageIds.length+1})));stage?.fit()"><Plus :size="14"/></button></div>
+     <div class="pages-list"><div v-for="id in doc.pageIds" :key="id" class="page-row" :class="{active:editor.pageId===id}" @contextmenu="pageMenu(id,$event)">
+      <CommitInput v-if="renameTarget?.kind==='page'&&renameTarget.id===id" :value="doc.nodes[id].name" class="rename-input" data-testid="rename-input" :aria-label="t('pageRename')" @change="finishRename" @blur="renameTarget=null" @keydown="renameKey" @contextmenu.stop/>
+      <button v-else class="page-select" :class="{active:editor.pageId===id}" :data-testid="`page-${doc.pageIds.indexOf(id)}`" @click="selectPage(id)" @dblclick="startRename('page',id)"><span class="page-indicator"/><span class="page-name">{{doc.nodes[id].name}}</span><Check v-if="editor.pageId===id" :size="13"/></button>
+      <button class="page-actions" :data-testid="`page-actions-${doc.pageIds.indexOf(id)}`" :aria-label="t('pageActions')" @click="pageMenu(id,$event)"><MoreHorizontal :size="14"/></button>
+     </div></div>
      <div class="section-heading layer-heading"><span>{{t('layers')}}</span><span class="muted">{{layerRows.length}}</span></div>
+     <label class="layer-search"><Search :size="13"/><input v-model="layerSearch" data-testid="layer-search" :placeholder="t('layerSearch')" :aria-label="t('layerSearch')" :title="t('searchHint')"/><button v-if="layerSearch" class="icon-button small" :aria-label="t('clearSearch')" @click="layerSearch=''"><X :size="12"/></button></label>
      <div class="layer-list" data-testid="layer-list">
-      <div v-if="!layerRows.length" class="empty-small">{{t('emptyPage')}}</div>
-      <div v-for="row in layerRows" :key="row.node.id" class="layer-row" :class="{selected:selection.includes(row.node.id),dim:!row.visible||row.locked}" :style="{paddingInlineStart:`${8+row.depth*15}px`}" :data-testid="`layer-${row.node.type}`" :data-node-id="row.node.id" @click="selectLayer(row.node.id,$event)">
+      <div v-if="!layerRows.length" class="empty-small">{{t(layerSearch?'noMatches':'emptyPage')}}</div>
+      <div v-for="row in layerRows" :key="row.node.id" class="layer-row" :class="{selected:selection.includes(row.node.id),dim:!row.visible||row.locked,'drop-before':layerDrop?.id===row.node.id&&layerDrop.placement==='before','drop-after':layerDrop?.id===row.node.id&&layerDrop.placement==='after','drop-inside':layerDrop?.id===row.node.id&&layerDrop.placement==='inside'}" :style="{paddingInlineStart:`${8+row.depth*15}px`}" :data-testid="`layer-${row.node.type}`" :data-node-id="row.node.id" :draggable="!row.locked&&!renameTarget" @click="selectLayer(row.node.id,$event)" @contextmenu="layerMenu(row.node.id,$event)" @dragstart="dragLayer(row.node.id,$event)" @dragover="dragOverLayer(row.node.id,$event)" @drop.stop="dropLayer" @dragend="draggedLayers=[];layerDrop=null">
        <button v-if="row.node.children.length" class="expand-button" @click.stop="toggleCollapse(row.node.id)"><ChevronRight v-if="collapsed.has(row.node.id)" :size="12"/><ChevronDown v-else :size="12"/></button><span v-else class="expand-spacer"/>
-       <component :is="iconFor(row.node.type)" :size="14" class="layer-icon"/><span class="layer-name" :title="row.node.name">{{row.node.name}}</span>
+       <component :is="iconFor(row.node.type)" :size="14" class="layer-icon"/><CommitInput v-if="renameTarget?.kind==='layer'&&renameTarget.id===row.node.id" :value="row.node.name" class="rename-input" data-testid="rename-input" :aria-label="t('rename')" @click.stop @change="finishRename" @blur="renameTarget=null" @keydown="renameKey" @contextmenu.stop/><span v-else class="layer-name" :title="row.node.name" @dblclick.stop="startRename('layer',row.node.id)">{{row.node.name}}</span>
        <div class="layer-actions"><button :aria-label="t('visible')" @click.stop="safe(()=>{editor.update(row.node.id,{visible:!row.node.visible});if(row.node.visible)editor.select(selection.filter(id=>id!==row.node.id));})"><Eye v-if="row.node.visible" :size="12"/><EyeOff v-else :size="12"/></button><button :aria-label="t('lock')" @click.stop="safe(()=>{editor.update(row.node.id,{locked:!row.node.locked});if(!row.node.locked)editor.select(selection.filter(id=>id!==row.node.id));})"><LockKeyhole v-if="row.node.locked" :size="12"/><LockKeyholeOpen v-else :size="12"/></button></div>
       </div>
+      <div v-if="layerDrop" class="layer-root-drop" :class="{active:layerDrop.id===editor.pageId}" @dragover.prevent="layerDrop={id:editor.pageId,placement:'inside'}" @drop.stop="dropLayer">{{t('moveToPage')}}</div>
      </div>
      <div class="layer-footer"><button class="icon-button" :title="t('group')" :disabled="selection.length<2" @click="safe(()=>editor.groupSelection())"><Group :size="16"/></button><button class="icon-button" :title="t('ungroup')" :disabled="single?.type!=='group'" @click="safe(()=>editor.ungroupSelection())"><Ungroup :size="16"/></button><span class="toolbar-spacer"/><button class="icon-button" :title="t('delete')" :disabled="!selection.length" @click="editor.deleteSelection()"><Trash2 :size="15"/></button></div>
     </template>
     <div v-else class="assets-panel"><button class="subtle-button full-width" @click="importImage"><Plus :size="15"/>{{t('import')}}</button><p class="hint">{{t('assetHint')}}</p><div v-if="!assetList.length" class="empty-small">{{t('noAssets')}}</div><button v-for="asset in assetList" :key="asset.id" class="asset-card" @click="insertImage(editor.assets.get(asset.id)!,asset.name)"><img :src="asset.url" :alt="asset.name"/><span>{{asset.name}}</span><small>{{asset.width}} × {{asset.height}}</small></button></div>
    </aside>
    <div class="panel-resizer left-resizer" @pointerdown="panelResize($event,'left')"/>
-   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped"/>
-    <div class="canvas-bottom-tools"><button class="icon-button" :title="t('fit')" data-testid="fit-canvas" @click="stage?.fit()"><Scan :size="15"/></button><span class="zoom-divider"/><button class="icon-button" :aria-label="t('zoom')+' −'" @click="stage?.zoomTo(zoom/1.2)"><Minus :size="14"/></button><input :value="Math.round(zoom*100)+'%'" :aria-label="t('zoom')" @change="stage?.zoomTo(parseFloat(($event.target as HTMLInputElement).value)/100||1)"/><button class="icon-button" :aria-label="t('zoom')+' +'" @click="stage?.zoomTo(zoom*1.2)"><Plus :size="14"/></button></div>
+   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @error="fail"/>
+    <div class="canvas-bottom-tools"><button class="icon-button" :title="t('fit')" data-testid="fit-canvas" @click="stage?.fit()"><Scan :size="15"/></button><span class="zoom-divider"/><button class="icon-button" :aria-label="t('zoom')+' −'" @click="stage?.zoomTo(zoom/1.2)"><Minus :size="14"/></button><CommitInput :value="Math.round(zoom*100)+'%'" :aria-label="t('zoom')" @change="stage?.zoomTo(parseFloat(($event.target as HTMLInputElement).value)/100||1)"/><button class="icon-button" :aria-label="t('zoom')+' +'" @click="stage?.zoomTo(zoom*1.2)"><Plus :size="14"/></button></div>
    </section>
    <div class="panel-resizer right-resizer" @pointerdown="panelResize($event,'right')"/>
    <aside class="right-panel" data-testid="properties-panel">
     <div class="properties-heading"><span>{{t('properties')}}</span><SlidersHorizontal :size="14"/></div>
+    <div v-if="tool==='polygon'||tool==='star'" class="property-section"><h3>{{t(tool)}}</h3><label class="shape-count"><span>{{t(tool==='polygon'?'polygonSides':'starPoints')}}</span><CommitInput type="number" min="3" max="12" step="1" :data-testid="tool==='polygon'?'polygon-sides':'star-points'" :value="tool==='polygon'?polygonSides:starPoints" @change="tool==='polygon'?polygonSides=Math.max(3,Math.min(12,Math.round(numeric($event)))):starPoints=Math.max(3,Math.min(12,Math.round(numeric($event))))"/></label><p class="hint compact">{{t('shapeHint')}}</p></div>
+    <div v-if="selection.length" class="property-section alignment-section"><h3>{{t(selectedRoots.length>1?'selectionAlignment':canAlign?'frameAlignment':'align')}}</h3><div class="alignment-buttons"><button v-for="item in alignButtons" :key="item.id" class="icon-button" :disabled="!canAlign" :title="t(item.label)" :aria-label="t(item.label)" :data-testid="`align-${item.id}`" @click="safe(()=>editor.alignSelection(item.id))"><component :is="item.icon" :size="16"/></button></div><div class="alignment-buttons"><button class="icon-button" :disabled="selectedRoots.length<3" :aria-label="t('distributeHorizontal')" :title="t('distributeHorizontal')" data-testid="distribute-horizontal" @click="safe(()=>editor.distributeSelection('horizontal'))"><AlignHorizontalDistributeCenter :size="16"/></button><button class="icon-button" :disabled="selectedRoots.length<3" :aria-label="t('distributeVertical')" :title="t('distributeVertical')" data-testid="distribute-vertical" @click="safe(()=>editor.distributeSelection('vertical'))"><AlignVerticalDistributeCenter :size="16"/></button><span class="toolbar-spacer"/><button class="icon-button" :aria-label="t('flipHorizontal')" :title="t('flipHorizontal')" data-testid="flip-horizontal" @click="safe(()=>editor.flipSelection('horizontal'))"><FlipHorizontal2 :size="16"/></button><button class="icon-button" :aria-label="t('flipVertical')" :title="t('flipVertical')" data-testid="flip-vertical" @click="safe(()=>editor.flipSelection('vertical'))"><FlipVertical2 :size="16"/></button></div></div>
     <div v-if="!selection.length" class="properties-empty"><MousePointer2 :size="28" stroke-width="1.2"/><p>{{t('noSelection')}}</p><div class="document-summary"><span>{{t('localOnly')}}</span><strong>{{doc.name}}</strong><span>{{t('objects',{count:nodeCount})}} · sRGB</span></div></div>
-    <template v-else-if="single">
-     <div class="property-section"><div class="object-name"><component :is="iconFor(single.type)" :size="15"/><input :value="single.name" :aria-label="t('name')" data-testid="node-name" @change="update({name:($event.target as HTMLInputElement).value})"/></div>
+    <template v-else-if="single" :key="single.id">
+     <div class="property-section"><div class="object-name"><component :is="iconFor(single.type)" :size="15"/><CommitInput :value="single.name" :aria-label="t('name')" data-testid="node-name" @change="update({name:($event.target as HTMLInputElement).value})"/></div>
       <div class="property-actions"><button class="icon-button" :title="t('duplicate')" data-testid="duplicate" @click="editor.duplicateSelection()"><Copy :size="14"/></button><button class="icon-button" :title="t('up')" @click="editor.reorder(single!.id,'up')"><ArrowUp :size="14"/></button><button class="icon-button" :title="t('down')" @click="editor.reorder(single!.id,'down')"><ArrowDown :size="14"/></button><span class="toolbar-spacer"/><button class="icon-button" :title="t('delete')" @click="editor.deleteSelection()"><Trash2 :size="14"/></button></div>
      </div>
      <div class="property-section"><h3>{{t('position')}}</h3><div class="field-grid">
-      <label class="number-field"><span>X</span><input type="number" step="1" :value="+single.transform[4].toFixed(2)" aria-label="X" data-testid="property-x" @change="setPosition(4,numeric($event))"/></label>
-      <label class="number-field"><span>Y</span><input type="number" step="1" :value="+single.transform[5].toFixed(2)" aria-label="Y" data-testid="property-y" @change="setPosition(5,numeric($event))"/></label>
-      <label class="number-field"><span>W</span><input type="number" min="1" step="1" :value="+(displayedSize?.width??single.width).toFixed(2)" :disabled="single.type==='group'" :aria-label="t('width')" data-testid="property-width" @change="update({width:Math.max(1,numeric($event))})"/></label>
-      <label class="number-field"><span>H</span><input type="number" min="1" step="1" :value="+(displayedSize?.height??single.height).toFixed(2)" :disabled="single.type==='group'" :aria-label="t('height')" data-testid="property-height" @change="update({height:Math.max(1,numeric($event))})"/></label>
-      <label class="number-field"><RotateCw :size="12"/><input type="number" step="1" :value="+rotation.toFixed(1)" :aria-label="t('rotation')" @change="setRotation(numeric($event))"/><span>°</span></label>
-      <label v-if="single.type==='rectangle'||single.type==='frame'" class="number-field"><span>⌜</span><input type="number" min="0" :value="single.cornerRadius??0" :aria-label="t('radius')" @change="update({cornerRadius:Math.max(0,numeric($event))})"/></label>
+      <label class="number-field"><span>X</span><CommitInput type="number" step="1" :value="+(single.type==='group'?selectionBounds.x:single.transform[4]).toFixed(2)" aria-label="X" data-testid="property-x" @change="single.type==='group'?setSelectionBounds('x',numeric($event)):setPosition(4,numeric($event))"/></label>
+      <label class="number-field"><span>Y</span><CommitInput type="number" step="1" :value="+(single.type==='group'?selectionBounds.y:single.transform[5]).toFixed(2)" aria-label="Y" data-testid="property-y" @change="single.type==='group'?setSelectionBounds('y',numeric($event)):setPosition(5,numeric($event))"/></label>
+      <label class="number-field"><span>W</span><CommitInput type="number" min="1" step="1" :value="+(displayedSize?.width??single.width).toFixed(2)" :aria-label="t('width')" data-testid="property-width" @change="single.type==='group'?setSelectionBounds('width',numeric($event)):update({width:Math.max(1,numeric($event))})"/></label>
+      <label class="number-field"><span>H</span><CommitInput type="number" min="1" step="1" :value="+(displayedSize?.height??single.height).toFixed(2)" :aria-label="t('height')" data-testid="property-height" @change="single.type==='group'?setSelectionBounds('height',numeric($event)):update({height:Math.max(1,numeric($event))})"/></label>
+      <label class="number-field"><RotateCw :size="12"/><CommitInput type="number" step="1" :value="+rotation.toFixed(1)" :aria-label="t('rotation')" @change="setRotation(numeric($event))"/><span>°</span></label>
+      <label v-if="single.type==='rectangle'||single.type==='frame'" class="number-field"><span>⌜</span><CommitInput type="number" min="0" :value="single.cornerRadius??0" :aria-label="t('radius')" @change="update({cornerRadius:Math.max(0,numeric($event))})"/></label>
      </div><label v-if="single.type==='frame'" class="check-field"><input type="checkbox" :checked="single.clip" @change="update({clip:($event.target as HTMLInputElement).checked})"/>{{t('clip')}}</label></div>
-     <div class="property-section"><h3>{{t('appearance')}}</h3><div class="appearance-row"><select :value="single.blendMode" :aria-label="t('blend')" @change="update({blendMode:($event.target as HTMLSelectElement).value as SceneNode['blendMode']})"><option value="normal">{{t('normal')}}</option><option value="multiply">{{t('multiply')}}</option><option value="screen">{{t('screen')}}</option></select><label class="number-field opacity-field"><input type="number" min="0" max="100" :value="Math.round(single.opacity*100)" :aria-label="t('opacity')" @change="update({opacity:Math.max(0,Math.min(100,numeric($event)))/100})"/><span>%</span></label></div></div>
-     <div v-if="!['image','raster','group'].includes(single.type)" class="property-section"><h3>{{t('fill')}}<button class="icon-button small" :title="t('clearFill')" @click="update({fill:'transparent'})"><Minus :size="13"/></button></h3><div class="color-field"><input type="color" :value="single.fill==='transparent'?'#ffffff':single.fill.slice(0,7)" :aria-label="t('fill')" data-testid="fill-picker" @change="fillInput($event,'fill')"/><input :value="single.fill" :aria-label="t('fill')+' HEX'" data-testid="fill-hex" @change="fillInput($event,'fill')"/><span class="color-opacity">{{single.fill==='transparent'?'0%':'100%'}}</span></div></div>
-     <div v-if="!['image','raster','group'].includes(single.type)" class="property-section"><h3>{{t('stroke')}}<button class="icon-button small" :title="t('clearStroke')" @click="update({stroke:'transparent',strokeWidth:0})"><Minus :size="13"/></button></h3><div class="color-field"><input type="color" :value="single.stroke==='transparent'?'#1b1b1b':single.stroke.slice(0,7)" :aria-label="t('stroke')" @change="update({stroke:($event.target as HTMLInputElement).value,strokeWidth:single!.strokeWidth||1})"/><input :value="single.stroke" :aria-label="t('stroke')+' HEX'" @change="fillInput($event,'stroke')"/><input type="number" class="stroke-width" min="0" :value="single.strokeWidth" :aria-label="t('strokeWidth')" @change="update({strokeWidth:Math.max(0,numeric($event))})"/></div></div>
-     <div v-if="single.type==='text'" class="property-section"><h3>{{t('typography')}}</h3><select class="full-width" :value="single.fontFamily" @change="update({fontFamily:($event.target as HTMLSelectElement).value})"><option>Noto Sans</option><option>Noto Sans CJK SC</option><option>Noto Sans Arabic</option></select><label class="number-field font-size"><Type :size="13"/><input type="number" min="1" :value="single.fontSize" :aria-label="t('fontSize')" @change="update({fontSize:Math.max(1,numeric($event))})"/></label><textarea :value="single.text" :aria-label="t('content')" data-testid="text-content" @focus="beginProperty('Edit text')" @input="update({text:($event.target as HTMLTextAreaElement).value})" @blur="endProperty"/></div>
+     <div class="property-section"><h3>{{t('appearance')}}</h3><div class="appearance-row"><select :value="single.blendMode" :aria-label="t('blend')" @change="update({blendMode:($event.target as HTMLSelectElement).value as SceneNode['blendMode']})"><option value="normal">{{t('normal')}}</option><option value="multiply">{{t('multiply')}}</option><option value="screen">{{t('screen')}}</option></select><label class="number-field opacity-field"><CommitInput type="number" min="0" max="100" :value="Math.round(single.opacity*100)" :aria-label="t('opacity')" @change="update({opacity:Math.max(0,Math.min(100,numeric($event)))/100})"/><span>%</span></label></div></div>
+     <div v-if="!['image','raster','group'].includes(single.type)" class="property-section"><h3>{{t('fill')}}<button class="icon-button small" :title="t('clearFill')" @click="update({fill:'transparent'})"><Minus :size="13"/></button></h3><div class="color-field"><input type="color" :value="single.fill==='transparent'?'#ffffff':single.fill.slice(0,7)" :aria-label="t('fill')" data-testid="fill-picker" @change="fillInput($event,'fill')"/><CommitInput :value="single.fill" :aria-label="t('fill')+' HEX'" data-testid="fill-hex" @change="fillInput($event,'fill')"/><span class="color-opacity">{{single.fill==='transparent'?'0%':'100%'}}</span></div></div>
+     <div v-if="!['image','raster','group'].includes(single.type)" class="property-section"><h3>{{t('stroke')}}<button class="icon-button small" :title="t('clearStroke')" @click="update({stroke:'transparent',strokeWidth:0})"><Minus :size="13"/></button></h3><div class="color-field"><input type="color" :value="single.stroke==='transparent'?'#1b1b1b':single.stroke.slice(0,7)" :aria-label="t('stroke')" @change="update({stroke:($event.target as HTMLInputElement).value,strokeWidth:single!.strokeWidth||1})"/><CommitInput :value="single.stroke" :aria-label="t('stroke')+' HEX'" @change="fillInput($event,'stroke')"/><CommitInput type="number" class="stroke-width" min="0" :value="single.strokeWidth" :aria-label="t('strokeWidth')" @change="update({strokeWidth:Math.max(0,numeric($event))})"/></div></div>
+     <div v-if="single.type==='text'" class="property-section"><h3>{{t('typography')}}</h3><select class="full-width" :value="single.fontFamily" @change="update({fontFamily:($event.target as HTMLSelectElement).value})"><option>Noto Sans</option><option>Noto Sans CJK SC</option><option>Noto Sans Arabic</option></select><label class="number-field font-size"><Type :size="13"/><CommitInput type="number" min="1" :value="single.fontSize" :aria-label="t('fontSize')" @change="update({fontSize:Math.max(1,numeric($event))})"/></label><textarea :value="single.text" :aria-label="t('content')" data-testid="text-content" @focus="beginProperty('Edit text')" @input="update({text:($event.target as HTMLTextAreaElement).value})" @blur="endProperty"/></div>
      <div class="property-section secondary-actions"><button class="subtle-button full-width" data-testid="rasterize" @click="rasterize"><Grid2X2 :size="14"/>{{t('rasterize')}}</button><button class="subtle-button full-width" @click="exportTarget='selection';showExport=true"><Download :size="14"/>{{t('exportSelection')}}</button></div>
     </template>
-    <div v-else class="multi-selection"><Layers :size="24"/><h3>{{t('selection',{count:selection.length})}}</h3><button class="subtle-button full-width" @click="safe(()=>editor.groupSelection())"><Group :size="15"/>{{t('group')}}</button><button class="subtle-button full-width" @click="editor.duplicateSelection()"><Copy :size="15"/>{{t('duplicate')}}</button><button class="subtle-button full-width" @click="rasterize"><Grid2X2 :size="15"/>{{t('rasterize')}}</button></div>
+    <template v-else :key="selection.join(':')">
+     <div class="property-section"><h3>{{t('selection',{count:selection.length})}}</h3><h3>{{t('selectionBounds')}}</h3><div class="field-grid"><label v-for="[field,label] in [['x','X'],['y','Y'],['width','W'],['height','H']] as const" :key="field" class="number-field"><span>{{label}}</span><CommitInput type="number" :value="+selectionBounds[field].toFixed(2)" :min="field==='width'||field==='height'?1:undefined" :aria-label="`${t('selectionBounds')} ${label}`" :data-testid="`selection-${field}`" @change="setSelectionBounds(field,numeric($event))"/></label></div></div>
+     <div class="property-section"><h3>{{t('appearance')}}</h3><label class="bulk-field"><span>{{t('opacity')}}</span><CommitInput type="number" min="0" max="100" :value="commonOpacity" :placeholder="t('mixed')" :aria-label="t('opacity')" data-testid="selection-opacity" @change="updateSelection({opacity:Math.max(0,Math.min(100,numeric($event)))/100})"/></label><label class="bulk-field"><span>{{t('fill')}}</span><CommitInput :value="commonFill" :placeholder="t('mixed')" :aria-label="t('fill')" data-testid="selection-fill" @change="updateSelection({fill:($event.target as HTMLInputElement).value})"/></label><label class="bulk-field"><span>{{t('stroke')}}</span><input :placeholder="t('applySelection')" :aria-label="t('stroke')" data-testid="selection-stroke" @change="updateSelection({stroke:($event.target as HTMLInputElement).value,strokeWidth:1})"/></label></div>
+     <div class="multi-selection"><button class="subtle-button full-width" @click="safe(()=>editor.groupSelection())"><Group :size="15"/>{{t('group')}}</button><button class="subtle-button full-width" data-testid="duplicate" @click="safe(()=>editor.duplicateSelection())"><Copy :size="15"/>{{t('duplicate')}}</button><button class="subtle-button full-width" data-testid="rasterize" @click="rasterize"><Grid2X2 :size="15"/>{{t('rasterize')}}</button></div>
+    </template>
+    <div v-if="showGuides" class="property-section guides-section"><h3><span><Ruler :size="12"/>{{t('guides')}}</span><button class="icon-button small" :disabled="!currentGuides.length||guidesLocked" :title="t('clearGuides')" :aria-label="t('clearGuides')" data-testid="clear-guides" @click="safe(()=>editor.clearGuides())"><Trash2 :size="12"/></button></h3><div class="guide-create"><button class="subtle-button" :disabled="guidesLocked" data-testid="add-guide-y" :title="t('addHorizontalGuide')" :aria-label="t('addHorizontalGuide')" @click="addGuide('y')"><Plus :size="12"/><Minus :size="14"/></button><button class="subtle-button" :disabled="guidesLocked" data-testid="add-guide-x" :title="t('addVerticalGuide')" :aria-label="t('addVerticalGuide')" @click="addGuide('x')"><Plus :size="12"/><Minus :size="14" class="vertical-guide-icon"/></button><button class="icon-button" :class="{active:guidesLocked}" :title="t('lockGuides')" :aria-label="t('lockGuides')" :aria-pressed="guidesLocked" data-testid="lock-guides" @click="guidesLocked=!guidesLocked"><LockKeyhole v-if="guidesLocked" :size="14"/><LockKeyholeOpen v-else :size="14"/></button></div><div v-for="guide in currentGuides" :key="guide.id" class="guide-row" :data-guide-id="guide.id"><label class="number-field"><span>{{guide.axis.toUpperCase()}}</span><CommitInput type="number" step="1" :value="+guide.position.toFixed(2)" :disabled="guidesLocked" :aria-label="`${t('guidePosition')} ${guide.axis.toUpperCase()}`" data-testid="guide-position" @change="safe(()=>editor.updateGuide(guide.id,numeric($event)))"/></label><button class="icon-button small" :disabled="guidesLocked" :title="t('deleteGuide')" :aria-label="t('deleteGuide')" @click="safe(()=>editor.removeGuide(guide.id))"><X :size="13"/></button></div><p class="hint compact">{{t(currentGuides.length?'guideHint':'noGuides')}}</p></div>
    </aside>
   </section>
   <footer class="statusbar"><span class="status-indicator" :class="{dirty}"/><span data-testid="save-status">{{t(saving?'saving':dirty?'unsaved':'saved')}}</span><span v-if="recoveryStatus" class="recovery-status" :title="t('recoverySaved')"><Check :size="12"/></span><span class="status-separator">/</span><span>{{t('objects',{count:nodeCount})}}</span><span class="toolbar-spacer"/><span class="status-hint">{{t('panHint')}}</span><span class="status-separator">·</span><span>sRGB</span><button class="renderer-status" @click="showDiagnostics=!showDiagnostics"><span class="renderer-dot"/>Skia · {{t(diagnostics.backend==='gpu'?'gpu':'cpu')}}</button></footer>
   <div v-if="showFile||showSettings||showDiagnostics" class="popover-dismiss" @click="showFile=false;showSettings=false;showDiagnostics=false"/>
   <div v-if="showSettings" class="popover settings-popover"><h3><Palette :size="15"/>{{t('theme')}}</h3><div class="theme-options"><button v-for="value in ['black','gray','white','soft']" :key="value" :class="{active:theme===value}" :data-testid="`theme-${value}`" @click="theme=value"><span class="theme-swatch" :data-swatch="value"><i/><b/></span>{{t(value)}}</button></div><h3><Globe :size="15"/>{{t('language')}}</h3><select v-model="language" data-testid="language-select"><option v-for="[value,label] in languageOptions" :key="value" :value="value">{{value==='system'?t('system'):label}}</option></select><h3><Cpu :size="15"/>{{t('backend')}}</h3><select v-model="backend" data-testid="backend-select"><option value="auto">{{t('automatic')}}</option><option value="cpu">{{t('cpu')}}</option><option value="gpu">{{t('gpu')}}</option></select></div>
   <div v-if="showDiagnostics" class="popover diagnostics-popover"><h3>{{t('renderInfo')}}</h3><div v-for="(value,key) in diagnostics" :key="key" class="diagnostic-row"><span>{{key}}</span><code>{{value}}</code></div></div>
+  <ActionMenu v-if="menu" :key="`${menu.kind}-${menu.pageId??''}-${menu.guideId??''}`" :x="menu.x" :y="menu.y" :items="menuItems" :label="t(menu.kind==='page'?'pageActions':menu.kind==='view'?'view':'edit')" @action="menuAction" @close="menu=null"/>
   <div v-if="toast" class="toast" role="status"><Check :size="15"/>{{toast}}</div>
   <div v-if="error" class="error-toast" role="alert"><div><strong>{{t('error')}}</strong><p>{{error}}</p></div><button class="icon-button" :aria-label="t('close')" @click="error=''"><X :size="15"/></button></div>
   <div v-if="busy" class="busy-shield"/><div v-if="busy" class="busy-indicator"><span class="spinner"/>{{t('working')}}</div>

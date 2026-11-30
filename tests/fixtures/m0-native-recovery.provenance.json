@@ -1,0 +1,22 @@
+{
+  "fixture": "m0-native-recovery.exdesign",
+  "originalSourceFile": "native-recovery.exdesign",
+  "applicationVersion": "0.1.0-alpha.1",
+  "sourceCommit": "6ee797acfca21fd5f9706ef7e173b86a14af9f18",
+  "workflowRun": 46355471292,
+  "evidenceArtifactId": 15348331813,
+  "evidenceUrl": "https://github.com/xzcode/design-ex/actions/runs/46355471292/artifacts/15348331813",
+  "generator": "Production Linux native WebKit smoke: actual recovered archive read back through native IPC and verified against its on-disk file",
+  "copiedWithoutReencoding": true,
+  "bytes": 2059,
+  "sha256": "fc6616dd7cc79387fa667ac48eef4e15aa6f51a5bf7396e6909253de99c2adc7",
+  "archiveManifestVersion": 1,
+  "documentSchemaVersion": 1,
+  "assetCount": 1,
+  "nodeTypes": [
+    "ellipse",
+    "page",
+    "raster",
+    "text"
+  ]
+}

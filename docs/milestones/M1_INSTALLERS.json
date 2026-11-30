@@ -1,0 +1,90 @@
+{
+  "applicationVersion": "0.2.0-alpha.1",
+  "sourceCommit": "653248e8b55ec33a8f9bd3a4b35f8cd5677cd7e9",
+  "workflowRun": 46365623899,
+  "workflowUrl": "https://github.com/xzcode/design-ex/actions/runs/46365623899",
+  "verification": "GitHub artifact ZIP SHA-256, ZIP CRC and each extracted installer SHA-256 checked after download. Filenames are normalized for direct download links; sourceEntry records the original archive name.",
+  "artifactRetentionDays": 14,
+  "platforms": [
+    {
+      "sourceCommit": "653248e8b55ec33a8f9bd3a4b35f8cd5677cd7e9",
+      "workflowRun": 46365623899,
+      "artifactId": 15351898633,
+      "artifactUrl": "https://github.com/xzcode/design-ex/actions/runs/46365623899/artifacts/15351898633",
+      "platform": "linux-x64",
+      "artifactZipBytes": 120176634,
+      "artifactZipSha256": "c656631de4c37768c562f7abc450bd05f6dcc6773235a181541f7973f4b6e040",
+      "files": [
+        {
+          "sourceEntry": "appimage/Design EX_0.2.0-alpha.1_amd64.AppImage",
+          "bytes": 99621368,
+          "sha256": "eb814791e34021ddc4b976cd722f7175751e499d00a6d10c1646d9ee23fc2148",
+          "filename": "Design-EX-0.2.0-alpha.1-linux-x64.AppImage"
+        },
+        {
+          "sourceEntry": "deb/Design EX_0.2.0-alpha.1_amd64.deb",
+          "bytes": 21204920,
+          "sha256": "44ce662517b481cdce12171be2f09db2deb3c1b53814919bfb2ec6e86cbd71e3",
+          "filename": "Design-EX-0.2.0-alpha.1-linux-x64.deb"
+        }
+      ]
+    },
+    {
+      "sourceCommit": "653248e8b55ec33a8f9bd3a4b35f8cd5677cd7e9",
+      "workflowRun": 46365623899,
+      "artifactId": 15352826679,
+      "artifactUrl": "https://github.com/xzcode/design-ex/actions/runs/46365623899/artifacts/15352826679",
+      "platform": "macos-arm64",
+      "artifactZipBytes": 19779403,
+      "artifactZipSha256": "6f1a15ab46275829ce8e8c5a65b3271ea4934cc50928b06adae428375f3ec721",
+      "files": [
+        {
+          "sourceEntry": "dmg/Design EX_0.2.0-alpha.1_aarch64.dmg",
+          "bytes": 19807781,
+          "sha256": "02da2bac4352f59f30b9eec53356b4120db984aac0673b7c8db3f5e60d3f423b",
+          "filename": "Design-EX-0.2.0-alpha.1-macos-arm64.dmg"
+        }
+      ]
+    },
+    {
+      "sourceCommit": "653248e8b55ec33a8f9bd3a4b35f8cd5677cd7e9",
+      "workflowRun": 46365623899,
+      "artifactId": 15352581486,
+      "artifactUrl": "https://github.com/xzcode/design-ex/actions/runs/46365623899/artifacts/15352581486",
+      "platform": "macos-x64",
+      "artifactZipBytes": 19734770,
+      "artifactZipSha256": "2cda2e0214219a1843dde5934b85dc162700f11c501c26cbd8cf57a4870df0ce",
+      "files": [
+        {
+          "sourceEntry": "dmg/Design EX_0.2.0-alpha.1_x64.dmg",
+          "bytes": 19766415,
+          "sha256": "84133fdf996d6b3b81ad62b38ee3fbb4f61ab8681c6c0b52d87396cc979b8d4a",
+          "filename": "Design-EX-0.2.0-alpha.1-macos-x64.dmg"
+        }
+      ]
+    },
+    {
+      "sourceCommit": "653248e8b55ec33a8f9bd3a4b35f8cd5677cd7e9",
+      "workflowRun": 46365623899,
+      "artifactId": 15351973214,
+      "artifactUrl": "https://github.com/xzcode/design-ex/actions/runs/46365623899/artifacts/15351973214",
+      "platform": "windows-x64",
+      "artifactZipBytes": 38164424,
+      "artifactZipSha256": "dae533fbf19ba9b3609d747d0f78872533a4e33578a2262b1a19b66f0a305c40",
+      "files": [
+        {
+          "sourceEntry": "msi/Design EX_0.2.0-alpha.1_x64_en-US.msi",
+          "bytes": 19677184,
+          "sha256": "a7b7c0cc8e8278e65821c08da2da2b08485114a7a53b32c975504d15bf5439c4",
+          "filename": "Design-EX-0.2.0-alpha.1-windows-x64.msi"
+        },
+        {
+          "sourceEntry": "nsis/Design EX_0.2.0-alpha.1_x64-setup.exe",
+          "bytes": 18713106,
+          "sha256": "416dcb27aa6ac6055442d57ebc6fa19b2805fd753d12f8ef3a08923f675e3d21",
+          "filename": "Design-EX-0.2.0-alpha.1-windows-x64.exe"
+        }
+      ]
+    }
+  ]
+}

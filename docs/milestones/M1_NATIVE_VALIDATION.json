@@ -1,0 +1,228 @@
+{
+  "milestone": "M1",
+  "applicationVersion": "0.2.0-alpha.1",
+  "status": "Four package builds and the full Linux native M1 workflow passed. macOS ARM64 startup and visible CPU canvas passed. Remaining interactive platform and release gates are explicit.",
+  "implementationCommit": "b3a329cd2e142e71623b11c846890f3586ed6270",
+  "verifiedSourceCommit": "653248e8b55ec33a8f9bd3a4b35f8cd5677cd7e9",
+  "sourceRelationship": "The verification revision changes only scripts/native-smoke.py and tests/m1-workbench.spec.ts. Application/package code is identical to the implementation commit. The Linux native binary SHA-256 is identical in both runs.",
+  "ci": {
+    "pushRun": 46365623845,
+    "pullRequestRun": 46365630565,
+    "conclusion": "success",
+    "portableTests": 58,
+    "browserTests": 29,
+    "productionCspTests": 1,
+    "rustPersistenceTests": 5,
+    "browserRetries": 0,
+    "typecheck": "passed",
+    "productionBuild": "passed",
+    "rustFormatting": "passed",
+    "counting": "Unique cases; repeated platform executions are not added to these totals."
+  },
+  "packagingEvidence": {
+    "sourceCommit": "653248e8b55ec33a8f9bd3a4b35f8cd5677cd7e9",
+    "workflowRun": 46365623899,
+    "workflowUrl": "https://github.com/xzcode/design-ex/actions/runs/46365623899",
+    "workflowConclusion": "success",
+    "platforms": [
+      {
+        "target": "x86_64-unknown-linux-gnu",
+        "jobId": 141670533831,
+        "nativeServicesTests": "5 cases passed",
+        "releaseCompilation": "passed",
+        "packaging": "passed",
+        "artifactId": 15351898633,
+        "artifactUrl": "https://github.com/xzcode/design-ex/actions/runs/46365623899/artifacts/15351898633",
+        "artifactZipSha256": "c656631de4c37768c562f7abc450bd05f6dcc6773235a181541f7973f4b6e040",
+        "nativeRuntime": "Native WebKit editing, clipboard, guides/pages, recovery and close lifecycle passed"
+      },
+      {
+        "target": "aarch64-apple-darwin",
+        "jobId": 141670534221,
+        "nativeServicesTests": "5 cases passed",
+        "releaseCompilation": "passed",
+        "packaging": "passed",
+        "artifactId": 15352826679,
+        "artifactUrl": "https://github.com/xzcode/design-ex/actions/runs/46365623899/artifacts/15352826679",
+        "artifactZipSha256": "6f1a15ab46275829ce8e8c5a65b3271ea4934cc50928b06adae428375f3ec721",
+        "nativeRuntime": "Bounded native startup and initial CanvasKit CPU grid presentation passed; interaction remains manual"
+      },
+      {
+        "target": "x86_64-apple-darwin",
+        "jobId": 141670534256,
+        "nativeServicesTests": "5 cases passed on the ARM runner architecture",
+        "releaseCompilation": "passed",
+        "packaging": "passed",
+        "artifactId": 15352581486,
+        "artifactUrl": "https://github.com/xzcode/design-ex/actions/runs/46365623899/artifacts/15352581486",
+        "artifactZipSha256": "2cda2e0214219a1843dde5934b85dc162700f11c501c26cbd8cf57a4870df0ce",
+        "nativeRuntime": "Not exercised; package was cross-built"
+      },
+      {
+        "target": "x86_64-pc-windows-msvc",
+        "jobId": 141670534132,
+        "nativeServicesTests": "4 applicable cases passed; Unix-only symlink case excluded",
+        "releaseCompilation": "passed",
+        "packaging": "passed",
+        "artifactId": 15351973214,
+        "artifactUrl": "https://github.com/xzcode/design-ex/actions/runs/46365623899/artifacts/15351973214",
+        "artifactZipSha256": "dae533fbf19ba9b3609d747d0f78872533a4e33578a2262b1a19b66f0a305c40",
+        "nativeRuntime": "Desktop application not exercised"
+      }
+    ],
+    "installerManifest": "M1_INSTALLERS.json",
+    "installerChecksums": "M1_INSTALLERS.sha256"
+  },
+  "runtimeEvidence": {
+    "linux": {
+      "sourceCommit": "653248e8b55ec33a8f9bd3a4b35f8cd5677cd7e9",
+      "workflowRun": 46365623899,
+      "jobId": 141670533831,
+      "evidenceArtifactId": 15352068676,
+      "artifactZipSha256": "ef97f62df4813755674698e14038b43de6a4118a224aba7ff3451bdd6bb3d691",
+      "rawReport": "M1_NATIVE_LINUX.json",
+      "rawReportSha256": "c88ba50fe187423d85d669da91dad513bba467e022fd36ebabb55f57e982ba40",
+      "screenshot": "../screenshots/m1-native-linux.png",
+      "restoredScreenshot": "../screenshots/m1-native-linux-restored.png",
+      "status": "passed",
+      "durationSeconds": 17.208,
+      "engine": "WebKitGTK 2.52.6 / Wry 0.57.4",
+      "origin": "tauri://localhost",
+      "productionTestHookAbsent": true,
+      "softwareRenderingRequested": true,
+      "hardwareGPUVerified": false,
+      "binarySha256": "52f8f50951d4b8a4e1c2942a54b24341830454a1ab1eeee4f89e115ce2d2fa6d",
+      "m1": {
+        "systemClipboardAcrossDocuments": true,
+        "cutPasteRoundTrip": true,
+        "originalImageBytesPreserved": true,
+        "freshNodeIds": true,
+        "alignLeftPersisted": true,
+        "guidePersisted": {
+          "axis": "x",
+          "position": 96
+        },
+        "duplicatedGuideHasNewId": true,
+        "pageDuplicateUndoRedo": true,
+        "schemaVersion": 2,
+        "pages": 2,
+        "pagesAndGuideRestoredInNewProcess": true
+      },
+      "nativeIpc": {
+        "saveLoadExact": true,
+        "invalidWriteRejected": true,
+        "validRecoveryPreserved": true,
+        "clearConfirmed": true
+      },
+      "recovery": {
+        "bytes": 2301,
+        "sha256": "149f64d25cc1d712508c2aebb0b2a21222c150a3f90fc0e2bf7e49e4722af651",
+        "schemaVersion": 2,
+        "pages": 2,
+        "nodes": {
+          "ellipse": 2,
+          "text": 2,
+          "raster": 2
+        },
+        "pngAssets": [
+          {
+            "bytes": 710,
+            "width": 180,
+            "height": 120,
+            "orangePixels": 21568,
+            "pixelSha256": "a3a5ce9499b40f836306e1b0f0adabc0dec7d398317ccf62816fc08daf02eabf"
+          }
+        ],
+        "actualDiskFileMatched": true,
+        "newProcessRestorePassed": true
+      },
+      "recoveryArchive": "evidence/m1-native/native-recovery.exdesign",
+      "closeLifecycle": {
+        "cancelRetainedDocument": true,
+        "cancelRetainedRecovery": true,
+        "discardClosedWindow": true,
+        "discardRemovedRecoveryFile": true,
+        "nextProcessStartedEmpty": true
+      },
+      "visibleArtworkAndGuideInspected": true,
+      "nativeFileDialogs": "not exercised"
+    },
+    "macosArm64": {
+      "sourceCommit": "653248e8b55ec33a8f9bd3a4b35f8cd5677cd7e9",
+      "workflowRun": 46365623899,
+      "jobId": 141670534221,
+      "evidenceArtifactId": 15352341628,
+      "artifactZipSha256": "52dd3cbaf4298374ea88825deed629b66d6029a7cf52050c88b06ab95631617d",
+      "rawReport": "M1_NATIVE_MACOS_ARM64.json",
+      "rawReportSha256": "9df0a347e707b7304b7bf3a8ff206ec8e97c7c6c0217d959049948f19899cd75",
+      "screenshot": "../screenshots/m1-native-macos-arm64.png",
+      "screenshotSha256": "c3484e8bbcb071c57308340a9cefe0fd9dd6c3416f5db9849273534dbd245952",
+      "runner": "macOS-26.7.2-arm64-arm-64bit-Mach-O",
+      "launchAttempted": true,
+      "processObserved": true,
+      "aliveAfterObservation": true,
+      "observationSeconds": 20.65,
+      "visualInspection": {
+        "sourceCommit": "653248e8b55ec33a8f9bd3a4b35f8cd5677cd7e9",
+        "workflowRun": 46365623899,
+        "jobId": 141670534221,
+        "artifactId": 15352341628,
+        "screenshot": "../screenshots/m1-native-macos-arm64.png",
+        "screenshotSha256": "c3484e8bbcb071c57308340a9cefe0fd9dd6c3416f5db9849273534dbd245952",
+        "inspection": "Manual visual inspection of the downloaded screenshot through view_image",
+        "desktopSize": {
+          "width": 1024,
+          "height": 768
+        },
+        "visibleBackendLabel": "Skia · Software",
+        "initialCanvasGridVisible": true,
+        "horizontalAndVerticalRulersVisible": true,
+        "completeWindowWithinDesktopWorkArea": true,
+        "windowPlacement": "Entire application window is visible below the macOS menu bar and above the Dock, including titlebar controls and bottom status bar.",
+        "loadingOrErrorOverlayVisible": false,
+        "nativeProcessObservationSeconds": 20.65,
+        "scope": "Native Apple Silicon startup and initial CanvasKit software grid presentation only.",
+        "notExercised": [
+          "Interactive Mac vector editing or clipboard",
+          "Native file dialogs",
+          "Physical GPU rendering",
+          "macOS Cmd+Q or Dock Quit confirmation"
+        ]
+      },
+      "hardwareGPUVerified": false,
+      "defaultBackendPolicy": "Native macOS Automatic continues to use CanvasKit CPU. Explicit GPU remains available for target-machine investigation."
+    }
+  },
+  "resolvedHarnessFindings": [
+    {
+      "workflowRun": 46364469473,
+      "sourceCommit": "b3a329cd2e142e71623b11c846890f3586ed6270",
+      "evidenceArtifactId": 15351941782,
+      "rawReport": "evidence/m1-native/first-linux-failure.json",
+      "screenshot": "evidence/m1-native/first-linux-failure.png",
+      "finding": "WebKit Element Click did not scroll the nested inspector; the text control was below its first viewport after M1 added arrangement controls.",
+      "resolution": "Scroll the real control into view, then retain WebDriver click/actions/send-keys. No direct value assignment or synthetic input events. The same native binary passed the final full workflow."
+    },
+    {
+      "workflowRun": 46364469437,
+      "finding": "The browser archive roundtrip compared document state before asynchronous validation completed.",
+      "resolution": "Poll for exact full-document equality, then retain exact resource-byte and export comparisons. Both final CI browser runs passed without retries."
+    }
+  ],
+  "signingAndDistribution": {
+    "developerIdSigning": "No Developer ID identity configured in the checked workflow/config.",
+    "notarization": "No notarization configured or performed by this workflow.",
+    "windowsSigning": "No signing certificate configured in the checked workflow/config.",
+    "adHocSignature": "Not inspected; absence of Developer ID is not absence of every signature.",
+    "publicReleaseCreated": false,
+    "artifactRetentionDays": 14
+  },
+  "limitations": [
+    "Mac ARM evidence covers bounded startup and initial CPU canvas presentation; Mac interactive editing, clipboard, menus and native dialogs remain manual.",
+    "Windows WebView2 interaction and Intel Mac application runtime remain unverified. Successful package creation does not prove clean-machine installation.",
+    "Linux requested software GL. A WebGL renderer string does not attest physical hardware or establish hardware-GPU performance.",
+    "The existing direct Cocoa Dock Quit prompt gap remains; forced termination depends on debounced recovery and can miss an in-flight edit.",
+    "Native system-file dialogs, signing/notarization and approved EX branding remain release gates.",
+    "The M0 renderer benchmark and 30-minute soak remain historical and were not relabelled as M1 results."
+  ]
+}

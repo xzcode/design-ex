@@ -36,6 +36,6 @@ preserving world transforms. Ungrouping composes the group's transform into the
 children. A singular or non-finite transform is rejected at the data boundary.
 Bounds and clipping tests must not be confused with full constructive geometry.
 
-M0 SVG path coordinates use a normalized 0–100 box; width/height scale the path.
-This is an explicit M0 convention, not an SVG file importer. Any later change
+M0/M1 SVG path coordinates use a normalized 0–100 box; width/height scale the path.
+M1 shape presets use this same convention; it is not an SVG file importer. Any later change
 requires migration rather than interpreting old paths differently.

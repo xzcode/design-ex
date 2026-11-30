@@ -5,15 +5,37 @@
 English · [简体中文](README.zh-CN.md)
 
 Design EX is an independent desktop editor built with Vue, TypeScript, Rust,
-Tauri and Skia CanvasKit. M0 establishes a shared document and command foundation
-for vector design and future raster editing. Core work does not require an
+Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
+to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M0 technical preview.** This is the foundation milestone, not a Photoshop or
-> Figma compatibility claim. Native platform verification and release packaging
-> are tracked explicitly in [M0 acceptance](docs/milestones/M0_ACCEPTANCE.md).
+> **M1 preview · 0.2.0-alpha.1.** Implemented workflows and actual platform
+> evidence are recorded in [M1 acceptance](docs/milestones/M1_ACCEPTANCE.md).
+> [M0 acceptance](docs/milestones/M0_ACCEPTANCE.md) preserves the earlier
+> performance baseline and outstanding manual platform gates.
+> [Preview installers](docs/milestones/M1_ACCEPTANCE.md#preview-installers) ·
+> [SHA-256 checksums](docs/milestones/M1_INSTALLERS.sha256).
 
-## What the foundation implements
+## What M1 adds
+
+- Line, arrow, triangle, polygon and star tools, plus a curve preset.
+  Shift constrains geometry; Alt draws from the center. Polygon/star counts are
+  creation settings. Free-form pen and node editing belong to M2.
+- Combined selection resize/rotation, Alt-drag duplication, six alignments,
+  equal-gap distribution, flips and batch layer ordering, with one-step undo.
+- Rulers and page-owned guides, numeric guide positions, guide locking and
+  object/guide/grid snapping. Ctrl/Meta temporarily bypasses snapping.
+- Copy/Cut/Paste/Paste in place, preserving hierarchy and original image bytes.
+  Native clipboard access occurs only on user commands. Browser fallback is
+  disclosed; Cut preserves the source if the system clipboard write fails.
+- Page rename/duplicate/reorder/delete; layer search, inline rename and drag/drop
+  between containers without changing world geometry.
+- Edit/View/context menus, multi-selection geometry/appearance fields, persisted
+  view settings, and 13 complete locale catalogs with system-language selection.
+- Document schema 2 with strict migration from genuine M0 files. The EXDESIGN ZIP
+  container remains version 1. M0 cannot open newly saved schema-2 documents.
+
+## Foundation retained
 
 - A workbench with layers, inspector, tools, zoom/pan and selectable objects.
 - Frames, groups, rectangles, ellipses, paths, text, PNG/JPEG images and a minimal
@@ -37,7 +59,7 @@ evidence in the acceptance record.
 
 ## Workbench preview
 
-![Editable M0 workbench](docs/screenshots/m0-workbench-gray.png)
+![Editable M1 workbench](docs/screenshots/m1-workbench-gray.png)
 
 The screenshot is the running editor with editable objects, not a design mockup.
 
@@ -74,7 +96,8 @@ cargo fmt --all -- --check
 pnpm desktop:build
 ```
 
-The **CI** workflow runs portable and native-persistence checks. The M0 branch push or a manual dispatch starts
+The **CI** workflow runs portable and native-persistence checks. A milestone
+branch push or a manual dispatch starts
 **Desktop build** for Windows x64, macOS ARM64/Intel and Linux x64 installer
 artifacts. It does not publish a release. A successful build is not evidence of
 native launch, physical GPU acceleration, signing/notarization or installation on
@@ -97,10 +120,11 @@ through native IPC.
 
 ## Scope and next steps
 
-M1–M3 expand vector tools, path editing, typography and SVG interchange. Later
+M2 focuses on pen/node editing and boolean operations; M3 covers rich typography,
+gradients and SVG interchange. Later
 milestones add layout/components, prototypes, professional raster operations,
 interchange, game-asset workflows, plugins/MCP and collaboration. PSD support,
-CMYK/high-bit-depth editing and real-time collaboration are not M0 features.
+CMYK/high-bit-depth editing and real-time collaboration remain future work.
 
 See [roadmap](docs/milestones/ROADMAP.md),
 [product contract](docs/specifications/PRODUCT_SPEC.md),

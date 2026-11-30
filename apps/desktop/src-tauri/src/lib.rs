@@ -333,6 +333,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .manage(NativeState::default())
         .on_menu_event(|app, event| {
             if event.id().as_ref() == REQUEST_QUIT {

@@ -4,15 +4,30 @@
 
 [English](README.md) · 简体中文
 
-Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M0 建立
-矢量设计与后续位图编辑共用的文档、命令和渲染基础，核心编辑无需账号、服务端
+Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 在
+共用的文档、命令和渲染基础上加入日常矢量排版与组织能力，核心编辑无需账号、服务端
 或运行时 CDN。
 
-> **当前是 M0 技术预览。** 本阶段不表示已经兼容 Photoshop 或 Figma。
-> 各平台构建、原生运行和真实渲染情况分别记录在
-> [M0 验收记录](docs/milestones/M0_ACCEPTANCE.md)。
+> **M1 预览版 · 0.2.0-alpha.1。** 已实现的流程与实际平台证据见
+> [M1 验收记录](docs/milestones/M1_ACCEPTANCE.md)。
+> [M0 验收记录](docs/milestones/M0_ACCEPTANCE.md) 保留先前的性能基线与尚待人工完成的平台验收项。
+> [预览安装包](docs/milestones/M1_ACCEPTANCE.md#preview-installers) ·
+> [SHA-256 校验值](docs/milestones/M1_INSTALLERS.sha256)。
 
-## 已实现的基础能力
+## M1 新增能力
+
+- 直线、箭头、三角形、多边形、星形与曲线预设。Shift 约束比例或角度，Alt 从中心绘制；
+  多边形边数与星形顶点数在创建前设置。完整钢笔和节点编辑属于 M2。
+- 多选整体缩放和旋转、Alt 拖动复制、六种对齐、等间距分布、翻转与批量图层排序；一次操作对应一次撤销。
+- 标尺与页面参考线，支持数值定位、锁定、删除和撤销；对象、参考线、网格吸附，Ctrl/Meta 临时绕过。
+- 复制、剪切、粘贴、原位粘贴，保留层级及图片原始数据。仅在用户操作时访问剪贴板；
+  浏览器回退到窗口内副本时会提示，系统写入失败时剪切保留原对象。
+- 页面重命名、复制、排序和删除；图层搜索、行内重命名、跨容器拖放，并保持世界坐标位置。
+- 编辑／视图／右键菜单、多选尺寸和外观面板、持久化视图设置；13 种界面语言完整覆盖新增键，可跟随系统。
+- 文档结构升级为版本 2，严格校验后迁移真实 M0 文件；EXDESIGN ZIP 容器仍为版本 1。
+  M0 程序不能打开新保存的版本 2 文档。
+
+## 保留的基础能力
 
 - 图层、属性、工具、缩放和平移组成的编辑工作台。
 - 同一文档内的画板、分组、矩形、椭圆、路径、文字、PNG/JPEG 图片及最小位图资源节点。
@@ -31,7 +46,7 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M0 
 
 ## 工作台预览
 
-![中文界面的可编辑 M0 工作台](docs/screenshots/m0-workbench-zh-CN.png)
+![中文界面的可编辑 M1 工作台](docs/screenshots/m1-workbench-zh-CN.png)
 
 这是运行中的编辑器与示例文档。可从“文件 → 打开示例”开始试用。
 
@@ -67,7 +82,7 @@ cargo fmt --all -- --check
 pnpm desktop:build
 ```
 
-**CI** 工作流执行便携代码与原生持久化检查。手动运行 **Desktop build** 可构建
+**CI** 工作流执行便携代码与原生持久化检查。里程碑分支推送或手动运行 **Desktop build** 可构建
 Windows x64、macOS ARM64/Intel 和 Linux x64 安装包，产物保存为工作流附件，
 不会自动发布 Release。构建通过、原生启动、GPU 加速、签名和干净系统安装是
 不同的验收项。
@@ -88,9 +103,9 @@ TypeScript 编辑器是唯一文档数据源；Vue 负责界面，Rust 负责原
 
 ## 后续阶段
 
-M1–M3 完善矢量工具、路径、排版和 SVG 交换；后续逐步加入自动布局、组件、
+M2 完善钢笔、节点与布尔运算；M3 加入富文本、渐变与 SVG 交换。后续逐步加入自动布局、组件、
 原型、专业位图处理、格式兼容、游戏资源、插件/MCP 和多人协作。
-PSD、CMYK/高色深以及实时协作不属于 M0。
+PSD、CMYK/高色深以及实时协作仍属于后续阶段。
 
 详见 [开发路线](docs/milestones/ROADMAP.md)、
 [产品规范](docs/specifications/PRODUCT_SPEC.md)、

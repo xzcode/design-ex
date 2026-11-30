@@ -41,7 +41,7 @@ replacing the live document. Failed loading preserves current work.
 
 ## Thread and process model
 
-The M0 TypeScript document and interaction/render scheduling run in the WebView.
+The M0/M1 TypeScript document and interaction/render scheduling run in the WebView.
 WASM rendering does not imply a separate worker. No per-pointer Tauri IPC is used.
 Native dialogs and filesystem work run in Tauri blocking tasks, preserving the
 main UI thread. Large ZIP encoding/decoding and image processing are future worker
@@ -65,7 +65,7 @@ silently overwriting it. This check reduces ordinary external-edit conflicts; it
 is not a filesystem-level compare-and-swap against a concurrent writer.
 
 The native single-instance plugin focuses the existing window on a second launch.
-M0 deliberately has one active native document and recovery slot; multiple open
+M0/M1 deliberately has one active native document and recovery slot; multiple open
 windows/documents need a later recovery-index design.
 
 Recovery files contain the same encoded document format in the app's local data

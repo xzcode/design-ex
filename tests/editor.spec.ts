@@ -64,9 +64,9 @@ test('workbench screenshots use the editable example and all four themes',async(
  await mkdir('docs/screenshots',{recursive:true});
  for(const theme of ['gray','black','white','soft']){
   await page.getByTestId('settings').click();await page.getByTestId(`theme-${theme}`).click();await page.locator('.popover-dismiss').click({position:{x:400,y:300}});await page.waitForTimeout(150);
-  await page.screenshot({path:`docs/screenshots/m0-workbench-${theme}.png`});
+  await page.screenshot({path:`docs/screenshots/m1-workbench-${theme}.png`});
  }
- await page.getByTestId('settings').click();await page.getByTestId('language-select').selectOption('zh-CN');await page.locator('.popover-dismiss').click({position:{x:400,y:300}});await page.screenshot({path:'docs/screenshots/m0-workbench-zh-CN.png'});
+ await page.getByTestId('settings').click();await page.getByTestId('language-select').selectOption('zh-CN');await page.locator('.popover-dismiss').click({position:{x:400,y:300}});await page.screenshot({path:'docs/screenshots/m1-workbench-zh-CN.png'});
 });
 
 test('second-page rasterization preserves pixels and can be undone back to a vector',async({page})=>{

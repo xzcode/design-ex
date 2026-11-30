@@ -1,0 +1,86 @@
+{
+  "milestone": "M1",
+  "test": "tests/renderer.browser.spec.ts — on-demand GPU canvas presents Unicode edits and undo/redo after raster export",
+  "recordedAt": "2026-11-30T06:04:25.954516+00:00",
+  "originalRun": {
+    "result": "28/29 passed; byte equality failed only at text undo capture",
+    "trace": "test-results/browser/renderer.browser-on-demand-ef80b-do-redo-after-raster-export/trace.zip",
+    "traceAvailability": "Historical nonpersistent local path, overwritten by the final combined browser suite. The exact reconstructed comparison images are preserved at the relative paths in reconstruction.artifacts."
+  },
+  "reconstruction": {
+    "method": "Matched all known received-PNG bytes from the original unified diff against a fresh exact-equality passing capture; reverse-applied every diff hunk to reconstruct the original expected PNG.",
+    "diffHunks": 30,
+    "knownReceivedBytesMatched": 18812,
+    "allHunksMatched": true,
+    "reconstructedPngCrcAndDecodePassed": true,
+    "originalBeforePngBytes": 19162,
+    "originalUndoPngBytes": 19032,
+    "originalBeforeSha256": "5c236cc98e0c0eb423fff495c1f72ce37f05fc7d51b8d4fcfbf095905135e60f",
+    "originalUndoSha256": "9ced2214e9ebf4912dc8cb5c9d7d6bf69ae42c22baa67a1721021e2a6bc35b9a",
+    "artifacts": {
+      "originalBefore": "evidence/m1-renderer/original-before.png",
+      "originalUndo": "evidence/m1-renderer/original-undo.png",
+      "pathsRelativeTo": "docs/milestones/M1_RENDERER_REGRESSION.json",
+      "provenance": "original-before.png was reconstructed by reversing every original trace diff hunk. original-undo.png is the fresh capture whose full known received-byte sequence matched that original failure. Both files were checked against the SHA-256 and byte length recorded before archival; decode them as RGBA to reproduce decodedPixelComparison."
+    }
+  },
+  "decodedPixelComparison": {
+    "size": [
+      924,
+      839
+    ],
+    "changedPixels": 84,
+    "boundsHalfOpen": [
+      13,
+      100,
+      21,
+      781
+    ],
+    "maxChannelDifference": 1,
+    "changedPixelsOutsideLeft22PixelRuler": 0,
+    "location": "SVG vertical-ruler tick marks; all displayed artwork pixels outside the ruler are identical"
+  },
+  "diagnosis": "Locator screenshot includes DOM drawn over the canvas. This failure is a one-channel-level SVG ruler rasterization difference, not stale Skia text or PNG encoding alone.",
+  "focusedReproductionBeforeIsolation": {
+    "exactEqualityPasses": 6,
+    "runtimeChanges": false,
+    "captureRunState": "Before/undo viewport and canvas geometry match; screenshot capture leaves document and geometry unchanged."
+  },
+  "correction": {
+    "scope": "Screenshot-only CSS in this one renderer regression",
+    "hiddenSelectors": [
+      ".canvas-overlay",
+      ".canvas-ruler",
+      ".ruler-corner",
+      ".guide-coordinate",
+      ".group-exit",
+      ".canvas-bottom-tools"
+    ],
+    "assertion": "Exact PNG-byte equality for undo/redo, plus changed bytes for the text edit. No pixel tolerance or manual renderer invocation.",
+    "retainedEvidence": "Every capture attaches PNG and before/after document, selection, viewport, renderer diagnostics and canvas geometry.",
+    "rendererOrSchedulerRuntimeChanged": false,
+    "rulerGuideInteractionCoverage": "tests/m1-canvas.spec.ts and tests/m1-workbench.spec.ts"
+  },
+  "verificationAfterIsolation": {
+    "focusedTestPassed": true,
+    "testDurationSeconds": 6.0,
+    "undoEqualsBefore": true,
+    "redoEqualsEdited": true,
+    "editedDiffersFromBefore": true,
+    "captureSha256": {
+      "canvas-before-text-edit": "0f2d4d55650667d31db9165d41c94bf32c5ea36c3660ab23712cf967847b180d",
+      "canvas-after-text-edit": "042c2f0480c9fd69cae62abcd3f7ebfcc9d6bc54b34c701040ecdba5df078b9e",
+      "canvas-after-text-undo": "0f2d4d55650667d31db9165d41c94bf32c5ea36c3660ab23712cf967847b180d",
+      "canvas-after-text-redo": "042c2f0480c9fd69cae62abcd3f7ebfcc9d6bc54b34c701040ecdba5df078b9e"
+    },
+    "combinedRegression": {
+      "result": "passed",
+      "browserTests": 29,
+      "durationMinutes": 1.4,
+      "retries": 0,
+      "runtimeChangesAfterFocusedVerification": false
+    },
+    "environment": "Chromium158 / WebGL through SwiftShader; no native or physical-GPU claim",
+    "combinedSourceCommit": "b3a329cd2e142e71623b11c846890f3586ed6270"
+  }
+}

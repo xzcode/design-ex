@@ -1,10 +1,11 @@
 # Contributing
 
 Use a topic branch and a pull request. The current milestone branch is
-`milestone/m0-foundation`; `master` remains the integration branch.
+`milestone/m1-vector`, stacked on `milestone/m0-foundation`; `master` remains the integration branch.
 
 1. Read [AGENTS.md](AGENTS.md), [architecture](docs/architecture/ARCHITECTURE.md), and
-   [M0 acceptance](docs/milestones/M0_ACCEPTANCE.md).
+   [M1 acceptance](docs/milestones/M1_ACCEPTANCE.md). M0 evidence and manual gates
+   remain available in its separate historical record.
 2. Install Node 24, the pinned pnpm version, and Rust stable (at least 1.90).
    Desktop development also needs the OS dependencies listed by
    [Tauri](https://v2.tauri.app/start/prerequisites/).

@@ -1,95 +1,130 @@
 # Design EX handoff
 
-Milestone: M0 foundation. Branch: `milestone/m0-foundation`.
-Version: `0.1.0-alpha.1`. Date: 2026-11-30.
+Milestone: M1 everyday vector editor. Branch: `milestone/m1-vector`.
+Version: `0.2.0-alpha.1`. Date: 2026-11-30 (Asia/Taipei).
+The M1 branch is based on `milestone/m0-foundation`; its review remains separate
+from merging or releasing M0. See [M1 acceptance](milestones/M1_ACCEPTANCE.md)
+for the exact tested revision and current CI/native evidence.
 
-## Architecture established
+## Architecture
 
-TypeScript owns the version-1 document and command/history state. Vue presents
+TypeScript owns document schema 2 and all command/history state. Vue presents
 that editor; CanvasKit reads it. Rust manages native dialogs, exact-path grants,
-conflict-aware atomic saves and an app-owned recovery snapshot. ZIP serialization
-and semantic validation are portable. There is no account/server/CDN requirement.
+conflict-aware atomic saves and recovery. The EXDESIGN ZIP container remains
+version 1. Files and clipboard fragments share strict archive/resource validation.
+Core editing needs no account, server or runtime CDN.
+
+## M1 implemented contract
+
+- New shape tools serialize normalized path nodes; polygon/star counts are creation
+  settings. The curve tool is explicitly a preset. Professional pen/node editing
+  and booleans remain M2.
+- Multi-selection resize/rotation uses original world transforms and top-level
+  selected roots. A gesture is one undo; Escape restores geometry and selection.
+  Alt-drag duplicates at the first actual movement and joins that transaction.
+- Alignment uses the world AABB union for multiple roots, or the parent frame AABB
+  for one direct frame child. Distribution equalizes edge-to-edge gaps and anchors
+  the outer objects. Flips preserve the selection center.
+- Guides belong to pages, use world-axis coordinates and participate in history,
+  duplication, save and recovery. Rulers, guide handles and snap indicators are
+  UI overlays excluded from exports. Guide visibility/locking are view preferences.
+- Smart snapping uses six CSS pixels regardless of zoom. Object edges/centers,
+  guides and a 20-unit grid are separately selectable. Visible locked objects are
+  targets; hidden content and selected subtrees are excluded. Ctrl/Meta bypasses.
+- Clipboard fragments preserve hierarchy and original image resources. Paste
+  remaps IDs and checks async document/revision/page/transaction stability. Cut
+  deletes only after an OS write succeeds and its source selection is unchanged.
+  Browser memory fallback is disclosed and preserves Cut originals.
+- Pages can be renamed, duplicated, reordered and deleted (minimum one). Layer
+  search includes matching descendants and ancestor context. Reparenting and
+  ordering are commands, preserving world transforms and rejecting cycles/locks.
+- Native WebKit clipboard menu availability is handled through beforecopy/cut/paste
+  and actual clipboard events. Text inputs keep native behavior. Actual macOS
+  menu interaction remains a separate manual gate.
 
 ## Main paths
 
-- `packages/document-model`: schema, graph validation, coordinates and picking.
-- `packages/editor-core`: commands, transactions, undo/redo and save revisions.
-- `packages/file-format`: strict versioned ZIP and resource verification.
-- `packages/render-engine`: CanvasKit backend and offline resource lifecycle.
-- `apps/desktop/src`: Vue workbench and portable/native adapters.
-- `apps/desktop/src-tauri`: Tauri entrypoint and bounded native command surface.
-- `crates/native-services`: testable filesystem primitives.
-- `docs/milestones/M0_ACCEPTANCE.md`: current evidence and remaining gates.
+| Path | Responsibility |
+|---|---|
+| `packages/document-model` | Schema, graph validation, geometry, shape creation, pure snapping |
+| `packages/editor-core` | Immutable command authority, history, selection/page/guide commands |
+| `packages/file-format` | Bounded ZIP and original-byte checksums, strict legacy migration |
+| `packages/render-engine` | Read-only CanvasKit backend, PNG export, offline resource lifecycle |
+| `apps/desktop/src` | Vue workbench, interaction overlays, clipboard envelope, adapters |
+| `apps/desktop/src-tauri` | Native host and restricted clipboard/plugin capabilities |
+| `crates/native-services` | Atomic filesystem primitives and recovery |
+| `tests/fixtures/m0-native-recovery.exdesign` | Genuine original M0 archive and resource fixture |
+| `docs/milestones/M1_ACCEPTANCE.md` | Executed M1 evidence and remaining platform gates |
 
-## Native API
+## Compatibility and persistence
 
-All calls use `invoke` from `@tauri-apps/api/core`:
+Validate the original document-byte hash before parsing/migrating schema 1.
+Validate the original graph before adding guide defaults and verify every
+original resource before replacing live state. New saves use
+schema 2; M0 rejects these documents instead of silently removing guides. The
+container version stays 1. Transport details are in
+[the file format](specifications/FILE_FORMAT.md) and
+[decision 0004](decisions/0004-m1-guides-and-clipboard.md).
 
-| Command | Arguments | Result |
-|---|---|---|
-| native_open_document | none | `{path,name,bytes}` or null on cancel |
-| native_save_document | `{path: string|null, bytes: number[], suggestedName?: string}` | saved path or null |
-| native_import_image | none | `{path,name,bytes}` or null |
-| native_export_png | `{bytes: number[], suggestedName?: string}` | saved path or null |
-| recovery_save | `{bytes: number[]}` | void |
-| recovery_load | none | byte array or null |
-| recovery_clear | none | void |
-
-The native single-instance plugin prevents two workbench processes from writing
-the same recovery slot; second launch focuses the existing window. M0 has one
-active document.
+The native single-instance plugin protects one active document/recovery slot.
+Browser development tabs share an origin-level recovery slot; multi-document
+windows and a production web persistence model are later milestones. Native
+clipboard text survives document replacement independently of recovery.
 
 Only an opened/saved exact path is granted for direct subsequent document save.
-A remembered path from another process requires a dialog. `FILE_CHANGED_EXTERNALLY`
-requires Save As/reload handling without discarding current work. Native handlers
-perform signature/size checks; the frontend must still perform full ZIP/model
-validation before replacing the document. Always handle dialog null distinctly
-from success. Serialize save/recovery jobs and use saved-revision checks.
+A remembered path from another process requires a dialog. External changes require
+Save As/reload handling without discarding current work. Native handlers perform
+signature/size checks; the frontend validates the complete archive before replacing
+the document. Handle dialog cancellation distinctly from success. Save/recovery
+jobs remain serialized and guarded by revision/epoch.
 
-## Preview backend and exit behavior
+## Rendering and exit carryover
 
-Automatic rendering on native macOS currently resolves to CanvasKit CPU. The
-macOS CI WebView initialized a GPU surface but did not visibly present its grid;
-explicit GPU mode is retained for target-machine investigation. Other platforms
-keep automatic GPU selection with software fallback. Treat macOS GPU behavior as
-an open architecture gate, and consult the native evidence before changing this
-policy. The core renderer/model source used by the 30-minute soak is unchanged.
+Automatic rendering on native macOS resolves to CanvasKit CPU. Explicit GPU mode
+remains available for target-machine investigation; M0 observed a GPU surface
+initialize without visibly presenting its first grid. Other platforms retain GPU
+selection with software fallback. Do not remove this policy without new evidence.
 
-On-demand GPU rendering submits one final frame after the latest invalidation.
-Continuous edits coalesce to one draw per animation frame; once idle, the extra
-matching draw stops. This resolved the measured Linux WebKit stale-presentation
-problem. The mechanism and evidence are in `architecture/RENDER_ENGINE.md`.
+On-demand GPU rendering coalesces continuous edits to one draw per frame and
+submits one final identical frame after the latest invalidation. It then stops.
+This fixes the observed Linux WebKit stale-presentation issue without an idle
+render loop. M1 retains this mechanism and its regression checks.
 
-The main-window close flow preserves work on Cancel and clears recovery before
-destroying the window after an explicit Discard. The default macOS app-menu Quit
-and Cmd+Q route through that same close request. Direct Cocoa Dock Quit and OS
-termination remain outside this prompt route; recovery is a debounced snapshot,
-so those paths must be resolved or explicitly accepted before a stable release.
-Native macOS quit-menu interaction and system file dialogs still need manual
-verification on a target machine.
+Main-window Close preserves work on Cancel and awaits recovery deletion before
+Discard destroys the window. macOS app-menu Quit/Cmd+Q route through that request.
+Direct Cocoa Dock Quit and OS termination remain outside the prompt path; a
+debounced recovery snapshot does not guarantee the final in-flight edit. Manual
+quit-menu interaction, native system-file dialogs, clean installation,
+signing/notarization and approved EX artwork remain open release gates.
 
-## Verification commands
+The M0 30-minute renderer soak and 1K/10K measurements remain historical evidence.
+They have not been relabelled as an M1 stability or hardware-performance result.
 
-```
+## Verification and packaging
+
+```sh
 pnpm install --frozen-lockfile
 pnpm check
 pnpm exec playwright install chromium
 pnpm test:e2e
+pnpm test:production
 cargo test --locked -p design-ex-native-services
 cargo fmt --all -- --check
 pnpm desktop:dev
 ```
 
-For packaging use the Desktop build workflow (feature-branch pushes or manual
-dispatch). MSI uses the explicit numeric installer version `0.1.0.1`, mapping to
-application version `0.1.0-alpha.1`; keep the MSI version mapping current when
-advancing preview versions. MSI cannot use the `alpha.1` identifier directly. It creates
-workflow artifacts, not a public release. Windows/macOS installation, native
-WebView rendering, clean-machine dependencies and signing remain separate gates.
+The Desktop build workflow runs on M0/M1 feature-branch pushes or manual dispatch.
+It creates Windows x64 EXE/MSI, macOS ARM64/Intel DMG and Linux x64 DEB/AppImage
+artifacts, plus native Linux and Mac ARM64 evidence. No public release is created.
+MSI numeric version `0.2.0.1` maps to application version `0.2.0-alpha.1`.
+Keep exact JS/Rust clipboard-manager versions aligned at 2.5.0 and preserve the
+existing Tauri 2.12 framework line; the clipboard capability grants only text read
+and text write.
 
-## Next work after M0 evidence review
+## Next phase
 
-Resolve any remaining native acceptance issues first; then M1 adds everyday tool
-completeness and snapping/guides. Do not jump to PSD parity, advanced painting,
-components or CRDT before their schema and behavior are specified. Render-backend
-choice stays provisional until each target's native evidence is recorded.
+M2 should specify the editable path representation, node/control-point selection,
+pen interaction and boolean-operation invariants before implementation. Keep M0/M1
+manual platform gates visible while progressing authorized milestones. Do not add
+PSD, professional raster painting, components or collaboration without their own
+phase contract.

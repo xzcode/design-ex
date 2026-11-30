@@ -1,5 +1,5 @@
 import { strFromU8, strToU8, Unzip, UnzipInflate, zipSync } from 'fflate';
-import { validateDocument } from '@design-ex/document-model';
+import { migrateDocument, validateDocument } from '@design-ex/document-model';
 import type { AssetDescriptor, AssetStore, DesignDocument } from '@design-ex/document-model';
 
 export const FILE_LIMITS=Object.freeze({archiveBytes:256*1024*1024,totalBytes:512*1024*1024,entryBytes:128*1024*1024,jsonBytes:32*1024*1024,entries:10004});
@@ -61,7 +61,8 @@ export function validateImageBytes(bytes:Uint8Array,mime:'image/png'|'image/jpeg
   assert(bytes.byteLength>0&&bytes.byteLength<=(options.maxBytes??64*1024*1024),'Image exceeds import memory budget');
   const dimensions=imageDimensions(bytes,mime);assert(dimensions.width>0&&dimensions.height>0&&dimensions.width<=32768&&dimensions.height<=32768&&dimensions.width*dimensions.height<=67108864,'Image dimensions exceed 8K-equivalent pixel budget');return dimensions;
 }
-async function verifyAsset(descriptor:AssetDescriptor,data:Uint8Array):Promise<void>{
+/** Verify encoded bytes before adding an external asset to the editor. */
+export async function verifyAsset(descriptor:AssetDescriptor,data:Uint8Array):Promise<void>{
   assert(data?.byteLength===descriptor.byteLength,'Image byte length mismatch');const actual=validateImageBytes(data,descriptor.mime,{maxBytes:FILE_LIMITS.entryBytes});assert(actual.width===descriptor.width&&actual.height===descriptor.height,'Image dimension metadata mismatch');assert(await sha256(data)===descriptor.sha256,'Image checksum mismatch');
 }
 export async function encodeDocument(document:DesignDocument,assets:AssetStore):Promise<Uint8Array>{
@@ -75,7 +76,7 @@ export async function decodeDocument(bytes:Uint8Array):Promise<{document:DesignD
   try{files=await boundedUnzip(bytes,entries);}catch(error){throw new Error(error instanceof Error?error.message:'Archive decompression failed');}
   for(const [name,entry]of entries)assert(files[name]?.byteLength===entry.size,'Expanded ZIP entry length mismatch');
   const m=readJson(files['manifest.json']) as Manifest;assert(m&&typeof m==='object'&&!Array.isArray(m),'Invalid manifest');assert(Object.keys(m).every(k=>['format','version','document','documentSha256','assets'].includes(k)),'Unsupported manifest field');assert(m.format==='design-ex'&&m.version===1&&m.document==='document.json','Unsupported EXDESIGN format');
-  assert(typeof m.documentSha256==='string'&&await sha256(files['document.json'])===m.documentSha256,'Document checksum mismatch');assert(Array.isArray(m.assets)&&m.assets.length<=10000,'Invalid asset manifest');const document=readJson(files['document.json']);validateDocument(document);
+  assert(typeof m.documentSha256==='string'&&await sha256(files['document.json'])===m.documentSha256,'Document checksum mismatch');assert(Array.isArray(m.assets)&&m.assets.length<=10000,'Invalid asset manifest');const document=migrateDocument(readJson(files['document.json']));
   const allowed=new Set(['manifest.json','document.json']),assets:AssetStore=new Map();
   for(const item of m.assets){assert(item&&typeof item==='object'&&Object.keys(item).every(k=>['id','path'].includes(k))&&typeof item.id==='string'&&typeof item.path==='string','Invalid manifest asset');const a=document.assets[item.id];assert(Object.hasOwn(document.assets,item.id)&&a&&!assets.has(item.id),'Unknown or duplicate manifest asset');const expected=`assets/images/${a.id}.${a.mime==='image/png'?'png':'jpg'}`;assert(item.path===expected&&entries.has(expected),'Invalid asset path');const data=files[expected];await verifyAsset(a,data);allowed.add(expected);assets.set(a.id,data);}
   assert(Object.keys(document.assets).length===assets.size,'Manifest is missing assets');assert([...entries.keys()].every(p=>allowed.has(p)),'Archive contains unsupported files');return {document,assets};

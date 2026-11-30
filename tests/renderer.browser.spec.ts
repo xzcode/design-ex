@@ -101,6 +101,20 @@ test('on-demand GPU canvas presents Unicode edits and undo/redo after raster exp
     await page.mouse.move(box.x+x+w,box.y+y+h,{steps:8});await page.mouse.up();
   };
   const presented=()=>page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  const capture=async(label:string)=>{
+    const inspect=()=>page.evaluate(()=>{
+      const api=(window as any).__DESIGN_EX__,stage=api.getStage(),canvas=document.querySelector<HTMLCanvasElement>('[data-testid="artwork-canvas"]')!;
+      return {document:api.editor.document,selection:api.editor.selection,viewport:{...stage.viewport},renderer:stage.getRenderer().diagnostics,canvas:{width:canvas.width,height:canvas.height,rect:canvas.getBoundingClientRect().toJSON()},window:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},activeElement:document.activeElement?.getAttribute('data-testid')??document.activeElement?.tagName};
+    });
+    // Locator screenshots include overlapping DOM. Exclude editing chrome so
+    // byte equality checks the presented Skia pixels, not SVG ruler antialiasing.
+    const beforeState=await inspect(),png=await page.getByTestId('artwork-canvas').screenshot({
+      style:'.canvas-overlay,.canvas-ruler,.ruler-corner,.guide-coordinate,.group-exit,.canvas-bottom-tools{visibility:hidden!important}',
+    }),afterState=await inspect();
+    await test.info().attach(label,{body:png,contentType:'image/png'});
+    await test.info().attach(`${label}-state`,{body:JSON.stringify({beforeState,afterState},null,2),contentType:'application/json'});
+    return png;
+  };
   await draw('rectangle',100,100,180,120);
   await page.getByTestId('fill-hex').fill('#c75b3a');await page.getByTestId('fill-hex').press('Tab');
   await page.getByTestId('rasterize').click();await expect(page.getByTestId('layer-raster')).toHaveCount(1);
@@ -108,17 +122,15 @@ test('on-demand GPU canvas presents Unicode edits and undo/redo after raster exp
   await draw('text',100,300,0,0);
   await page.getByTestId('fill-hex').fill('#ffffff');await page.getByTestId('fill-hex').press('Tab');
   const field=page.getByTestId('text-content');const original=await field.inputValue();
-  await presented();const before=await page.getByTestId('artwork-canvas').screenshot();
+  await presented();const before=await capture('canvas-before-text-edit');
   const text='Native WebKit · 中文 · مرحبا';
   await field.fill(text);await field.press('Tab');await presented();
-  const edited=await page.getByTestId('artwork-canvas').screenshot();
+  const edited=await capture('canvas-after-text-edit');
   expect(edited.equals(before),'The displayed canvas must repaint text, not only update the document model.').toBe(false);
   await page.getByTestId('undo').click();await expect(field).toHaveValue(original);await presented();
-  const undone=await page.getByTestId('artwork-canvas').screenshot();expect(undone).toEqual(before);
+  const undone=await capture('canvas-after-text-undo');expect(undone.equals(before),'Undo must restore the exact displayed canvas PNG; captures and state are attached.').toBe(true);
   await page.getByTestId('redo').click();await expect(field).toHaveValue(text);await presented();
-  const redone=await page.getByTestId('artwork-canvas').screenshot();expect(redone).toEqual(edited);
-  await test.info().attach('canvas-before-text-edit',{body:before,contentType:'image/png'});
-  await test.info().attach('canvas-after-text-redo',{body:redone,contentType:'image/png'});
+  const redone=await capture('canvas-after-text-redo');expect(redone.equals(edited),'Redo must restore the exact displayed canvas PNG; captures and state are attached.').toBe(true);
 });
 
 test('GPU presentation coalesces invalidations, settles once and stops while idle',async({page})=>{

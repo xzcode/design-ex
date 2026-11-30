@@ -17,6 +17,7 @@ tauri-build = { version = "~2.7.6", features = [] }
 [dependencies]
 tauri = { version = "~2.12.7", features = [] }
 tauri-plugin-dialog = "2"
+tauri-plugin-clipboard-manager = "=2.5.0"
 tauri-plugin-single-instance = "2"
 serde.workspace = true
 design-ex-native-services = { path = "../../../crates/native-services" }
