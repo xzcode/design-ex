@@ -6,7 +6,7 @@
 - Keep portable packages free from Vue, Tauri, DOM globals at module import, and filesystem access.
 - Bundle WASM and fonts locally. No runtime CDN, telemetry, login or backend for core editing.
 - English default README plus README.zh-CN.md. UI strings use i18n; theme/locale/panel preferences persist.
-- Do not invent a new EX logo; use neutral text until the approved brand asset is imported.
+- Do not invent a new EX logo; use the approved pinned asset in assets/ex-brand and the existing packaging icons.
 - Avoid fake controls or claimed features without implementations. Distinguish deferred scope and unverified platforms.
 - Test substantive risks: graph invariants, transactions, file validation/recovery, transforms, and rendering. Do not inflate test counts.
 - Preserve user work. Save atomically and validate external documents/resources before use.

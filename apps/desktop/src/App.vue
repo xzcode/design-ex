@@ -444,7 +444,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
 <template>
  <main class="application" :inert="!!preview" :style="{'--left-width':`${leftWidth}px`,'--right-width':`${rightWidth}px`}">
   <header class="titlebar" data-tauri-drag-region>
-   <div class="wordmark" data-tauri-drag-region>Design EX</div><span class="title-divider"/>
+   <div class="wordmark" data-tauri-drag-region><img class="product-brand-icon" src="/ex-brand.png" alt="" data-tauri-drag-region />Design EX</div><span class="title-divider"/>
    <div class="file-control"><button class="text-button" data-testid="file-menu" @click="showFile=!showFile;showSettings=false;menu=null">{{t('file')}}<ChevronDown :size="12"/></button>
     <div v-if="showFile" class="popover file-menu">
      <button data-testid="new-document" @click="newDocument()"><FilePlus2/><span>{{t('new')}}</span><kbd>⌘ N</kbd></button>

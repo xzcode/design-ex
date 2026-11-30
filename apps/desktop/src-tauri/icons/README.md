@@ -1,6 +1,3 @@
-# Development packaging icon
+# Design EX packaging icons
 
-These images are a single neutral slate swatch, generated locally, solely to
-satisfy Tauri's compile/package icon requirement. They are not a Design EX logo
-or a replacement for the approved EX series brand. Import the approved vector
-source and regenerate platform icons before public distribution.
+These are the approved pinned [EX Brand V1.0 icons](https://github.com/xzcode/ex-brand/tree/70ac6162242840d73bb19b1e3a26ebf819d4293f/approved/v1.0/icons/design-ex). The former neutral development swatch is superseded. Resource integrity is tracked in assets/ex-brand/source.json. Actual native package validation remains required.

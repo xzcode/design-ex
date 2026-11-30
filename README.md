@@ -1,5 +1,7 @@
 # Design EX
 
+<img src="assets/ex-brand/icon.png" width="80" height="80" alt="Design EX logo" />
+
 **Local-first graphics and UI design studio.**
 
 English · [简体中文](README.zh-CN.md)
