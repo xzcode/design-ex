@@ -319,7 +319,7 @@ def validate_recovery(data, output):
         document_bytes = archive.read("document.json")
         document = json.loads(document_bytes)
         assert hashlib.sha256(document_bytes).hexdigest() == manifest["documentSha256"]
-        assert document["schemaVersion"] == 4, "Recovery must persist current schema"
+        assert document["schemaVersion"] == 5, "Recovery must persist current schema"
         assert manifest["version"] == 1, "M1 retains the EXDESIGN container version"
         nodes = list(document["nodes"].values())
         counts = {kind: sum(node["type"] == kind for node in nodes) for kind in ("ellipse", "text", "raster")}
@@ -567,6 +567,63 @@ def exercise_m4(driver, output):
     return {"autoLayoutPersisted":True,"fillSizingPersisted":True,"reorderUndo":True}
 
 
+def exercise_m5(driver, output):
+    # Fresh document, no test hook: create a source frame and linked instance
+    # using actual production inspector/toolbar actions.
+    driver.click('[data-testid="file-menu"]')
+    driver.click('[data-testid="new-document"]')
+    wait_until(lambda: driver.count('[data-testid="discard-changes"]') == 1, "new M5 document confirmation")
+    driver.click('[data-testid="discard-changes"]')
+    wait_until(lambda: driver.count(".layer-row") == 0, "empty M5 document")
+    driver.draw("frame", 90, 95, 230, 160)
+    driver.draw("rectangle", 120, 130, 100, 60)
+    driver.click('[data-testid="layer-frame"]')
+    driver.click('[data-testid="create-component"]')
+    def main_document(d):
+        return any(n.get("component") is not None for n in d["nodes"].values())
+    d=archive_document(latest_recovery(driver, main_document, require_m1=False))
+    master=next(n for n in d["nodes"].values() if n.get("component") is not None)
+    assert len(master["children"])==1
+    child_id=master["children"][0]
+    driver.click('[data-testid="insert-instance"]')
+    def linked_document(d):
+        return any(n.get("instanceOf")==master["id"] and len(n["children"])==1 for n in d["nodes"].values())
+    d=archive_document(latest_recovery(driver, linked_document, require_m1=False))
+    instance=next(n for n in d["nodes"].values() if n.get("instanceOf")==master["id"])
+    instance_child=instance["children"][0]
+    def select(id):
+        driver.click('[data-node-id="'+id+'"]')
+    select(instance_child)
+    driver.fill('[data-testid="fill-hex"]', "#ff6600")
+    driver.click('[data-testid="node-name"]')
+    latest_recovery(driver, lambda d: d["nodes"].get(instance_child,{}).get("fill")=="#ff6600", require_m1=False)
+    select(child_id)
+    driver.fill('[data-testid="fill-hex"]', "#336699")
+    driver.click('[data-testid="node-name"]')
+    d=archive_document(latest_recovery(driver, lambda d: d["nodes"].get(child_id,{}).get("fill")=="#336699", require_m1=False))
+    assert d["nodes"][instance_child]["fill"]=="#ff6600" and "fill" in d["nodes"][instance_child]["componentLink"]["overrides"]
+    select(instance_child)
+    driver.click('[data-testid="reset-override-fill"]')
+    latest_recovery(driver, lambda d: d["nodes"].get(instance_child,{}).get("fill")=="#336699", require_m1=False)
+    select(master["id"])
+    driver.click('[data-testid="design-library-tab"]')
+    driver.click('[data-testid="library-variables"]')
+    driver.fill('[data-testid="variable-name"]', "Brand")
+    driver.fill('[data-testid="variable-value"]', "#112233")
+    driver.click('[data-testid="create-variable"]')
+    d=archive_document(latest_recovery(driver, lambda d: bool(d.get("designSystem",{}).get("variables")), require_m1=False))
+    token=next(iter(d["designSystem"]["variables"]))
+    driver.click('[data-testid="bind-fill"] option[value="'+token+'"]')
+    latest_recovery(driver, lambda d: d["nodes"].get(instance["id"],{}).get("fill")=="#112233", require_m1=False)
+    driver.fill('[data-testid="variable-value-'+token+'"]', "#225588")
+    driver.click('[data-testid="library-search"]')
+    latest_recovery(driver, lambda d: d["nodes"].get(master["id"],{}).get("fill")=="#225588" and d["nodes"].get(instance["id"],{}).get("fill")=="#225588", require_m1=False)
+    driver.frame_barrier()
+    driver.screenshot(output / "native-m5-components.png")
+    assert driver.count('[role="alert"]')==0, driver.script("return document.body.innerText")
+    return {"liveInstancePersisted":True,"instanceOverridePreserved":True,"overrideReset":True,"colorVariablePropagation":True}
+
+
 def wait_ready(driver, recovery=False):
     wait_until(lambda: driver.count('[data-testid="canvas-viewport"]') == 1, "native application DOM", 60)
     wait_until(lambda: driver.count(".canvas-loading") == 0, "native CanvasKit startup", 60)
@@ -736,6 +793,7 @@ def main():
             report["m2"] = exercise_m2(driver, output)
             report["m3"] = exercise_m3(driver, output)
             report["m4"] = exercise_m4(driver, output)
+            report["m5"] = exercise_m5(driver, output)
             assert all(item["completed"] for item in report["frameBarriers"].values()), "Native requestAnimationFrame failed the bounded two-frame liveness check"
             assert report["presentation"]["editedCanvasChanged"], "Native canvas pixels stayed unchanged after text edit and redo; inspect fit/CPU diagnostic captures"
             report["claims"]["nativeLinuxWebKit"] = True

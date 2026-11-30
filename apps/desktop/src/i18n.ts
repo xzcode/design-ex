@@ -4,6 +4,7 @@ import { m1Messages } from './m1-locales';
 import { m2Messages } from './m2-locales';
 import { m3Messages } from './m3-locales';
 import { m4Messages } from './m4-locales';
+import { m5Messages } from './m5-locales';
 export const languageOptions = [
  ['system','System'],['en','English'],['zh-CN','简体中文'],['zh-TW','繁體中文'],['ja','日本語'],['ko','한국어'],['de','Deutsch'],['fr','Français'],['es','Español'],['pt-BR','Português'],['ru','Русский'],['ms','Bahasa Melayu'],['id','Bahasa Indonesia'],['ar','العربية']
 ] as const;
@@ -114,6 +115,7 @@ for(const [code,extra] of Object.entries(m1Messages))Object.assign(messages[code
 for(const [code,extra] of Object.entries(m2Messages))Object.assign(messages[code]??={},extra);
 for(const [code,extra] of Object.entries(m3Messages))Object.assign(messages[code]??={},extra);
 for(const [code,extra] of Object.entries(m4Messages))Object.assign(messages[code]??={},extra);
+for(const [code,extra] of Object.entries(m5Messages))Object.assign(messages[code]??={},extra);
 export { messages as localeMessages };
 export function resolveLocale(value:string){
  const code=value==='system'?(navigator.language||'en'):value;

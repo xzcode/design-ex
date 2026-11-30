@@ -1,9 +1,25 @@
 # Design EX handoff
 
-Milestone: M4 responsive layout. Branch: milestone/m4-layout.
-Version: 0.5.0-alpha.1. Date: 2026-11-30.
-Based on M3 839dd68. Separate review; no merge/release of earlier milestones.
-See [M4 contract](milestones/M4_PLAN.md) and [M4 acceptance](milestones/M4_ACCEPTANCE.md).
+Milestone: M5 document-local design systems. Branch: milestone/m5-design-systems.
+Version: 0.6.0-alpha.1. Date: 2026-11-30.
+Based on M4 e77ae1a. Separate review; no merge/release of earlier milestones.
+See [M5 contract](milestones/M5_PLAN.md) and [M5 acceptance](milestones/M5_ACCEPTANCE.md).
+
+## M5 contract
+
+Schema 5 adds optional designSystem catalog, component definitions, instanceOf,
+componentLink (source identity and override groups) and property bindings.
+Source trees are editable frames; linked instances are materialized scene trees.
+Editor.change captures explicit overrides, resolves library values, measures and
+arranges layout, reconciles source topology with instances, and reflows again.
+Validate the complete graph before committing; undo/redo restore exact snapshots.
+Metadata-only catalog changes also enter history. Root transform/placement and
+visibility/lock remain independent; reset removes explicit override groups.
+No nested instances in masters or cross-document library dependencies. Clipboard
+exports detached resolved artwork, while duplicate instance stays linked.
+Variant switches match unique sibling name/type paths, never ambiguous matches.
+M4 portable and desktop/native CI succeeded. Keep prior large-raster reliability
+and historical manual platform gates visible.
 
 ## M4 contract
 
@@ -40,7 +56,7 @@ contract for keyboard behavior, style policy and rejection rules.
 
 ## Architecture
 
-TypeScript owns document schema 4 and all command/history state. Vue presents
+TypeScript owns document schema 5 and all command/history state. Vue presents
 that editor; CanvasKit reads it. Rust manages native dialogs, exact-path grants,
 conflict-aware atomic saves and recovery. The EXDESIGN ZIP container remains
 version 1. Files and clipboard fragments share strict archive/resource validation.
@@ -93,7 +109,7 @@ Core editing needs no account, server or runtime CDN.
 Validate the original document-byte hash before parsing/migrating schema 1.
 Validate the original graph before adding guide defaults and verify every
 original resource before replacing live state. New saves use
-schema 4; M0–M3 reject these documents rather than silently dropping layout rules. The
+schema 5; M0–M4 reject these documents rather than silently dropping component links or catalog data. The
 container version stays 1. Transport details are in
 [the file format](specifications/FILE_FORMAT.md) and
 [decision 0004](decisions/0004-m1-guides-and-clipboard.md).
@@ -145,16 +161,17 @@ cargo fmt --all -- --check
 pnpm desktop:dev
 ```
 
-The Desktop build workflow runs on M0/M1/M2/M3/M4 feature-branch pushes or manual dispatch.
+The Desktop build workflow runs on M0/M1/M2/M3/M4/M5 feature-branch pushes or manual dispatch.
 It creates Windows x64 EXE/MSI, macOS ARM64/Intel DMG and Linux x64 DEB/AppImage
 artifacts, plus native Linux and Mac ARM64 evidence. No public release is created.
-MSI numeric version `0.5.0.1` maps to application version `0.5.0-alpha.1`.
+MSI numeric version `0.6.0.1` maps to application version `0.6.0-alpha.1`.
 Keep exact JS/Rust clipboard-manager versions aligned at 2.5.0 and preserve the
 existing Tauri 2.12 framework line; the clipboard capability grants only text read
 and text write.
 
 ## Next phase
 
-M5: design systems, components, instances, variants, variables and shared styles.
-Define source-instance identity, override precedence, nested component cycles and
-layout propagation before implementation. Preserve native persistence and undo.
+M6: interactive prototypes, frame navigation, triggers, transitions and inspect
+mode. Specify persisted interaction graph, safe preview runtime and export/inspect
+contracts without mutating the authoritative document in preview. Retain component
+and style synchronization, layout and history.
