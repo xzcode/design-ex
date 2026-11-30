@@ -319,7 +319,7 @@ def validate_recovery(data, output):
         document_bytes = archive.read("document.json")
         document = json.loads(document_bytes)
         assert hashlib.sha256(document_bytes).hexdigest() == manifest["documentSha256"]
-        assert document["schemaVersion"] == 2, "M1 recovery must persist the current document schema"
+        assert document["schemaVersion"] == 3, "Recovery must persist current schema"
         assert manifest["version"] == 1, "M1 retains the EXDESIGN container version"
         nodes = list(document["nodes"].values())
         counts = {kind: sum(node["type"] == kind for node in nodes) for kind in ("ellipse", "text", "raster")}
@@ -339,7 +339,7 @@ def validate_recovery(data, output):
             "pages": len(document["pageIds"]), "nodes": counts, "pngAssets": images}
 
 
-def latest_recovery(driver, predicate=None):
+def latest_recovery(driver, predicate=None, require_m1=True):
     """Wait for this edit sequence, since a status icon may refer to an older write."""
     def read_if_current():
         loaded = driver.invoke("recovery_load")
@@ -351,7 +351,7 @@ def latest_recovery(driver, predicate=None):
         nodes = list(document["nodes"].values())
         current = any(node.get("text") == TEXT for node in nodes)
         current = current and all(any(node["type"] == kind for node in nodes) for kind in ("raster", "ellipse"))
-        return data if current and (predicate is None or predicate(document)) else None
+        return data if (current or not require_m1) and (predicate is None or predicate(document)) else None
     return wait_until(read_if_current, "latest native recovery archive", 30)
 
 
@@ -447,7 +447,7 @@ def exercise_m2(driver, output):
     """Real WebKit canvas and inspector actions against a fresh native document."""
     driver.draw("rectangle", 90, 110, 220, 170)
     driver.draw("ellipse", 155, 155, 80, 70)
-    source = archive_document(latest_recovery(driver, lambda d: len(d["nodes"][d["pageIds"][0]]["children"]) == 2))
+    source = archive_document(latest_recovery(driver, lambda d: len(d["nodes"][d["pageIds"][0]]["children"]) == 2, require_m1=False))
     driver.edit_action("selectAll")
     driver.click('[data-testid="boolean-subtract"]')
     wait_until(lambda: driver.count('[data-testid="layer-path"]') == 1 and driver.count('[data-testid="layer-rectangle"]') == 0 and driver.count('[data-testid="layer-ellipse"]') == 0,
@@ -455,7 +455,7 @@ def exercise_m2(driver, output):
     def boolean_result(d):
         children = d["nodes"][d["pageIds"][0]]["children"]
         return len(children) == 1 and d["nodes"][children[0]]["type"] == "path"
-    data = latest_recovery(driver, boolean_result)
+    data = latest_recovery(driver, boolean_result, require_m1=False)
     doc = archive_document(data)
     path_id = doc["nodes"][doc["pageIds"][0]]["children"][0]
     original_path = doc["nodes"][path_id]["pathData"]
@@ -465,10 +465,10 @@ def exercise_m2(driver, output):
     wait_until(lambda: driver.count('[data-testid="anchor-0-0"]') == 1, "native path node mode")
     anchor = driver.script("const r=document.querySelector('[data-testid=anchor-0-0]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}")
     driver.drag(round(anchor["x"]), round(anchor["y"]), 13, 21)
-    changed = archive_document(latest_recovery(driver, lambda d: boolean_result(d) and d["nodes"][path_id]["pathData"] != original_path))
+    changed = archive_document(latest_recovery(driver, lambda d: boolean_result(d) and d["nodes"][path_id]["pathData"] != original_path, require_m1=False))
     assert changed["nodes"][path_id]["pathData"] != original_path
     driver.click('[data-testid="undo"]')
-    latest_recovery(driver, lambda d: boolean_result(d) and d["nodes"][path_id]["pathData"] == original_path)
+    latest_recovery(driver, lambda d: boolean_result(d) and d["nodes"][path_id]["pathData"] == original_path, require_m1=False)
     driver.frame_barrier()
     driver.screenshot(output / "native-m2-node-edit.png")
     driver.click('[data-testid="tool-pen"]')
@@ -483,15 +483,46 @@ def exercise_m2(driver, output):
     def pen_result(d):
         children = d["nodes"][d["pageIds"][0]]["children"]
         return len(children) == 2 and any(n["type"] == "path" and n["id"] != path_id and "C" in n["pathData"] and not n["pathData"].endswith("Z") for n in d["nodes"].values())
-    pen_data = latest_recovery(driver, pen_result)
+    pen_data = latest_recovery(driver, pen_result, require_m1=False)
     assert pen_result(archive_document(pen_data)), "Pen cubic geometry was not persisted"
     driver.frame_barrier()
     driver.screenshot(output / "native-m2-pen.png")
     driver.click('[data-testid="undo"]')
-    latest_recovery(driver, boolean_result)
+    latest_recovery(driver, boolean_result, require_m1=False)
     assert driver.count('[role="alert"]') == 0, driver.script("return document.body.innerText")
     return {"booleanHolePersisted": True, "nodeDragPersisted": True,
             "nodeDragUndo": True, "cubicPenPersisted": True, "penUndo": True}
+
+
+def exercise_m3(driver, output):
+    driver.click('[data-testid="layer-path"]')
+    driver.click('[data-testid="gradient-kind"] option[value="linear"]')
+    def with_gradient(d):
+        return any(n.get("fillGradient", {}).get("kind") == "linear" for n in d["nodes"].values())
+    latest_recovery(driver, with_gradient, require_m1=False)
+    driver.fill('[data-testid="gradient-color-1"]', "#0055ff")
+    driver.click('[data-testid="edit-gradient"]')
+    wait_until(lambda: driver.count('[data-testid="gradient-handle-end"]') == 1, "native gradient control handle")
+    before = archive_document(latest_recovery(driver, lambda d: any(n.get("fillGradient", {}).get("stops", [{}])[-1].get("color") == "#0055ff" for n in d["nodes"].values()), require_m1=False))
+    node = next(n for n in before["nodes"].values() if n.get("fillGradient"))
+    end = node["fillGradient"]["end"]
+    handle = driver.script("const r=document.querySelector('[data-testid=gradient-handle-end]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}")
+    driver.drag(round(handle["x"]), round(handle["y"]), -25, 30)
+    latest_recovery(driver, lambda d: d["nodes"].get(node["id"],{}).get("fillGradient",{}).get("end") not in (None,end), require_m1=False)
+    driver.click('[data-testid="undo"]')
+    latest_recovery(driver, lambda d: d["nodes"].get(node["id"],{}).get("fillGradient",{}).get("end") == end, require_m1=False)
+    driver.frame_barrier()
+    driver.screenshot(output / "native-m3-gradient.png")
+    driver.draw("text", 90, 360, 0, 0)
+    driver.fill('[data-testid="text-content"]', "M3 Typography")
+    driver.click('[data-testid="text-align-center"]')
+    driver.fill('[data-testid="text-line-height"]', "1.5")
+    driver.click('[data-testid="tool-select"]')
+    latest_recovery(driver, lambda d: any(n.get("text") == "M3 Typography" and n.get("paragraphFormat",{}).get("align")=="center" and n.get("paragraphFormat",{}).get("lineHeight")==1.5 for n in d["nodes"].values()), require_m1=False)
+    driver.frame_barrier()
+    driver.screenshot(output / "native-m3-typography.png")
+    assert driver.count('[role="alert"]') == 0, driver.script("return document.body.innerText")
+    return {"gradientStopPersisted": True, "gradientHandleUndo": True, "paragraphFormatPersisted": True}
 
 
 def wait_ready(driver, recovery=False):
@@ -661,6 +692,7 @@ def main():
             report["closeLifecycle"]["nextProcessStartedEmpty"] = True
             driver.screenshot(output / "native-after-discard.png")
             report["m2"] = exercise_m2(driver, output)
+            report["m3"] = exercise_m3(driver, output)
             assert all(item["completed"] for item in report["frameBarriers"].values()), "Native requestAnimationFrame failed the bounded two-frame liveness check"
             assert report["presentation"]["editedCanvasChanged"], "Native canvas pixels stayed unchanged after text edit and redo; inspect fit/CPU diagnostic captures"
             report["claims"]["nativeLinuxWebKit"] = True

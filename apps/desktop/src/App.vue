@@ -1,20 +1,22 @@
 <script setup lang="ts">
 import { ref, computed, watch, markRaw, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { MousePointer2, MousePointerClick, Frame, Square, Circle, Spline, PenTool, Type, Hand, ImagePlus, Undo2, Redo2, Download, FolderOpen, Save, Plus, ChevronDown, ChevronRight, Layers, Eye, EyeOff, LockKeyhole, LockKeyholeOpen, SlidersHorizontal, X, Minus, Maximize2, Scan, Copy, Trash2, Group, Ungroup, ArrowUp, ArrowDown, Keyboard, Image, FilePlus2, Check, Palette, Globe, Grid2X2, MoreHorizontal, Cpu, RotateCw, MoveRight, Triangle, Pentagon, Star, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, FlipHorizontal2, FlipVertical2, Search, Ruler } from '@lucide/vue';
+import { MousePointer2, MousePointerClick, AlignLeft, AlignCenter, AlignRight, AlignJustify, Frame, Square, Circle, Spline, PenTool, Type, Hand, ImagePlus, Undo2, Redo2, Download, FolderOpen, Save, Plus, ChevronDown, ChevronRight, Layers, Eye, EyeOff, LockKeyhole, LockKeyholeOpen, SlidersHorizontal, X, Minus, Maximize2, Scan, Copy, Trash2, Group, Ungroup, ArrowUp, ArrowDown, Keyboard, Image, FilePlus2, Check, Palette, Globe, Grid2X2, MoreHorizontal, Cpu, RotateCw, MoveRight, Triangle, Pentagon, Star, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, FlipHorizontal2, FlipVertical2, Search, Ruler } from '@lucide/vue';
 import { Editor } from '@design-ex/editor-core';
 import { exportBounds } from '@design-ex/render-engine';
-import { createDocument, createSampleDocument, worldMatrix, invert, applyMatrix, multiply, nodeBounds, localBounds, unionBounds, topLevelSelection, effectiveState, pathKinds, editableContours } from '@design-ex/document-model';
+import { createDocument, createSampleDocument, worldMatrix, invert, applyMatrix, multiply, nodeBounds, localBounds, unionBounds, topLevelSelection, effectiveState, pathKinds, editableContours, FONT_FAMILIES, type CharacterStyle, type ParagraphFormat } from '@design-ex/document-model';
 import type { SceneNode, Matrix, Point, BooleanOperation } from '@design-ex/document-model';
 import { encodeDocument, decodeDocument, validateImageBytes as inspectImage } from '@design-ex/file-format';
 import EditorCanvas from './EditorCanvas.vue';
 import type { Tool, CanvasContextMenu } from './EditorCanvas.vue';
 import ActionMenu from './ActionMenu.vue';
 import CommitInput from './CommitInput.vue';
+import GradientPanel from './GradientPanel.vue';
+import { importSvg, exportSvg, MAX_SVG_BYTES } from './svg-exchange';
 import type { MenuItem } from './ActionMenu.vue';
 import { encodeSelectionClipboard, decodeSelectionClipboard, CLIPBOARD_PREFIX } from './clipboard';
 import { initialLanguage, resolveLocale, languageOptions } from './i18n';
-import { native, openNativeDocument, importNativeImage, saveDocument, exportImage, loadRecovery, writeRecovery, clearRecovery, readPreference, writePreference, readClipboardText, writeClipboardText } from './platform';
+import { native, openNativeDocument, importNativeImage, saveDocument, exportImage, loadRecovery, writeRecovery, clearRecovery, readPreference, writePreference, readClipboardText, writeClipboardText, importNativeSvg, exportSvgFile } from './platform';
 const {t,locale}=useI18n();
 const editor=markRaw(new Editor(createDocument(t('untitled'))));
 const revision=ref(0),stage=ref<InstanceType<typeof EditorCanvas>>(),tool=ref<Tool>('select'),zoom=ref(1);
@@ -39,8 +41,9 @@ let draggedLayers:string[]=[];
 const busy=ref(false),saving=ref(false),toast=ref(''),error=ref(''),diagnostics=ref<Record<string,unknown>>({}),currentPath=ref<string|null>(null);
 const recoveryStatus=ref(false),recoveryCandidate=ref<Uint8Array|null>(null),recoveryPrompt=ref(false),confirmPrompt=ref(false);
 let pendingAction:(()=>void|Promise<void>)|null=null,autosaveTimer:ReturnType<typeof setTimeout>|undefined,toastTimer:ReturnType<typeof setTimeout>|undefined,recoveryReady=false,recoveryEpoch=0,lastRevision=-1,recoveryQueue=Promise.resolve(),unlistenClose:(()=>void)|undefined;
-const fileInput=ref<HTMLInputElement>(),imageInput=ref<HTMLInputElement>(),exportScale=ref(1),exportTarget=ref<'page'|'selection'>('page');
+const fileInput=ref<HTMLInputElement>(),imageInput=ref<HTMLInputElement>(),svgInput=ref<HTMLInputElement>(),exportFormat=ref<'png'|'svg'>('png'),exportScale=ref(1),exportTarget=ref<'page'|'selection'>('page');
 const tools=[{id:'select',icon:MousePointer2,key:'V'},{id:'frame',icon:Frame,key:'F'},{id:'rectangle',icon:Square,key:'R'},{id:'ellipse',icon:Circle,key:'O'},{id:'line',icon:Minus,key:'L'},{id:'arrow',icon:MoveRight,key:'A'},{id:'triangle',icon:Triangle,key:''},{id:'polygon',icon:Pentagon,key:''},{id:'star',icon:Star,key:''},{id:'path',icon:Spline,key:''},{id:'pen',icon:PenTool,key:'P'},{id:'nodes',icon:MousePointerClick,key:'N'},{id:'text',icon:Type,key:'T'},{id:'hand',icon:Hand,key:'H'}] as const;
+const textAlignIcons={left:AlignLeft,center:AlignCenter,right:AlignRight,justify:AlignJustify};
 const alignButtons=[{id:'left',label:'alignLeft',icon:AlignStartVertical},{id:'center',label:'alignCenter',icon:AlignCenterVertical},{id:'right',label:'alignRight',icon:AlignEndVertical},{id:'top',label:'alignTop',icon:AlignStartHorizontal},{id:'middle',label:'alignMiddle',icon:AlignCenterHorizontal},{id:'bottom',label:'alignBottom',icon:AlignEndHorizontal}] as const;
 const doc=computed(()=>{revision.value;return editor.document;}),selection=computed(()=>{revision.value;return editor.selection;}),dirty=computed(()=>{revision.value;return editor.isDirty;}),canUndo=computed(()=>{revision.value;return editor.canUndo;}),canRedo=computed(()=>{revision.value;return editor.canRedo;});
 const single=computed(()=>selection.value.length===1?doc.value.nodes[selection.value[0]]:null);
@@ -96,10 +99,28 @@ function update(patch:Partial<SceneNode>){if(single.value)safe(()=>editor.update
 function numeric(e:Event){const value=(e.target as HTMLInputElement).valueAsNumber;return Number.isFinite(value)?value:0;}
 function setPosition(axis:4|5,value:number){if(!single.value)return;const matrix:Matrix=[...single.value.transform];matrix[axis]=value;update({transform:matrix});}
 function setRotation(degrees:number){if(!single.value)return;const m=single.value.transform,delta=degrees*Math.PI/180-Math.atan2(m[1],m[0]),c=Math.cos(delta),s=Math.sin(delta);update({transform:[c*m[0]-s*m[1],s*m[0]+c*m[1],c*m[2]-s*m[3],s*m[2]+c*m[3],m[4],m[5]]});}
-function fillInput(e:Event,field:'fill'|'stroke'){update({[field]:(e.target as HTMLInputElement).value});}
+const textRange=ref<{id:string;start:number;end:number}|null>(null);
+const activeCharacter=computed(()=>{const n=single.value;if(!n||n.type!=='text')return {};const r=textRange.value;return {...n.characterStyle,...(r?.id===n.id?n.textRuns?.find(run=>run.start<=r.start&&run.end>=r.end)?.style:{})};});
+const hasTextRange=computed(()=>!!single.value&&textRange.value?.id===single.value.id&&textRange.value.end>textRange.value.start);
+watch(()=>single.value?.id,()=>{textRange.value=null;});
+function captureTextRange(e:Event){const el=e.target as HTMLTextAreaElement;if(single.value?.type==='text')textRange.value={id:single.value.id,start:el.selectionStart,end:el.selectionEnd};}
+function characterEdit(patch:CharacterStyle){
+ const n=single.value;if(!n||n.type!=='text')return;
+ if(hasTextRange.value){safe(()=>editor.styleText(n.id,textRange.value!.start,textRange.value!.end,patch));return;}
+ const next:Partial<SceneNode>={},base={...n.characterStyle};
+ if(patch.fontFamily!==undefined){next.fontFamily=patch.fontFamily;delete base.fontFamily;}
+ if(patch.fontSize!==undefined){next.fontSize=patch.fontSize;delete base.fontSize;}
+ if(patch.color!==undefined){next.fill=patch.color;delete base.color;}
+ if(patch.underline!==undefined)base.underline=patch.underline;
+ if(patch.strike!==undefined)base.strike=patch.strike;
+ next.characterStyle=base;update(next);
+}
+function paragraphEdit(patch:ParagraphFormat){if(single.value?.type==='text')update({paragraphFormat:{...single.value.paragraphFormat,...patch}});}
+function fillInput(e:Event,field:'fill'|'stroke'){const value=(e.target as HTMLInputElement).value;if(field==='fill'&&single.value?.type==='text')characterEdit({color:value});else update(field==='fill'?{fill:value,fillGradient:undefined}:{stroke:value});}
+
 function beginProperty(label:string){if(!editor.inTransaction)editor.beginTransaction(label);}
 function endProperty(){editor.commitTransaction();}
-function updateSelection(patch:Partial<SceneNode>){safe(()=>{editor.beginTransaction('Update selection');try{for(const id of selectedRoots.value){const node=editor.document.nodes[id];if((patch.fill!==undefined||patch.stroke!==undefined)&&['group','image','raster'].includes(node.type))continue;editor.update(id,patch);}editor.commitTransaction();}catch(e){editor.cancelTransaction();throw e;}});}
+function updateSelection(patch:Partial<SceneNode>){safe(()=>{editor.beginTransaction('Update selection');try{for(const id of selectedRoots.value){const node=editor.document.nodes[id];if((patch.fill!==undefined||patch.stroke!==undefined)&&['group','image','raster'].includes(node.type))continue;editor.update(id,patch.fill!==undefined?{...patch,fillGradient:undefined}:patch);}editor.commitTransaction();}catch(e){editor.cancelTransaction();throw e;}});}
 function setSelectionBounds(field:'x'|'y'|'width'|'height',value:number){
  if(!selectedRoots.value.length||!Number.isFinite(value))return;const b=selectionBounds.value;let matrix:Matrix=[1,0,0,1,0,0];
  if(field==='x')matrix[4]=value-b.x;else if(field==='y')matrix[5]=value-b.y;
@@ -222,7 +243,20 @@ async function insertImage(bytes:Uint8Array,name:string){
  }catch(e){fail(e);}finally{busy.value=false;}
 }
 async function onImage(e:Event){const input=e.target as HTMLInputElement,files=Array.from(input.files??[]);input.value='';for(const file of files)await insertImage(new Uint8Array(await file.arrayBuffer()),file.name);}
-async function dropped(files:File[]){for(const file of files){const bytes=new Uint8Array(await file.arrayBuffer());if(file.name.toLowerCase().endsWith('.exdesign')){await openBytes(bytes,null);break;}await insertImage(bytes,file.name);}}
+async function importSvgBytes(bytes:Uint8Array,name:string){
+ if(busy.value)return;stage.value?.cancel();busy.value=true;
+ try{const fragment=await importSvg(bytes,name.replace(/\.svg$/i,''));const center=stage.value?.center()??{x:100,y:100};await editor.pasteDocument(fragment.document,fragment.assets,{at:center});tool.value='select';stage.value?.fitSelection();notify(t('svgImported'));}
+ catch(error){fail(error);}finally{busy.value=false;}
+}
+async function importSvgFile(){showFile.value=false;if(native){try{const file=await importNativeSvg();if(file)await importSvgBytes(file.bytes,file.name);}catch(error){fail(error);}}else svgInput.value?.click();}
+async function onSvg(e:Event){const input=e.target as HTMLInputElement,file=input.files?.[0];input.value='';if(file){if(file.size>MAX_SVG_BYTES){fail(t('svgTooLarge'));return;}await importSvgBytes(new Uint8Array(await file.arrayBuffer()),file.name);}}
+async function exportArtwork(){
+ if(exportFormat.value==='png'){await exportPng();return;}if(busy.value)return;const renderer=stage.value?.getRenderer();
+ if(!renderer){fail(t('renderingError'));return;}
+ busy.value=true;try{const bytes=exportSvg(editor.document,editor.assets,editor.pageId,exportTarget.value==='selection'?[...selection.value]:undefined,n=>renderer.svgTextLines(n));
+ const result=await exportSvgFile(bytes,editor.document.name);if(result!==null){showExport.value=false;notify(t('svgExported'));}}catch(error){fail(error);}finally{busy.value=false;}
+}
+async function dropped(files:File[]){for(const file of files){const bytes=new Uint8Array(await file.arrayBuffer());if(file.name.toLowerCase().endsWith('.exdesign')){await openBytes(bytes,null);break;}if(file.name.toLowerCase().endsWith('.svg'))await importSvgBytes(bytes,file.name);else await insertImage(bytes,file.name);}}
 async function exportPng(){
  const renderer=stage.value?.getRenderer();if(!renderer)return;busy.value=true;
  try{const bytes=renderer.exportPNG(editor.document,editor.assets,{pageId:editor.pageId,nodeIds:exportTarget.value==='selection'?[...selection.value]:undefined,scale:exportScale.value});const result=await exportImage(bytes,editor.document.name);if(result!==null){showExport.value=false;notify(t('exportDone'));}}catch(e){fail(e);}finally{busy.value=false;}
@@ -290,6 +324,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
      <hr/><button data-testid="save-document" @click="save(false)"><Save/><span>{{t('save')}}</span><kbd>⌘ S</kbd></button>
      <button @click="save(true)"><Save/><span>{{t('saveAs')}}</span></button><hr/>
      <button @click="importImage"><ImagePlus/><span>{{t('import')}}</span></button>
+     <button data-testid="import-svg" @click="importSvgFile"><ImagePlus/><span>{{t('importSvg')}}</span></button>
      <button @click="showExport=true;showFile=false"><Download/><span>{{t('export')}}</span></button>
      <hr/><button data-testid="open-example" @click="newDocument(true)"><Grid2X2/><span>{{t('example')}}</span></button>
     </div>
@@ -359,9 +394,22 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
       <label v-if="single.type==='rectangle'||single.type==='frame'" class="number-field"><span>⌜</span><CommitInput type="number" min="0" :value="single.cornerRadius??0" :aria-label="t('radius')" @change="update({cornerRadius:Math.max(0,numeric($event))})"/></label>
      </div><label v-if="single.type==='frame'" class="check-field"><input type="checkbox" :checked="single.clip" @change="update({clip:($event.target as HTMLInputElement).checked})"/>{{t('clip')}}</label></div>
      <div class="property-section"><h3>{{t('appearance')}}</h3><div class="appearance-row"><select :value="single.blendMode" :aria-label="t('blend')" @change="update({blendMode:($event.target as HTMLSelectElement).value as SceneNode['blendMode']})"><option value="normal">{{t('normal')}}</option><option value="multiply">{{t('multiply')}}</option><option value="screen">{{t('screen')}}</option></select><label class="number-field opacity-field"><CommitInput type="number" min="0" max="100" :value="Math.round(single.opacity*100)" :aria-label="t('opacity')" @change="update({opacity:Math.max(0,Math.min(100,numeric($event)))/100})"/><span>%</span></label></div></div>
-     <div v-if="!['image','raster','group'].includes(single.type)" class="property-section"><h3>{{t('fill')}}<button class="icon-button small" :title="t('clearFill')" @click="update({fill:'transparent'})"><Minus :size="13"/></button></h3><div class="color-field"><input type="color" :value="single.fill==='transparent'?'#ffffff':single.fill.slice(0,7)" :aria-label="t('fill')" data-testid="fill-picker" @change="fillInput($event,'fill')"/><CommitInput :value="single.fill" :aria-label="t('fill')+' HEX'" data-testid="fill-hex" @change="fillInput($event,'fill')"/><span class="color-opacity">{{single.fill==='transparent'?'0%':'100%'}}</span></div></div>
+     <div v-if="!['image','raster','group'].includes(single.type)" class="property-section"><h3>{{t('fill')}}<button class="icon-button small" :title="t('clearFill')" @click="single.type==='text'?characterEdit({color:'transparent'}):update({fill:'transparent',fillGradient:undefined})"><Minus :size="13"/></button></h3><div class="color-field"><input type="color" :value="single.fill==='transparent'?'#ffffff':single.fill.slice(0,7)" :aria-label="t('fill')" data-testid="fill-picker" @change="fillInput($event,'fill')"/><CommitInput :value="single.type==='text'?(activeCharacter.color??single.fill):single.fill" :aria-label="t('fill')+' HEX'" data-testid="fill-hex" @change="fillInput($event,'fill')"/><span class="color-opacity">{{single.fill==='transparent'?'0%':'100%'}}</span></div></div>
+     <div v-if="['frame','rectangle','ellipse','path'].includes(single.type)" class="property-section"><h3>{{t('fillType')}}</h3><GradientPanel :gradient="single.fillGradient" :fill="single.fill" :editing="tool==='gradient'" @change="update({fillGradient:$event});if(!$event&&tool==='gradient')chooseTool('select')" @edit="chooseTool(tool==='gradient'?'select':'gradient')"/></div>
      <div v-if="!['image','raster','group'].includes(single.type)" class="property-section"><h3>{{t('stroke')}}<button class="icon-button small" :title="t('clearStroke')" @click="update({stroke:'transparent',strokeWidth:0})"><Minus :size="13"/></button></h3><div class="color-field"><input type="color" :value="single.stroke==='transparent'?'#1b1b1b':single.stroke.slice(0,7)" :aria-label="t('stroke')" @change="update({stroke:($event.target as HTMLInputElement).value,strokeWidth:single!.strokeWidth||1})"/><CommitInput :value="single.stroke" :aria-label="t('stroke')+' HEX'" @change="fillInput($event,'stroke')"/><CommitInput type="number" class="stroke-width" min="0" :value="single.strokeWidth" :aria-label="t('strokeWidth')" @change="update({strokeWidth:Math.max(0,numeric($event))})"/></div></div>
-     <div v-if="single.type==='text'" class="property-section"><h3>{{t('typography')}}</h3><select class="full-width" :value="single.fontFamily" @change="update({fontFamily:($event.target as HTMLSelectElement).value})"><option>Noto Sans</option><option>Noto Sans CJK SC</option><option>Noto Sans Arabic</option></select><label class="number-field font-size"><Type :size="13"/><CommitInput type="number" min="1" :value="single.fontSize" :aria-label="t('fontSize')" @change="update({fontSize:Math.max(1,numeric($event))})"/></label><textarea :value="single.text" :aria-label="t('content')" data-testid="text-content" @focus="beginProperty('Edit text')" @input="update({text:($event.target as HTMLTextAreaElement).value})" @blur="endProperty"/></div>
+     <div v-if="single.type==='text'" class="property-section typography-section"><h3>{{t('typography')}}</h3>
+      <select class="full-width" data-testid="font-family" :aria-label="t('fontFamilyLabel')" :value="activeCharacter.fontFamily??single.fontFamily" @change="characterEdit({fontFamily:($event.target as HTMLSelectElement).value})"><option v-if="!FONT_FAMILIES.some(f=>f===(activeCharacter.fontFamily??single?.fontFamily))" :value="activeCharacter.fontFamily??single.fontFamily">{{activeCharacter.fontFamily??single.fontFamily}} (fallback)</option><option v-for="font in FONT_FAMILIES" :key="font">{{font}}</option></select>
+      <label class="number-field font-size"><Type :size="13"/><CommitInput type="number" min="1" :value="activeCharacter.fontSize??single.fontSize" :aria-label="t('fontSize')" data-testid="font-size" @change="characterEdit({fontSize:Math.max(1,numeric($event))})"/></label>
+      <div class="format-buttons"><button class="subtle-button" data-testid="text-underline" :aria-label="t('underlineText')" :aria-pressed="!!activeCharacter.underline" @click="characterEdit({underline:!activeCharacter.underline})"><u>U</u></button><button class="subtle-button" data-testid="text-strike" :aria-label="t('strikeText')" :aria-pressed="!!activeCharacter.strike" @click="characterEdit({strike:!activeCharacter.strike})"><s>S</s></button><button class="subtle-button" data-testid="clear-runs" :disabled="!single.textRuns?.length" @click="update({textRuns:[]})">{{t('clearTextRuns')}}</button></div>
+      <textarea :value="single.text" :aria-label="t('content')" data-testid="text-content" @focus="beginProperty('Edit text')" @select="captureTextRange" @keyup="captureTextRange" @mouseup="captureTextRange" @input="update({text:($event.target as HTMLTextAreaElement).value});captureTextRange($event)" @blur="captureTextRange($event);endProperty()"/>
+      <p class="hint compact" data-testid="rich-text-hint">{{hasTextRange?t('textRangeActive',{start:textRange!.start,end:textRange!.end}):t('textRangeHint')}}</p>
+      <h3>{{t('paragraph')}}</h3>
+      <div class="format-buttons"><button v-for="alignment in (['left','center','right','justify'] as const)" :key="alignment" class="subtle-button" :data-testid="`text-align-${alignment}`" :title="t('textAlign_'+alignment)" :aria-pressed="(single.paragraphFormat?.align??'left')===alignment" @click="paragraphEdit({align:alignment})"><component :is="textAlignIcons[alignment]" :size="16"/></button></div>
+      <label class="paragraph-field">{{t('textDirection')}}<select data-testid="text-direction" :value="single.paragraphFormat?.direction??'auto'" @change="paragraphEdit({direction:($event.target as HTMLSelectElement).value as ParagraphFormat['direction']})"><option value="auto">{{t('auto')}}</option><option value="ltr">LTR</option><option value="rtl">RTL</option></select></label>
+      <label class="paragraph-field">{{t('lineHeight')}}<CommitInput type="number" min=".5" max="5" step=".1" :value="single.paragraphFormat?.lineHeight??1.2" data-testid="text-line-height" @change="paragraphEdit({lineHeight:Math.min(5,Math.max(.5,numeric($event)))})"/></label>
+      <label class="paragraph-field">{{t('letterSpacing')}}<CommitInput type="number" min="-100" max="1000" step=".1" :value="single.paragraphFormat?.letterSpacing??0" data-testid="text-letter-spacing" @change="paragraphEdit({letterSpacing:Math.max(-100,Math.min(1000,numeric($event)))})"/></label>
+      <label class="paragraph-field">{{t('wordSpacing')}}<CommitInput type="number" min="-100" max="1000" step=".1" :value="single.paragraphFormat?.wordSpacing??0" data-testid="text-word-spacing" @change="paragraphEdit({wordSpacing:Math.max(-100,Math.min(1000,numeric($event)))})"/></label>
+     </div>
      <div class="property-section secondary-actions"><button class="subtle-button full-width" data-testid="rasterize" @click="rasterize"><Grid2X2 :size="14"/>{{t('rasterize')}}</button><button class="subtle-button full-width" @click="exportTarget='selection';showExport=true"><Download :size="14"/>{{t('exportSelection')}}</button></div>
     </template>
     <template v-else :key="selection.join(':')">
@@ -381,10 +429,11 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
   <div v-if="error" class="error-toast" role="alert"><div><strong>{{t('error')}}</strong><p>{{error}}</p></div><button class="icon-button" :aria-label="t('close')" @click="error=''"><X :size="15"/></button></div>
   <div v-if="busy" class="busy-shield"/><div v-if="busy" class="busy-indicator"><span class="spinner"/>{{t('working')}}</div>
   <div v-if="showHelp" class="modal-backdrop" @click.self="showHelp=false"><section class="modal shortcut-modal"><header><h2>{{t('help')}}</h2><button class="icon-button" :aria-label="t('close')" @click="showHelp=false"><X :size="17"/></button></header><div class="shortcut-row" v-for="[label,key] in shortcuts" :key="label"><span>{{label}}</span><kbd>{{key}}</kbd></div><p class="hint">{{t('helpNote')}}</p></section></div>
-  <div v-if="showExport" class="modal-backdrop" @click.self="showExport=false"><section class="modal export-modal"><header><h2>{{t('export')}}</h2><button class="icon-button" :aria-label="t('close')" @click="showExport=false"><X :size="17"/></button></header><p class="hint">{{t('exportHint')}}</p><label>{{t('exportPage')}}<select v-model="exportTarget"><option value="page">{{t('exportPage')}}</option><option value="selection" :disabled="!selection.length">{{t('exportSelection')}}</option></select></label><label>{{t('exportScale')}}<select v-model="exportScale"><option :value="1">1×</option><option :value="2">2×</option><option :value="3">3×</option></select></label><button class="primary-button full-width" data-testid="confirm-export" :disabled="busy||!nodeCount" @click="exportPng"><Download :size="16"/>{{t('export')}}</button></section></div>
+  <div v-if="showExport" class="modal-backdrop" @click.self="showExport=false"><section class="modal export-modal"><header><h2>{{t('export')}}</h2><button class="icon-button" :aria-label="t('close')" @click="showExport=false"><X :size="17"/></button></header><p class="hint">{{t('exportHint')}}</p><label>{{t('exportPage')}}<select v-model="exportTarget"><option value="page">{{t('exportPage')}}</option><option value="selection" :disabled="!selection.length">{{t('exportSelection')}}</option></select></label><label>{{t('exportFormat')}}<select v-model="exportFormat" data-testid="export-format"><option value="png">PNG</option><option value="svg">SVG</option></select></label><p v-if="exportFormat==='svg'" class="hint">{{t('svgExportHint')}}</p><label v-if="exportFormat==='png'">{{t('exportScale')}}<select v-model="exportScale"><option :value="1">1×</option><option :value="2">2×</option><option :value="3">3×</option></select></label><button class="primary-button full-width" data-testid="confirm-export" :disabled="busy||!nodeCount" @click="exportArtwork"><Download :size="16"/>{{t('export')}}</button></section></div>
   <div v-if="confirmPrompt" class="modal-backdrop"><section class="modal confirm-modal"><h2>{{t('confirmClose')}}</h2><p>{{t('confirmDetail')}}</p><div class="modal-actions"><button class="subtle-button" data-testid="cancel-changes" @click="finishConfirm('cancel')">{{t('cancel')}}</button><button class="subtle-button" data-testid="discard-changes" @click="finishConfirm('discard')">{{t('discard')}}</button><button class="primary-button" :disabled="saving" @click="finishConfirm('save')">{{t('save')}}</button></div></section></div>
   <div v-if="recoveryPrompt" class="modal-backdrop"><section class="modal confirm-modal"><h2>{{t('recovery')}}</h2><p>{{t('recoveryDetail')}}</p><div class="modal-actions"><button class="subtle-button" data-testid="discard-recovery" @click="resolveRecovery(false)">{{t('discard')}}</button><button class="primary-button" data-testid="resume-recovery" @click="resolveRecovery(true)">{{t('resume')}}</button></div></section></div>
   <input ref="fileInput" type="file" accept=".exdesign" class="hidden-input" data-testid="document-file-input" @change="onFile"/>
+  <input ref="svgInput" type="file" accept=".svg,image/svg+xml" class="hidden-input" data-testid="svg-file-input" @change="onSvg"/>
   <input ref="imageInput" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" multiple class="hidden-input" data-testid="image-file-input" @change="onImage"/>
  </main>
 </template>

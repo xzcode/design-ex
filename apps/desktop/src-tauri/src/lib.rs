@@ -270,6 +270,69 @@ async fn native_export_png(
     .map_err(|e| e.to_string())?
 }
 
+const MAX_SVG_BYTES: usize = 16 * 1024 * 1024;
+
+#[tauri::command]
+async fn native_import_svg(app: AppHandle) -> Result<Option<OpenedFile>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(file) = app
+            .dialog()
+            .file()
+            .add_filter("SVG", &["svg"])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        let bytes = read_limited(&path, MAX_SVG_BYTES).map_err(|e| e.to_string())?;
+        std::str::from_utf8(&bytes).map_err(|_| "INVALID_SVG_UTF8")?;
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        Ok(Some(OpenedFile {
+            path: path.to_string_lossy().into_owned(),
+            name,
+            bytes,
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn native_export_svg(
+    app: AppHandle,
+    bytes: Vec<u8>,
+    suggested_name: Option<String>,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if bytes.len() > MAX_SVG_BYTES {
+            return Err("SVG_TOO_LARGE".into());
+        }
+        let svg = std::str::from_utf8(&bytes).map_err(|_| "INVALID_SVG_UTF8")?;
+        if !svg.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\"") || !svg.ends_with("</svg>")
+        {
+            return Err("INVALID_SVG_HEADER".into());
+        }
+        let Some(file) = app
+            .dialog()
+            .file()
+            .add_filter("SVG", &["svg"])
+            .set_file_name(suggested_file_name(suggested_name, "Design.svg"))
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        atomic_write(&path, &bytes, MAX_SVG_BYTES).map_err(|e| e.to_string())?;
+        Ok(Some(path.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn recovery_save(
     app: AppHandle,
@@ -351,6 +414,8 @@ pub fn run() {
             native_save_document,
             native_import_image,
             native_export_png,
+            native_import_svg,
+            native_export_svg,
             recovery_save,
             recovery_load,
             recovery_clear,

@@ -92,3 +92,22 @@ describe('real CanvasKit software raster output',()=>{
     expect(renderer.diagnostics.cachedParagraphs).toBe(0);
   });
 });
+
+describe('M3 real Skia paint and typography',()=>{
+ it('renders linear and radial gradient color positions in node-local coordinates',()=>{
+  const d=createDocument();const a=add(d,createNode('rectangle',{width:200,height:100,cornerRadius:0,fill:'transparent',fillGradient:{kind:'linear',start:{x:0,y:.5},end:{x:1,y:.5},stops:[{offset:0,color:'#ff0000'},{offset:1,color:'#0000ff'}]}}));
+  const png=renderer.exportPNG(d,new Map());const left=pixel(png,10,50),right=pixel(png,190,50);expect(left[0]).toBeGreaterThan(220);expect(right[2]).toBeGreaterThan(220);expect(left[3]).toBe(255);
+  a.fillGradient={kind:'radial',start:{x:.5,y:.5},end:{x:1,y:.5},stops:[{offset:0,color:'#ff0000'},{offset:1,color:'#0000ff'}]};
+  const radial=renderer.exportPNG(d,new Map());expect(pixel(radial,100,50)[0]).toBeGreaterThan(240);expect(pixel(radial,5,50)[2]).toBeGreaterThan(220);
+ });
+ it('shapes distinct rich run colors and updates paragraph alignment/cache',()=>{
+  const d=createDocument();const n=add(d,createNode('text',{width:220,height:120,text:'AA BB',fontSize:44,fill:'#ff0000',textRuns:[{start:3,end:5,style:{color:'#0000ff',underline:true}}],paragraphFormat:{align:'left',lineHeight:1.4,letterSpacing:1}}));
+  const png=renderer.exportPNG(d,new Map());let red=0,blue=0;
+  const image=kit.MakeImageFromEncoded(png)!;try{const data=image.readPixels(0,0,{width:220,height:120,colorType:kit.ColorType.RGBA_8888,alphaType:kit.AlphaType.Unpremul,colorSpace:kit.ColorSpace.SRGB})!;
+   for(let i=0;i<data.length;i+=4){if(data[i+3]>180&&data[i]>180&&data[i+2]<60)red++;if(data[i+3]>180&&data[i+2]>180&&data[i]<60)blue++;}}finally{image.delete();}
+  expect(red).toBeGreaterThan(50);expect(blue).toBeGreaterThan(50);
+  const lines=renderer.svgTextLines(n);expect(lines[0].start).toBe(0);expect(lines[0].end).toBe(5);
+  n.paragraphFormat={...n.paragraphFormat,align:'right'};expect(renderer.svgTextLines(n)[0].left).toBeGreaterThan(lines[0].left);
+  n.text='中文 😀 test';n.textRuns=[];const unicode=renderer.svgTextLines(n);expect(unicode.at(-1)!.end).toBe(n.text.length);
+ });
+});

@@ -1,4 +1,5 @@
-/** Serializable Design EX schema v2. Document coordinates are logical CSS pixels. */
+/** Serializable Design EX schema v3. Document coordinates are logical CSS pixels. */
+import type { FillGradient, CharacterStyle, ParagraphFormat, TextRun } from './styles';
 export type Matrix = [number, number, number, number, number, number];
 export interface Point { x: number; y: number }
 export interface Bounds { x: number; y: number; width: number; height: number }
@@ -27,6 +28,12 @@ export interface SceneNode {
   text?: string;
   fontSize?: number;
   fontFamily?: string;
+  /** Solid fill remains the fallback when no gradient is active. */
+  fillGradient?: FillGradient;
+  characterStyle?: CharacterStyle;
+  paragraphFormat?: ParagraphFormat;
+  textRuns?: TextRun[];
+  fillRule?: 'nonzero' | 'evenodd';
   pathData?: string;
   assetId?: string;
   /** Legal only on page nodes. Omitted means no guides; new pages store an empty array. */
@@ -42,7 +49,7 @@ export interface AssetDescriptor {
   sha256: string;
 }
 export interface DesignDocument {
-  schemaVersion: 2;
+  schemaVersion: 3;
   id: string;
   name: string;
   colorSpace: 'srgb';

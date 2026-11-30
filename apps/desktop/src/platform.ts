@@ -39,6 +39,15 @@ export async function importNativeImage():Promise<OpenedFile|null>{
  const result=await invoke<{path:string;name:string;bytes:number[]}|null>('native_import_image');
  return result?{...result,bytes:new Uint8Array(result.bytes)}:null;
 }
+export async function importNativeSvg():Promise<OpenedFile|null>{
+ const result=await invoke<{path:string;name:string;bytes:number[]}|null>('native_import_svg');
+ return result?{...result,bytes:new Uint8Array(result.bytes)}:null;
+}
+export async function exportSvgFile(bytes:Uint8Array,name:string){
+ const suggestedName=name.replace(/[\\/:*?"<>|]/g,'_')+'.svg';
+ if(native)return invoke<string|null>('native_export_svg',{bytes:Array.from(bytes),suggestedName});
+ downloadBytes(bytes,suggestedName,'image/svg+xml');return suggestedName;
+}
 export function downloadBytes(bytes:Uint8Array,name:string,type:string){
  const url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type}));
  const link=document.createElement('a');link.href=url;link.download=name;link.click();

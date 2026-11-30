@@ -18,7 +18,7 @@ export function combineVectorPaths(kit:CanvasKit,nodes:SceneNode[],operation:Boo
    try{
     if(node.type==='path'){
      source=kit.Path.MakeFromSVGString(node.pathData??'');if(!source)throw Error('Invalid boolean operand');
-     builder.addPath(source);builder.transform([node.width/100,0,0,0,node.height/100,0,0,0,1]);
+     builder.addPath(source);if(node.fillRule==='evenodd')builder.setFillType(kit.FillType.EvenOdd);builder.transform([node.width/100,0,0,0,node.height/100,0,0,0,1]);
     }else{
      const rect=kit.XYWHRect(0,0,node.width,node.height);
      if(node.type==='ellipse')builder.addOval(rect);

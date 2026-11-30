@@ -4,9 +4,9 @@ import { useI18n } from 'vue-i18n';
 import { Editor } from '@design-ex/editor-core';
 import { initRenderer, type Renderer } from '@design-ex/render-engine';
 import { applyMatrix, invert, multiply, worldMatrix, nodeBounds, documentBounds, localBounds, boundsCorners, unionBounds, topLevelSelection, descendants, boxSelect, hitTest, effectiveState, identity, drawBounds, shapeGeometry, collectSnapTargets, snapPoint, snapBounds, editableContours, mapContours, serializePath, pathPatch, moveAnchor, moveControl, setAnchorMode, splitSegment, nearestSegment, pathKinds } from '@design-ex/document-model';
-import type { Point, Matrix, SceneNode, Bounds, NodeKind, ShapeTool, SnapTargets, SnapLine, SnapAxis, Anchor, Contour, PathAddress, BooleanOperation } from '@design-ex/document-model';
+import type { Point, Matrix, SceneNode, Bounds, NodeKind, ShapeTool, SnapTargets, SnapLine, SnapAxis, Anchor, Contour, PathAddress, BooleanOperation, FillGradient } from '@design-ex/document-model';
 
-export type Tool = 'select' | 'frame' | 'rectangle' | 'ellipse' | 'path' | 'text' | 'hand' | 'line' | 'arrow' | 'triangle' | 'polygon' | 'star' | 'pen' | 'nodes';
+export type Tool = 'select' | 'frame' | 'rectangle' | 'ellipse' | 'path' | 'text' | 'hand' | 'line' | 'arrow' | 'triangle' | 'polygon' | 'star' | 'pen' | 'nodes' | 'gradient';
 export interface CanvasContextMenu { clientX: number; clientY: number; world: Point; selection: string[]; guideId?: string }
 const props = withDefaults(defineProps<{
  editor: Editor; revision: number; tool: Tool; theme: string; backend: 'auto' | 'gpu' | 'cpu'; busy: boolean;
@@ -133,6 +133,7 @@ function booleanPaths(operation:BooleanOperation){
 }
 function handlePathKey(e:KeyboardEvent):boolean{
  const key=e.key;
+ if(props.tool==='gradient'&&key==='Escape'){if(gradientDrag)cancelGradient();else emit('tool','select');return true;}
  if(props.tool==='pen'&&penDraft.value){
   if(key==='Escape'){cancelPathDrag();penDraft.value=null;snapLines.value=[];return true;}
   if(key==='Enter'){finishPen();return true;}
@@ -151,6 +152,26 @@ function handlePathKey(e:KeyboardEvent):boolean{
  return false;
 }
 watch(()=>pathNode.value?.id,()=>{pathAnchor.value=null;});
+const gradientNode=computed(()=>{const n=selected.value.length===1?doc.value.nodes[selected.value[0]]:null;return props.tool==='gradient'&&n?.fillGradient?n:null;});
+const gradientHandles=computed(()=>{const n=gradientNode.value;if(!n)return null;const m=worldMatrix(doc.value,n.id),g=n.fillGradient!,map=(p:Point)=>screen(applyMatrix(m,{x:p.x*n.width,y:p.y*n.height}));return {start:map(g.start),end:map(g.end),stops:g.stops.map(s=>({...s,p:map({x:g.start.x+(g.end.x-g.start.x)*s.offset,y:g.start.y+(g.end.y-g.start.y)*s.offset})}))};});
+let gradientDrag:{id:string;side:'start'|'end';original:FillGradient;inverse:Matrix;offset:Point;width:number;height:number;pointerId:number}|null=null;
+function startGradientHandle(e:PointerEvent,side:'start'|'end'){
+ const n=gradientNode.value;if(!n||!n.width||!n.height||props.busy||drag||pathDrag||gradientDrag||e.button!==0)return;
+ e.preventDefault();e.stopPropagation();wrapper.value?.focus();
+ try{const inverse=invert(worldMatrix(doc.value,n.id)),g=n.fillGradient!,p=applyMatrix(inverse,world(eventPoint(e))),a=g[side];
+  props.editor.beginTransaction('Edit gradient');gradientDrag={id:n.id,side,original:structuredClone(g),inverse,offset:{x:a.x-p.x/n.width,y:a.y-p.y/n.height},width:n.width,height:n.height,pointerId:e.pointerId};wrapper.value!.setPointerCapture(e.pointerId);
+ }catch(error){cancelGradient();emit('error',String(error));}
+}
+function moveGradientHandle(e:PointerEvent):boolean{
+ const d=gradientDrag;if(!d||d.pointerId!==e.pointerId)return false;
+ try{const p=applyMatrix(d.inverse,world(eventPoint(e))),q={x:Math.max(-10,Math.min(10,p.x/d.width+d.offset.x)),y:Math.max(-10,Math.min(10,p.y/d.height+d.offset.y))},other=d.original[d.side==='start'?'end':'start'];
+  if(Math.hypot(q.x-other.x,q.y-other.y)>=1e-5)props.editor.update(d.id,{fillGradient:{...d.original,[d.side]:q}});
+ }catch(error){cancelGradient();emit('error',String(error));}return true;
+}
+function finishGradientHandle(e:PointerEvent):boolean{
+ const d=gradientDrag;if(!d||d.pointerId!==e.pointerId)return false;moveGradientHandle(e);if(gradientDrag){gradientDrag=null;props.editor.commitTransaction();if(wrapper.value?.hasPointerCapture(e.pointerId))wrapper.value.releasePointerCapture(e.pointerId);}return true;
+}
+function cancelGradient(){const d=gradientDrag;if(!d)return;gradientDrag=null;if(props.editor.inTransaction)props.editor.cancelTransaction();if(wrapper.value?.hasPointerCapture(d.pointerId))wrapper.value.releasePointerCapture(d.pointerId);}
 const outlines = computed(() => selected.value.map(id => {
  const bounds = localBounds(doc.value, id), matrix = worldMatrix(doc.value, id);
  return { id, node: doc.value.nodes[id], bounds, points: boundsCorners(bounds).map(p => screen(applyMatrix(matrix, p))) };
@@ -282,11 +303,12 @@ function beginMove(e: PointerEvent, p: Point, label = 'Move') {
 }
 function operationFailed(error: unknown) { cancel(); emit('error', error instanceof Error ? error.message : String(error)); }
 function pointerDown(e: PointerEvent) {
- if (props.busy || loading.value || failure.value || e.button === 2 || drag || pathDrag) return;
+ if (props.busy || loading.value || failure.value || e.button === 2 || drag || pathDrag || gradientDrag) return;
  wrapper.value?.focus(); e.preventDefault(); const p = eventPoint(e), w = world(p), ed = props.editor;
  wrapper.value!.setPointerCapture(e.pointerId); activeGuide.value = null; snapLines.value = [];
  try {
   if (e.button === 1 || space.value || props.tool === 'hand') { drag = { kind: 'pan', start: p, last: p, initial: { x: viewport.x, y: viewport.y }, nodes: [], pointerId: e.pointerId }; return; }
+  if(props.tool==='gradient'){wrapper.value!.releasePointerCapture(e.pointerId);return;}
   if(props.tool==='pen'){penDown(e,p,w);return;}
   if(props.tool==='nodes'){
    const n=pathNode.value;
@@ -355,6 +377,7 @@ function applyResize(d: Drag, p: Point, e: PointerEvent) {
 }
 function outsideCanvas(p: Point): boolean { return p.x < rulerInset.value || p.y < rulerInset.value || p.x > size.width || p.y > size.height; }
 function pointerMove(e: PointerEvent) {
+ if(moveGradientHandle(e))return;
  if (pathPointerMove(e)) return;
  if (!drag) return;
  const d = drag, p = eventPoint(e), w = world(p), ed = props.editor; d.last = p;
@@ -387,6 +410,7 @@ function pointerMove(e: PointerEvent) {
  } catch (error) { operationFailed(error); }
 }
 function pointerUp(e: PointerEvent) {
+ if(finishGradientHandle(e))return;
  if (pathPointerUp(e)) return;
  if (!drag) return;
  const p = eventPoint(e); if (p.x !== drag.last.x || p.y !== drag.last.y) pointerMove(e);
@@ -416,6 +440,7 @@ function pointerUp(e: PointerEvent) {
  } catch (error) { operationFailed(error); }
 }
 function cancel() {
+ cancelGradient();
  cancelPathDrag();penDraft.value=null;
  const pointerId = drag?.pointerId;
  if (gestureTransaction && props.editor.inTransaction) props.editor.cancelTransaction();
@@ -424,7 +449,7 @@ function cancel() {
  if (activeGuide.value && !pageGuides.value.some(g => g.id === activeGuide.value)) activeGuide.value = null;
  if (pointerId !== undefined && wrapper.value?.hasPointerCapture(pointerId)) wrapper.value.releasePointerCapture(pointerId);
 }
-function captureLost(e:PointerEvent){if(pathDrag?.pointerId===e.pointerId||drag?.pointerId===e.pointerId)cancel();}
+function captureLost(e:PointerEvent){if(gradientDrag?.pointerId===e.pointerId||pathDrag?.pointerId===e.pointerId||drag?.pointerId===e.pointerId)cancel();}
 function startFrameDrag(e: PointerEvent, id: string) {
  if (props.busy || loading.value || effectiveState(doc.value, id).locked || drag) return;
  e.preventDefault(); e.stopPropagation(); wrapper.value?.focus(); wrapper.value!.setPointerCapture(e.pointerId); activeGuide.value = null;
@@ -462,7 +487,7 @@ function contextMenu(e: MouseEvent, guideId?: string) {
  emit('contextmenu', { clientX: e.clientX, clientY: e.clientY, world: point, selection: [...props.editor.selection], ...(guideId ? { guideId } : {}) });
 }
 function wheel(e: WheelEvent) {
- e.preventDefault(); if (drag||pathDrag) return;
+ e.preventDefault(); if (drag||pathDrag||gradientDrag) return;
  if (e.shiftKey) { viewport.x -= e.deltaY; viewport.y -= e.deltaX; schedule(); }
  else zoomTo(viewport.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.008 : 0.0015)), eventPoint(e));
 }
@@ -478,10 +503,10 @@ function keyDown(e: KeyboardEvent) {
  if ((e.key === 'Delete' || e.key === 'Backspace') && activeGuide.value && !props.busy && !props.guidesLocked) { e.preventDefault(); e.stopImmediatePropagation(); deleteGuide(); }
 }
 function keyUp(e: KeyboardEvent) { if (e.code === 'Space') space.value = false; }
-function blur() { space.value = false; if(drag||pathDrag)cancel(); }
+function blur() { space.value = false; if(drag||pathDrag||gradientDrag)cancel(); }
 watch(() => [props.revision, props.theme, props.showGrid], schedule);
 watch(() => props.backend, () => { if (canvas.value) void initialize(); });
-watch(() => props.tool, () => { if (drag||pathDrag||penDraft.value) cancel();pathAnchor.value=null; });
+watch(() => props.tool, () => { if (drag||pathDrag||gradientDrag||penDraft.value) cancel();pathAnchor.value=null; });
 watch(() => props.busy, busy => { if (busy) cancel(); });
 watch(() => `${doc.value.id}:${props.editor.pageId}`, () => { cancel(); editingGroup.value = null; activeGuide.value = null; fit(); });
 watch(() => props.revision, () => {
@@ -541,6 +566,11 @@ defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => r
      </g>
     </g>
    </template>
+   <g v-if="gradientHandles" data-testid="gradient-handles">
+    <line :x1="gradientHandles.start.x" :y1="gradientHandles.start.y" :x2="gradientHandles.end.x" :y2="gradientHandles.end.y" class="gradient-axis"/>
+    <circle v-for="(stop,i) in gradientHandles.stops" :key="i" :cx="stop.p.x" :cy="stop.p.y" r="3" :fill="stop.color" class="gradient-stop-dot"/>
+    <circle v-for="side in (['start','end'] as const)" :key="side" :cx="gradientHandles[side].x" :cy="gradientHandles[side].y" r="6" class="path-control interactive gradient-handle" :data-testid="`gradient-handle-${side}`" @pointerdown.stop="startGradientHandle($event,side)"/>
+   </g>
    <rect v-if="marquee" v-bind="marquee" class="marquee" />
   </svg>
   <div v-if="showGuides && guideLabel" class="guide-coordinate" :class="{ removing: guideOutside }" :style="guideLabel.axis === 'x' ? { left: `${guideLabel.pixel + 7}px`, top: `${rulerInset + 6}px` } : { left: `${rulerInset + 6}px`, top: `${guideLabel.pixel + 7}px` }" data-testid="guide-coordinate">{{ guideLabel.axis.toUpperCase() }} {{ Math.round(guideLabel.position * 100) / 100 }}</div>
@@ -567,4 +597,4 @@ defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => r
 <style scoped>
 .canvas-ruler{position:absolute;z-index:9;background:var(--panel);color:var(--muted);touch-action:none;user-select:none}.canvas-ruler line{stroke:var(--border-strong);stroke-width:1}.canvas-ruler text{fill:currentColor;font-size:9px;font-family:var(--font-mono);pointer-events:none}.horizontal-ruler{top:0;left:0;border-bottom:1px solid var(--border);cursor:ns-resize}.vertical-ruler{top:0;left:0;border-right:1px solid var(--border);cursor:ew-resize}.ruler-corner{position:absolute;top:0;left:0;width:22px;height:22px;background:var(--panel);z-index:10;border-right:1px solid var(--border);border-bottom:1px solid var(--border)}.page-guide{stroke:#25a9c1;stroke-width:1;fill:none;pointer-events:none;vector-effect:non-scaling-stroke}.page-guide.active{stroke:#56d8ed}.page-guide.locked{stroke-dasharray:5 3;opacity:.7}.page-guide.removing{stroke:var(--danger);stroke-dasharray:4 3}.guide-hit{stroke:transparent;stroke-width:10;fill:none}.snap-line{stroke:#e16d99;stroke-width:1;stroke-dasharray:3 2;pointer-events:none;vector-effect:non-scaling-stroke}.member-outline{opacity:.5}.editing-group-outline{stroke:var(--accent);stroke-dasharray:5 4;stroke-width:1;fill:none;opacity:.5;pointer-events:none}.guide-coordinate{position:absolute;z-index:8;background:#164c57;color:#dcfaff;border-radius:3px;padding:3px 5px;font:10px var(--font-mono);pointer-events:none;white-space:nowrap}.guide-coordinate.removing{background:var(--danger);color:#fff}.group-exit{position:absolute;z-index:8;padding:5px 8px;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--panel);border:1px solid var(--border);box-shadow:0 2px 5px #0002;font-size:10px}
 .path-edit-outline{fill:none;stroke:var(--selection,#6485e8);stroke-width:1.5;pointer-events:none;vector-effect:non-scaling-stroke}.path-anchor,.path-control{fill:var(--panel);stroke:var(--selection,#6485e8);stroke-width:1.5;pointer-events:none}.path-anchor.chosen{fill:var(--selection,#6485e8);stroke:var(--panel)}.path-anchor.interactive,.path-control.interactive{pointer-events:all;cursor:crosshair}.path-control-line{stroke:var(--selection,#6485e8);stroke-width:1;pointer-events:none}.path-hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:8;max-width:95%;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--text);box-shadow:0 2px 8px #0003;font-size:11px}.path-hint button{padding:4px 7px;border:1px solid var(--border-strong);white-space:nowrap}
-</style>
+.gradient-axis{stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 1px #000);pointer-events:none}.gradient-stop-dot{stroke:#fff;stroke-width:1;pointer-events:none}.gradient-handle{stroke:#1f75db;stroke-width:2;fill:white;cursor:grab}</style>
