@@ -34,8 +34,8 @@ it('migrates a genuine M0 native recovery archive after verifying its original h
   const original=new Uint8Array(readFileSync(new URL('../../../tests/fixtures/m0-native-recovery.exdesign',import.meta.url)));
   expect(await sha256(original)).toBe('fc6616dd7cc79387fa667ac48eef4e15aa6f51a5bf7396e6909253de99c2adc7');
   const files=unzipSync(original),legacy=JSON.parse(new TextDecoder().decode(files['document.json']));validateLegacyDocument(legacy);
-  const loaded=await decodeDocument(original);expect(loaded.document.schemaVersion).toBe(5);expect(loaded.document.nodes[loaded.document.pageIds[0]].guides).toEqual([]);expect(()=>validateLegacyDocument(loaded.document)).toThrow(/version/);
+  const loaded=await decodeDocument(original);expect(loaded.document.schemaVersion).toBe(6);expect(loaded.document.nodes[loaded.document.pageIds[0]].guides).toEqual([]);expect(()=>validateLegacyDocument(loaded.document)).toThrow(/version/);
   for(const [id,bytes]of loaded.assets){const resource=Object.entries(files).find(([path])=>path.includes(id))!;expect(bytes).toEqual(resource[1]);}
-  const saved=unzipSync(await encodeDocument(loaded.document,loaded.assets)),manifest=JSON.parse(new TextDecoder().decode(saved['manifest.json']));expect(manifest.version).toBe(1);expect(JSON.parse(new TextDecoder().decode(saved['document.json'])).schemaVersion).toBe(5);
+  const saved=unzipSync(await encodeDocument(loaded.document,loaded.assets)),manifest=JSON.parse(new TextDecoder().decode(saved['manifest.json']));expect(manifest.version).toBe(1);expect(JSON.parse(new TextDecoder().decode(saved['document.json'])).schemaVersion).toBe(6);
   const corrupt=unzipSync(original);corrupt['document.json']=strToU8(JSON.stringify({...legacy,schemaVersion:2}));await expect(decodeDocument(zipSync(corrupt))).rejects.toThrow(/Document checksum/);
 });

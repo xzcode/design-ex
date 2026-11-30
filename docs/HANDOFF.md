@@ -1,9 +1,21 @@
 # Design EX handoff
 
-Milestone: M5 document-local design systems. Branch: milestone/m5-design-systems.
-Version: 0.6.0-alpha.1. Date: 2026-11-30.
-Based on M4 e77ae1a. Separate review; no merge/release of earlier milestones.
-See [M5 contract](milestones/M5_PLAN.md) and [M5 acceptance](milestones/M5_ACCEPTANCE.md).
+Milestone: M6 interactive prototypes. Branch: milestone/m6-prototype.
+Version: 0.7.0-alpha.1. Date: 2026-11-30.
+Based on M5 d9932218. Separate review; no merge/release of earlier milestones.
+See [M6 contract](milestones/M6_PLAN.md) and [M6 acceptance](milestones/M6_ACCEPTANCE.md).
+
+## M6 contract
+
+Schema 6 adds an optional document-local prototype graph. Top-level frames are
+screens; source layers are within a screen. Click/tap, hover and frame delay
+trigger navigation/back; instant, dissolve and slide transitions use bounded
+durations. Editor commands validate and freeze the graph, preserve it in history,
+prune invalid references after structural changes and remap duplicated links.
+Clipboard/SVG remain detached artwork. Preview uses a separate session and
+a clipped rendering snapshot; never changes editor selection, design or undo.
+Inspect exposes resolved geometry and CSS/JSON snippets, not a website generator.
+See M6 plan for detailed scope and limits. Prior native and raster gates remain.
 
 ## M5 contract
 
@@ -161,17 +173,18 @@ cargo fmt --all -- --check
 pnpm desktop:dev
 ```
 
-The Desktop build workflow runs on M0/M1/M2/M3/M4/M5 feature-branch pushes or manual dispatch.
+The Desktop build workflow runs on M0/M1/M2/M3/M4/M5/M6 feature-branch pushes or manual dispatch.
 It creates Windows x64 EXE/MSI, macOS ARM64/Intel DMG and Linux x64 DEB/AppImage
 artifacts, plus native Linux and Mac ARM64 evidence. No public release is created.
-MSI numeric version `0.6.0.1` maps to application version `0.6.0-alpha.1`.
+MSI numeric version `0.7.0.1` maps to application version `0.7.0-alpha.1`.
 Keep exact JS/Rust clipboard-manager versions aligned at 2.5.0 and preserve the
 existing Tauri 2.12 framework line; the clipboard capability grants only text read
 and text write.
 
 ## Next phase
 
-M6: interactive prototypes, frame navigation, triggers, transitions and inspect
-mode. Specify persisted interaction graph, safe preview runtime and export/inspect
-contracts without mutating the authoritative document in preview. Retain component
-and style synchronization, layout and history.
+M7: tiled raster storage, editable pixel layers, brush/eraser gestures and
+selection operations. Specify tile ownership, bounded memory, atomic stroke
+history and persistence before adding filters or nondestructive photo effects.
+Reproduce and resolve the historical 8192 px transparent-background regression
+as part of raster validation. Preserve existing vector and prototype behavior.

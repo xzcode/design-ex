@@ -8,10 +8,18 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 共用的文档、命令和渲染基础上加入日常矢量排版与组织能力，核心编辑无需账号、服务端
 或运行时 CDN。
 
-> **M5 预览版 · 0.6.0-alpha.1。** 详见 [M5 验收记录](docs/milestones/M5_ACCEPTANCE.md)。
-> [M4](docs/milestones/M4_ACCEPTANCE.md)、[M3](docs/milestones/M3_ACCEPTANCE.md)、
+> **M6 预览版 · 0.7.0-alpha.1。** 详见 [M6 验收记录](docs/milestones/M6_ACCEPTANCE.md)。
+> [M5](docs/milestones/M5_ACCEPTANCE.md)、[M4](docs/milestones/M4_ACCEPTANCE.md)、[M3](docs/milestones/M3_ACCEPTANCE.md)、
 > [M2](docs/milestones/M2_ACCEPTANCE.md)、[M1](docs/milestones/M1_ACCEPTANCE.md)
 > 与 [M0](docs/milestones/M0_ACCEPTANCE.md) 保留历史证据。
+
+## M6 新增能力
+
+- 在画布上拖动图层连接点至其他顶级画板，建立原型交互。
+- 支持点击/轻触、悬停及画板延时触发；跳转、返回、立即切换、淡入及滑入转场。
+- 从起始画板或指定画板演示，支持返回、重新开始；预览不改变文档与撤销历史。
+- 检查实际几何与样式属性，复制 CSS 片段及 JSON。
+- 文档结构 6，从结构 1–5 严格迁移；连接感知的复制、删除及撤销/重做，无新增运行时依赖。
 
 ## M5 新增能力
 

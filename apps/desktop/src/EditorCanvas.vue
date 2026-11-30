@@ -3,7 +3,7 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } 
 import { useI18n } from 'vue-i18n';
 import { Editor } from '@design-ex/editor-core';
 import { initRenderer, type Renderer } from '@design-ex/render-engine';
-import { applyMatrix, invert, multiply, worldMatrix, nodeBounds, documentBounds, localBounds, boundsCorners, unionBounds, topLevelSelection, descendants, boxSelect, hitTest, effectiveState, identity, drawBounds, shapeGeometry, collectSnapTargets, snapPoint, snapBounds, editableContours, mapContours, serializePath, pathPatch, moveAnchor, moveControl, setAnchorMode, splitSegment, nearestSegment, pathKinds, isFlowChild, layoutBox } from '@design-ex/document-model';
+import { applyMatrix, invert, multiply, worldMatrix, nodeBounds, documentBounds, localBounds, boundsCorners, unionBounds, topLevelSelection, descendants, boxSelect, hitTest, effectiveState, identity, drawBounds, shapeGeometry, collectSnapTargets, snapPoint, snapBounds, editableContours, mapContours, serializePath, pathPatch, moveAnchor, moveControl, setAnchorMode, splitSegment, nearestSegment, pathKinds, isFlowChild, layoutBox, screenFrame, containingScreen, playableScreen, containsPoint } from '@design-ex/document-model';
 import type { Point, Matrix, SceneNode, Bounds, NodeKind, ShapeTool, SnapTargets, SnapLine, SnapAxis, Anchor, Contour, PathAddress, BooleanOperation, FillGradient } from '@design-ex/document-model';
 
 export type Tool = 'select' | 'frame' | 'rectangle' | 'ellipse' | 'path' | 'text' | 'hand' | 'line' | 'arrow' | 'triangle' | 'polygon' | 'star' | 'pen' | 'nodes' | 'gradient';
@@ -12,9 +12,9 @@ const props = withDefaults(defineProps<{
  editor: Editor; revision: number; tool: Tool; theme: string; backend: 'auto' | 'gpu' | 'cpu'; busy: boolean;
  showRulers?: boolean; showGuides?: boolean; showGrid?: boolean; snapEnabled?: boolean;
  snapObjects?: boolean; snapGuides?: boolean; snapGrid?: boolean; guidesLocked?: boolean;
- polygonSides?: number; starPoints?: number;
+ polygonSides?: number; starPoints?: number; prototypeMode?:boolean;
 }>(), { showRulers: true, showGuides: true, showGrid: true, snapEnabled: true, snapObjects: true, snapGuides: true, snapGrid: false, guidesLocked: false, polygonSides: 6, starPoints: 5 });
-const emit = defineEmits<{ tool: [Tool]; zoom: [number]; status: [Record<string, unknown>]; drop: [File[]]; select: [string[]]; editText: [string]; contextmenu: [CanvasContextMenu]; error: [string] }>();
+const emit = defineEmits<{ tool: [Tool]; zoom: [number]; status: [Record<string, unknown>]; drop: [File[]]; select: [string[]]; editText: [string]; contextmenu: [CanvasContextMenu]; prototypeLink:[source:string,target:string]; error: [string] }>();
 const { t } = useI18n();
 const wrapper = ref<HTMLElement>(), canvas = ref<HTMLCanvasElement>();
 const viewport = reactive({ x: 80, y: 80, zoom: 1 }), size = reactive({ width: 1, height: 1 });
@@ -197,6 +197,37 @@ const rotatePoint = computed(() => {
  const x = (p[0].x + p[1].x) / 2, y = (p[0].y + p[1].y) / 2, dx = p[1].x - p[0].x, dy = p[1].y - p[0].y, length = Math.hypot(dx, dy) || 1;
  return { x: x + dy / length * 28, y: y - dx / length * 28, base: { x, y } };
 });
+const prototypeDrag=ref<{sourceId:string;pointerId:number;start:Point;end:Point}|null>(null);
+const connectorSource=computed(()=>{
+ if(!props.prototypeMode||props.tool!=='select'||selected.value.length!==1)return null;
+ const id=selected.value[0];return containingScreen(doc.value,id)?id:null;
+});
+function connectorPoint(id:string,side:'left'|'right'):Point{
+ const b=nodeBounds(doc.value,id);return screen({x:side==='right'?b.x+b.width:b.x,y:b.y+b.height/2});
+}
+function connectionPath(a:Point,b:Point){const bend=Math.max(38,Math.abs(b.x-a.x)*.48);return 'M '+a.x+' '+a.y+' C '+(a.x+bend)+' '+a.y+' '+(b.x-bend)+' '+b.y+' '+b.x+' '+b.y;}
+const prototypeLines=computed(()=>{
+ if(!props.prototypeMode)return [];
+ const page=props.editor.pageId;
+ return (doc.value.prototype?.interactions??[]).filter(e=>e.targetId&&screenFrame(doc.value,e.targetId)?.parentId===page&&containingScreen(doc.value,e.sourceId)?.parentId===page&&effectiveState(doc.value,e.sourceId).visible&&effectiveState(doc.value,e.targetId).visible).map(e=>({id:e.id,sourceId:e.sourceId,d:connectionPath(connectorPoint(e.sourceId,'right'),connectorPoint(e.targetId!,'left'))}));
+});
+const connectorHandle=computed(()=>connectorSource.value?{...connectorPoint(connectorSource.value,'right'),x:connectorPoint(connectorSource.value,'right').x+14}:null);
+function beginPrototypeLink(e:PointerEvent){
+ const sourceId=connectorSource.value,start=connectorHandle.value;
+ if(!sourceId||!start||props.busy||e.button!==0)return;
+ e.preventDefault();e.stopPropagation();(e.currentTarget as Element).setPointerCapture(e.pointerId);
+ prototypeDrag.value={sourceId,pointerId:e.pointerId,start,end:eventPoint(e)};
+}
+function movePrototypeLink(e:PointerEvent){if(prototypeDrag.value?.pointerId===e.pointerId)prototypeDrag.value={...prototypeDrag.value,end:eventPoint(e)};}
+function endPrototypeLink(e:PointerEvent){
+ const d=prototypeDrag.value;prototypeDrag.value=null;if(!d||d.pointerId!==e.pointerId)return;
+ const point=world(eventPoint(e)),source=containingScreen(doc.value,d.sourceId);
+ const target=[...(doc.value.nodes[props.editor.pageId]?.children??[])].reverse().find(id=>{
+  const n=screenFrame(doc.value,id);return !!n&&n.id!==source?.id&&playableScreen(doc.value,n.id)&&containsPoint({x:0,y:0,width:n.width,height:n.height},applyMatrix(invert(worldMatrix(doc.value,id)),point));
+ });
+ if(target)emit('prototypeLink',d.sourceId,target);
+}
+watch(()=>[props.prototypeMode,props.busy,props.editor.pageId],()=>{prototypeDrag.value=null;});
 const labels = computed(() => doc.value.nodes[props.editor.pageId]?.children.map(id => doc.value.nodes[id]).filter(n => n.type === 'frame' && n.visible).map(n => ({ id: n.id, name: n.name, p: screen(applyMatrix(worldMatrix(doc.value, n.id), { x: 0, y: 0 })) })) ?? []);
 const guideViews = computed(() => pageGuides.value.map(g => ({ ...g, pixel: (g.axis === 'x' ? viewport.x : viewport.y) + g.position * viewport.zoom })));
 const guideLabel = computed(() => guideViews.value.find(g => g.id === (activeGuide.value ?? hoveredGuide.value)));
@@ -462,6 +493,7 @@ function pointerUp(e: PointerEvent) {
  } catch (error) { operationFailed(error); }
 }
 function cancel() {
+ prototypeDrag.value=null;
  cancelGradient();
  cancelPathDrag();penDraft.value=null;
  const pointerId = drag?.pointerId;
@@ -514,6 +546,8 @@ function wheel(e: WheelEvent) {
  else zoomTo(viewport.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.008 : 0.0015)), eventPoint(e));
 }
 function keyDown(e: KeyboardEvent) {
+ if(props.busy)return;
+ if(e.key==='Escape'&&prototypeDrag.value){e.preventDefault();prototypeDrag.value=null;return;}
  const target = e.target instanceof Element ? e.target : null;
  if (target?.closest('input,textarea,select,[contenteditable=true]')) return;
  if (e.code === 'Space' && !target?.closest('button,a[href],summary,[role=button],[role=menuitem],[role=menuitemcheckbox],[role=tab]')) { e.preventDefault(); space.value = true; }
@@ -525,7 +559,7 @@ function keyDown(e: KeyboardEvent) {
  if ((e.key === 'Delete' || e.key === 'Backspace') && activeGuide.value && !props.busy && !props.guidesLocked) { e.preventDefault(); e.stopImmediatePropagation(); deleteGuide(); }
 }
 function keyUp(e: KeyboardEvent) { if (e.code === 'Space') space.value = false; }
-function blur() { space.value = false; if(drag||pathDrag||gradientDrag)cancel(); }
+function blur() { space.value = false; if(drag||pathDrag||gradientDrag||prototypeDrag.value)cancel(); }
 watch(() => [props.revision, props.theme, props.showGrid], schedule);
 watch(() => props.backend, () => { if (canvas.value) void initialize(); });
 watch(() => props.tool, () => { if (drag||pathDrag||gradientDrag||penDraft.value) cancel();pathAnchor.value=null; });
@@ -548,6 +582,11 @@ defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => r
   @dblclick="doubleClick" @wheel="wheel" @dragover.prevent @drop.prevent="emit('drop', Array.from($event.dataTransfer?.files ?? []))" @contextmenu="contextMenu($event)">
   <canvas ref="canvas" class="artwork-canvas" data-testid="artwork-canvas" :aria-label="t('design')" />
   <svg class="canvas-overlay" :width="size.width" :height="size.height" :viewBox="`0 0 ${size.width} ${size.height}`">
+   <defs v-if="prototypeMode"><marker id="prototype-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M 0 0 L 6 3 L 0 6 Z" fill="#448ff0"/></marker></defs>
+   <g v-if="prototypeMode" class="prototype-canvas-connections" data-testid="prototype-canvas-connections">
+    <path v-for="edge in prototypeLines" :key="edge.id" :d="edge.d" :class="{'prototype-connection-active':selected.includes(edge.sourceId)}" class="prototype-wire" marker-end="url(#prototype-arrow)" :data-testid="'prototype-wire-'+edge.id"/>
+    <path v-if="prototypeDrag" :d="connectionPath(prototypeDrag.start,prototypeDrag.end)" class="prototype-wire prototype-connection-active" marker-end="url(#prototype-arrow)"/>
+   </g>
    <polygon v-if="groupOutline" :points="groupOutline.map(p => `${p.x},${p.y}`).join(' ')" class="editing-group-outline" />
    <text v-for="label in labels" :key="label.id" :x="label.p.x" :y="label.p.y - 10" class="frame-label" @pointerdown.stop="startFrameDrag($event, label.id)">{{ label.name }}</text>
    <g v-if="showGuides" class="page-guides">
@@ -564,6 +603,7 @@ defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => r
     <circle v-if="rotatePoint" :cx="rotatePoint.x" :cy="rotatePoint.y" r="4.5" class="transform-handle rotation-handle" data-testid="rotate-handle" @pointerdown.stop="startHandle($event, 'rotate')" />
     <rect v-for="(p, i) in selectionFrame.points" :key="i" :x="p.x - 4" :y="p.y - 4" width="8" height="8" class="transform-handle" :style="{ cursor: i % 2 ? 'nesw-resize' : 'nwse-resize' }" :data-testid="`resize-handle-${i}`" @pointerdown.stop="startHandle($event, 'resize', i)" />
    </template>
+   <circle v-if="connectorHandle" :cx="connectorHandle.x" :cy="connectorHandle.y" r="6" class="prototype-connector" data-testid="prototype-connector" :aria-label="t('prototypeDestination')" @pointerdown.stop="beginPrototypeLink" @pointermove.stop="movePrototypeLink" @pointerup.stop="endPrototypeLink" @pointercancel.stop="prototypeDrag=null" @lostpointercapture.stop="prototypeDrag=null"/>
    <template v-if="tool==='pen'&&penDraft">
     <path :d="penOverlay" class="path-edit-outline" data-testid="pen-preview"/>
     <g v-for="(a,i) in penAnchors" :key="i">
@@ -621,4 +661,5 @@ defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => r
 <style scoped>
 .canvas-ruler{position:absolute;z-index:9;background:var(--panel);color:var(--muted);touch-action:none;user-select:none}.canvas-ruler line{stroke:var(--border-strong);stroke-width:1}.canvas-ruler text{fill:currentColor;font-size:9px;font-family:var(--font-mono);pointer-events:none}.horizontal-ruler{top:0;left:0;border-bottom:1px solid var(--border);cursor:ns-resize}.vertical-ruler{top:0;left:0;border-right:1px solid var(--border);cursor:ew-resize}.ruler-corner{position:absolute;top:0;left:0;width:22px;height:22px;background:var(--panel);z-index:10;border-right:1px solid var(--border);border-bottom:1px solid var(--border)}.page-guide{stroke:#25a9c1;stroke-width:1;fill:none;pointer-events:none;vector-effect:non-scaling-stroke}.page-guide.active{stroke:#56d8ed}.page-guide.locked{stroke-dasharray:5 3;opacity:.7}.page-guide.removing{stroke:var(--danger);stroke-dasharray:4 3}.guide-hit{stroke:transparent;stroke-width:10;fill:none}.snap-line{stroke:#e16d99;stroke-width:1;stroke-dasharray:3 2;pointer-events:none;vector-effect:non-scaling-stroke}.member-outline{opacity:.5}.editing-group-outline{stroke:var(--accent);stroke-dasharray:5 4;stroke-width:1;fill:none;opacity:.5;pointer-events:none}.guide-coordinate{position:absolute;z-index:8;background:#164c57;color:#dcfaff;border-radius:3px;padding:3px 5px;font:10px var(--font-mono);pointer-events:none;white-space:nowrap}.guide-coordinate.removing{background:var(--danger);color:#fff}.group-exit{position:absolute;z-index:8;padding:5px 8px;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--panel);border:1px solid var(--border);box-shadow:0 2px 5px #0002;font-size:10px}
 .path-edit-outline{fill:none;stroke:var(--selection,#6485e8);stroke-width:1.5;pointer-events:none;vector-effect:non-scaling-stroke}.path-anchor,.path-control{fill:var(--panel);stroke:var(--selection,#6485e8);stroke-width:1.5;pointer-events:none}.path-anchor.chosen{fill:var(--selection,#6485e8);stroke:var(--panel)}.path-anchor.interactive,.path-control.interactive{pointer-events:all;cursor:crosshair}.path-control-line{stroke:var(--selection,#6485e8);stroke-width:1;pointer-events:none}.path-hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:8;max-width:95%;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--text);box-shadow:0 2px 8px #0003;font-size:11px}.path-hint button{padding:4px 7px;border:1px solid var(--border-strong);white-space:nowrap}
-.gradient-axis{stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 1px #000);pointer-events:none}.gradient-stop-dot{stroke:#fff;stroke-width:1;pointer-events:none}.gradient-handle{stroke:#1f75db;stroke-width:2;fill:white;cursor:grab}.layout-padding-outline{fill:none;stroke:#26b9a1;stroke-width:1;stroke-dasharray:5 3;pointer-events:none;vector-effect:non-scaling-stroke}.layout-insertion-line{fill:#26b9a1;pointer-events:none}</style>
+.gradient-axis{stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 1px #000);pointer-events:none}.gradient-stop-dot{stroke:#fff;stroke-width:1;pointer-events:none}.gradient-handle{stroke:#1f75db;stroke-width:2;fill:white;cursor:grab}.layout-padding-outline{fill:none;stroke:#26b9a1;stroke-width:1;stroke-dasharray:5 3;pointer-events:none;vector-effect:non-scaling-stroke}.layout-insertion-line{fill:#26b9a1;pointer-events:none}.prototype-wire{fill:none;stroke:#448ff0;stroke-width:1.75;opacity:.62;pointer-events:none}.prototype-connection-active{stroke-width:2.5;opacity:1}.prototype-connector{fill:#448ff0;stroke:var(--panel);stroke-width:1.5;pointer-events:all;cursor:crosshair}
+</style>
