@@ -1,0 +1,41 @@
+{
+  "name": "design-ex",
+  "version": "0.1.0-alpha.1",
+  "private": true,
+  "description": "Local-first graphics and UI design studio \u2014 M0 foundation",
+  "type": "module",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "pnpm --dir apps/desktop dev",
+    "build": "pnpm typecheck && pnpm --dir apps/desktop build",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "check": "pnpm test && pnpm build",
+    "desktop:dev": "pnpm --dir apps/desktop tauri dev",
+    "desktop:build": "pnpm --dir apps/desktop tauri build",
+    "benchmark": "node benchmarks/renderer.mjs"
+  },
+  "dependencies": {
+    "@lucide/vue": "^1.83.0",
+    "@tauri-apps/api": "^2.12.5",
+    "canvaskit-wasm": "0.42.0",
+    "fflate": "^0.8.2",
+    "vue": "3.5.46",
+    "vue-i18n": "^11.4.24"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "@tauri-apps/cli": "2.12.6",
+    "@types/node": "^24.0.0",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "typescript": "^5.9.3",
+    "vite": "8.4.0",
+    "vitest": "5.1.2",
+    "vue-tsc": "^3.1.0"
+  }
+}

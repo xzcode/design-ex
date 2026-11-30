@@ -1,0 +1,12 @@
+{
+  "name": "@design-ex/desktop",
+  "version": "0.1.0-alpha.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node ../../scripts/prepare-assets.mjs && vite --host 127.0.0.1 --port 1420 --strictPort",
+    "build": "node ../../scripts/prepare-assets.mjs && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 1420 --strictPort",
+    "tauri": "tauri"
+  }
+}

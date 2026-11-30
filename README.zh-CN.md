@@ -1,0 +1,96 @@
+# Design EX
+
+**本地优先的图形与 UI 设计软件。**
+
+[English](README.md) · 简体中文
+
+Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M0 建立
+矢量设计与后续位图编辑共用的文档、命令和渲染基础，核心编辑无需账号、服务端
+或运行时 CDN。
+
+> **当前是 M0 技术预览。** 本阶段不表示已经兼容 Photoshop 或 Figma。
+> 各平台构建、原生运行和真实渲染情况分别记录在
+> [M0 验收记录](docs/milestones/M0_ACCEPTANCE.md)。
+
+## 已实现的基础能力
+
+- 图层、属性、工具、缩放和平移组成的编辑工作台。
+- 同一文档内的画板、分组、矩形、椭圆、路径、文字、PNG/JPEG 图片及最小位图资源节点。
+- 仿射变换、显示/锁定、填充/描边、透明度及基础混合模式。
+- 命令与手势事务、撤销/重做、保存版本追踪。
+- `.exdesign` ZIP 文件、资源校验、验证后重新打开。
+- 使用同一场景渲染器导出 PNG，排除网格及选择框。
+- 本地打包 WASM 和字体、软件渲染回退及诊断信息。
+- 原生文件对话框、精确路径授权、原子保存、外部修改检测及恢复快照。
+- 纯黑、灰色、白色、柔和白主题，以及可持久化的语言和面板设置。
+
+功能实现与验证结果分别记录；不能用浏览器测试通过代替原生桌面运行验收。
+
+## 开发运行
+
+使用 Node 24（最低 22.12）、`package.json` 固定的 pnpm 版本。桌面开发还需要
+Rust stable ≥1.90，以及对应系统的
+[Tauri 依赖](https://v2.tauri.app/start/prerequisites/)。
+
+```sh
+corepack enable
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+浏览器开发工作台：`http://127.0.0.1:1420`。启动原生桌面程序：
+
+```sh
+pnpm desktop:dev
+```
+
+依赖在安装阶段下载；构建产物包含离线所需的 WASM 和字体。字体来源与许可证
+保存在 `assets/fonts/`。
+
+## 验证与打包
+
+```sh
+pnpm check
+pnpm exec playwright install chromium
+pnpm test:e2e
+cargo test --locked -p design-ex-native-services
+cargo fmt --all -- --check
+pnpm desktop:build
+```
+
+**CI** 工作流执行便携代码与原生持久化检查。手动运行 **Desktop build** 可构建
+Windows x64、macOS ARM64/Intel 和 Linux x64 安装包，产物保存为工作流附件，
+不会自动发布 Release。构建通过、原生启动、GPU 加速、签名和干净系统安装是
+不同的验收项。
+
+## 架构
+
+| 目录 | 职责 |
+|---|---|
+| `packages/document-model` | 文档结构、验证、坐标与命中检测 |
+| `packages/editor-core` | 命令、事务、历史记录 |
+| `packages/file-format` | EXDESIGN 容器与资源验证 |
+| `packages/render-engine` | 只读 CanvasKit 渲染与导出 |
+| `apps/desktop` | Vue 工作台和 Tauri 宿主 |
+| `crates/native-services` | 有边界的原子文件读写与恢复 |
+
+TypeScript 编辑器是唯一文档数据源；Vue 负责界面，Rust 负责原生文件操作。
+高频鼠标事件不通过原生 IPC 往返。
+
+## 后续阶段
+
+M1–M3 完善矢量工具、路径、排版和 SVG 交换；后续逐步加入自动布局、组件、
+原型、专业位图处理、格式兼容、游戏资源、插件/MCP 和多人协作。
+PSD、CMYK/高色深以及实时协作不属于 M0。
+
+详见 [开发路线](docs/milestones/ROADMAP.md)、
+[产品规范](docs/specifications/PRODUCT_SPEC.md)、
+[架构](docs/architecture/ARCHITECTURE.md)、
+[文件格式](docs/specifications/FILE_FORMAT.md)、
+[交接文档](docs/HANDOFF.md) 与 [贡献规范](CONTRIBUTING.md)。
+
+## 许可证与品牌
+
+项目采用 [Apache-2.0](LICENSE)，第三方依赖保留各自许可证，见
+[第三方声明](THIRD_PARTY_NOTICES.md)。当前打包图标只是中性开发占位，正式发布前
+需要导入已确认的 EX 品牌资源，不将占位图标视为新的系列设计。
