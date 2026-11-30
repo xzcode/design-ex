@@ -141,7 +141,13 @@ class Driver:
     def count(self, selector):
         return self.script("return document.querySelectorAll(arguments[0]).length", selector)
 
+    def reveal(self, selector):
+        # WebKit's Element Click does not reliably scroll nested inspector panels.
+        # Scroll the real control into view, then retain WebDriver click/key input.
+        self.script("document.querySelector(arguments[0]).scrollIntoView({block:'center',inline:'nearest'})", selector)
+
     def click(self, selector):
+        self.reveal(selector)
         self.call("POST", f"/element/{self.element(selector)}/click", {})
 
     def edit_action(self, action):
@@ -149,6 +155,7 @@ class Driver:
         self.click(f'[data-testid="action-{action}"]')
 
     def fill(self, selector, value):
+        self.reveal(selector)
         element = self.element(selector)
         self.call("POST", f"/element/{element}/click", {})
         # WebKitGTK does not reliably release Control at an embedded NULL in

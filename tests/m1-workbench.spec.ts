@@ -100,7 +100,9 @@ test('genuine M0 native file migrates, guides round-trip, and editing overlays n
  await page.getByTestId('lock-guides').click();await expect(page.getByTestId('guide-position').first()).toBeDisabled();await expect(page.getByTestId('clear-guides')).toBeDisabled();await page.getByTestId('lock-guides').click();
  const download=page.waitForEvent('download');await page.getByTestId('save').click();const file=await download,bytes=await readFile((await file.path())!);const zip=unzipSync(bytes),saved=JSON.parse(strFromU8(zip['document.json'])),manifest=JSON.parse(strFromU8(zip['manifest.json']));expect(saved).toEqual(snapshot.document);expect(manifest.version).toBe(1);
  await page.getByTestId('file-menu').click();await page.getByTestId('new-document').click();await page.getByTestId('document-file-input').setInputFiles({name:'m1-guides.exdesign',mimeType:'application/octet-stream',buffer:bytes});
- expect((await state(page)).document).toEqual(snapshot.document);expect(await page.evaluate(()=>[...(window as any).__DESIGN_EX__.editor.assets.entries()].map(([id,bytes]:any)=>[id,Array.from(bytes)]))).toEqual(originalAssets);
+ // File selection starts asynchronous archive/hash validation; wait for its
+ // atomic document replacement before comparing every field and resource.
+ await expect.poll(async()=>(await state(page)).document).toEqual(snapshot.document);expect(await page.evaluate(()=>[...(window as any).__DESIGN_EX__.editor.assets.entries()].map(([id,bytes]:any)=>[id,Array.from(bytes)]))).toEqual(originalAssets);
  expect(await pixels()).toEqual(beforeExport);
 });
 
