@@ -173,3 +173,18 @@ validated before the document becomes authoritative. No scripts or URLs.
 M6 accepts and strictly migrates schemas 1–5; older readers reject schema 6.
 The ZIP container and asset manifest remain unchanged. Preview history is
 transient, never serialized. See milestones/M6_PLAN.md.
+
+
+## Schema 7: editable sparse pixel layers
+
+Raster nodes either retain their legacy assetId or contain raster:
+{pixelWidth, pixelHeight, tiles}. Tile keys are canonical "column,row" zero-based
+coordinates on a fixed 256 × 256 grid. Edge tile dimensions match the remaining
+pixel extent. Tile values reference PNG asset descriptors and ZIP image entries.
+A missing tile means fully transparent pixels. Editable tiles are canonical
+8-bit RGBA, filter-0 PNGs with bounded zlib expansion, verified chunk CRCs,
+dimensions and SHA-256. Content-identical tiles may share a resource ID.
+No new ZIP entries or manifest version are necessary. The document metadata,
+immutable PNG bytes and references are validated before accepting a load.
+Selection masks, draft strokes and preview state are not serialized. Schemas
+1–6 are strictly validated before migration, and earlier readers reject 7.

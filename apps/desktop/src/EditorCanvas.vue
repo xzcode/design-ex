@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Editor } from '@design-ex/editor-core';
+import { Editor, RasterDraft } from '@design-ex/editor-core';
+import { selectionBounds, selectionContains, translateSelection, type BrushSettings, type PixelSelection, type RasterPreview } from '@design-ex/document-model';
+import type { PixelTool } from './RasterPanel.vue';
 import { initRenderer, type Renderer } from '@design-ex/render-engine';
 import { applyMatrix, invert, multiply, worldMatrix, nodeBounds, documentBounds, localBounds, boundsCorners, unionBounds, topLevelSelection, descendants, boxSelect, hitTest, effectiveState, identity, drawBounds, shapeGeometry, collectSnapTargets, snapPoint, snapBounds, editableContours, mapContours, serializePath, pathPatch, moveAnchor, moveControl, setAnchorMode, splitSegment, nearestSegment, pathKinds, isFlowChild, layoutBox, screenFrame, containingScreen, playableScreen, containsPoint } from '@design-ex/document-model';
 import type { Point, Matrix, SceneNode, Bounds, NodeKind, ShapeTool, SnapTargets, SnapLine, SnapAxis, Anchor, Contour, PathAddress, BooleanOperation, FillGradient } from '@design-ex/document-model';
@@ -12,9 +14,9 @@ const props = withDefaults(defineProps<{
  editor: Editor; revision: number; tool: Tool; theme: string; backend: 'auto' | 'gpu' | 'cpu'; busy: boolean;
  showRulers?: boolean; showGuides?: boolean; showGrid?: boolean; snapEnabled?: boolean;
  snapObjects?: boolean; snapGuides?: boolean; snapGrid?: boolean; guidesLocked?: boolean;
- polygonSides?: number; starPoints?: number; prototypeMode?:boolean;
+ polygonSides?: number; starPoints?: number; prototypeMode?:boolean; pixelMode?:boolean; pixelTool?:PixelTool; brush?:BrushSettings;
 }>(), { showRulers: true, showGuides: true, showGrid: true, snapEnabled: true, snapObjects: true, snapGuides: true, snapGrid: false, guidesLocked: false, polygonSides: 6, starPoints: 5 });
-const emit = defineEmits<{ tool: [Tool]; zoom: [number]; status: [Record<string, unknown>]; drop: [File[]]; select: [string[]]; editText: [string]; contextmenu: [CanvasContextMenu]; prototypeLink:[source:string,target:string]; error: [string] }>();
+const emit = defineEmits<{ tool: [Tool]; zoom: [number]; status: [Record<string, unknown>]; drop: [File[]]; select: [string[]]; editText: [string]; contextmenu: [CanvasContextMenu]; prototypeLink:[source:string,target:string]; pixelSelection:[selection:PixelSelection|null]; pixelBusy:[busy:boolean]; error: [string] }>();
 const { t } = useI18n();
 const wrapper = ref<HTMLElement>(), canvas = ref<HTMLCanvasElement>();
 const viewport = reactive({ x: 80, y: 80, zoom: 1 }), size = reactive({ width: 1, height: 1 });
@@ -228,6 +230,111 @@ function endPrototypeLink(e:PointerEvent){
  if(target)emit('prototypeLink',d.sourceId,target);
 }
 watch(()=>[props.prototypeMode,props.busy,props.editor.pageId],()=>{prototypeDrag.value=null;});
+// Pixel gestures operate on intrinsic pixel coordinates, independent of scene scale/rotation.
+const pixelNode=computed(()=>{props.revision;const n=props.editor.selection.length===1?doc.value.nodes[props.editor.selection[0]]:undefined;return props.pixelMode&&n?.raster&&n.width>0&&n.height>0&&!effectiveState(doc.value,n.id).locked&&effectiveState(doc.value,n.id).visible?n:undefined;});
+const pixelSelection=ref<PixelSelection|null>(null),pixelCursor=ref<Point|null>(null);
+const selectionPreview=ref<PixelSelection|null>(null);
+let rasterPreview:RasterPreview|undefined,rasterPending=false;
+type PixelGesture={id:string;pointerId:number;revision:number;start:Point;last:Point;kind:'paint'|'rectangle'|'ellipse'|'lasso'|'move';draft?:RasterDraft;brush?:BrushSettings;initialSelection?:PixelSelection|null;points?:Point[]};
+let pixelGesture:PixelGesture|null=null;
+function setPixelSelection(s:PixelSelection|null){pixelSelection.value=s;emit('pixelSelection',s);}
+function pixelPoint(n:SceneNode,p:Point):Point{
+ const local=applyMatrix(invert(worldMatrix(doc.value,n.id)),world(p));
+ return {x:local.x*n.raster!.pixelWidth/n.width,y:local.y*n.raster!.pixelHeight/n.height};
+}
+function pixelScreen(n:SceneNode,p:Point):Point{return screen(applyMatrix(worldMatrix(doc.value,n.id),{x:p.x*n.width/n.raster!.pixelWidth,y:p.y*n.height/n.raster!.pixelHeight}));}
+function clampPixel(n:SceneNode,p:Point){return {x:Math.max(0,Math.min(n.raster!.pixelWidth,p.x)),y:Math.max(0,Math.min(n.raster!.pixelHeight,p.y))};}
+function pixelSelectionShape(kind:'rectangle'|'ellipse',a:Point,b:Point):PixelSelection{return {kind,x:Math.floor(Math.min(a.x,b.x)),y:Math.floor(Math.min(a.y,b.y)),width:Math.ceil(Math.max(a.x,b.x))-Math.floor(Math.min(a.x,b.x)),height:Math.ceil(Math.max(a.y,b.y))-Math.floor(Math.min(a.y,b.y))};}
+function pixelShapePoints(n:SceneNode,s:PixelSelection):Point[]{
+ if(s.kind==='lasso')return s.points.map(p=>pixelScreen(n,p));
+ if(s.kind==='rectangle')return boundsCorners(s).map(p=>pixelScreen(n,p));
+ return Array.from({length:64},(_,i)=>{const angle=2*Math.PI*i/64;return pixelScreen(n,{x:s.x+s.width/2+Math.cos(angle)*s.width/2,y:s.y+s.height/2+Math.sin(angle)*s.height/2});});
+}
+const pixelOutline=computed(()=>pixelNode.value&&(selectionPreview.value??pixelSelection.value)?pixelShapePoints(pixelNode.value,(selectionPreview.value??pixelSelection.value)!):[]);
+const pixelLayerOutline=computed(()=>pixelNode.value?boundsCorners({x:0,y:0,width:pixelNode.value.raster!.pixelWidth,height:pixelNode.value.raster!.pixelHeight}).map(p=>pixelScreen(pixelNode.value!,p)):[]);
+const brushOutline=computed(()=>{
+ const n=pixelNode.value,p=pixelCursor.value,b=props.brush;if(!n||!p||!b||!['brush','pencil','eraser'].includes(props.pixelTool??'')||props.busy)return [];
+ return pixelShapePoints(n,{kind:'ellipse',x:p.x-b.size/2,y:p.y-b.size/2,width:b.size,height:b.size});
+});
+watch(()=>[doc.value.id,props.editor.pageId,pixelNode.value?.id,pixelNode.value?.raster?.pixelWidth,pixelNode.value?.raster?.pixelHeight,props.pixelMode].join(':'),()=>{cancelPixel();setPixelSelection(null);pixelCursor.value=null;});
+watch(()=>props.pixelTool,()=>{cancelPixel();pixelCursor.value=null;});
+watch(()=>props.revision,()=>{if(pixelGesture&&pixelGesture.revision!==props.editor.documentRevision)cancelPixel();});
+function cancelPixel(){
+ const g=pixelGesture;pixelGesture=null;selectionPreview.value=null;
+ if(!rasterPending)rasterPreview=undefined;
+ if(g&&wrapper.value?.hasPointerCapture(g.pointerId))wrapper.value.releasePointerCapture(g.pointerId);
+ schedule();
+}
+function pixelDown(e:PointerEvent,p:Point):boolean{
+ if(!props.pixelMode||props.pixelTool==='hand')return false;
+ const n=pixelNode.value,tool=props.pixelTool;
+ if(tool==='select'||!n){const hit=pick(world(p),true);if(hit&&doc.value.nodes[hit]?.raster)select([hit]);return true;}
+ if(!n||!tool)return true;
+ const local=pixelPoint(n,p),r=n.raster!;
+ if(local.x<0||local.y<0||local.x>=r.pixelWidth||local.y>=r.pixelHeight)return true;
+ const start=clampPixel(n,local);
+ if(tool==='brush'||tool==='pencil'||tool==='eraser'){
+  if(!props.brush)return true;
+  const draft=props.editor.rasterDraft(n.id),brush={...props.brush,mode:tool};
+  draft.stroke(start,start,brush,pixelSelection.value);
+  pixelGesture={id:n.id,pointerId:e.pointerId,revision:props.editor.documentRevision,start,last:start,kind:'paint',draft,brush};
+  rasterPreview={nodeId:n.id,data:r,changed:draft.changed};schedule();
+ }else if(tool==='move'){
+  if(!pixelSelection.value||!selectionContains(pixelSelection.value,start.x,start.y))return true;
+  pixelGesture={id:n.id,pointerId:e.pointerId,revision:props.editor.documentRevision,start,last:start,kind:'move',initialSelection:pixelSelection.value};
+ }else{
+  pixelGesture={id:n.id,pointerId:e.pointerId,revision:props.editor.documentRevision,start,last:start,kind:tool,points:tool==='lasso'?[start]:undefined};
+  selectionPreview.value=tool==='lasso'?{kind:'lasso',points:[start]}:pixelSelectionShape(tool,start,start);
+ }
+ return true;
+}
+function pixelMove(e:PointerEvent,p:Point):boolean{
+ if(!props.pixelMode)return false;
+ const n=pixelNode.value;if(n)pixelCursor.value=pixelPoint(n,p);
+ const g=pixelGesture;if(!g)return false;if(g.pointerId!==e.pointerId)return true;
+ if(!n||n.id!==g.id||props.editor.documentRevision!==g.revision){cancelPixel();return true;}
+ const raw=pixelPoint(n,p),current=g.kind==='paint'?raw:clampPixel(n,raw);
+ try{
+  if(g.kind==='paint'){g.draft!.stroke(g.last,current,g.brush!,pixelSelection.value,false);schedule();}
+  else if(g.kind==='lasso'){
+   const points=g.points!;if(Math.hypot(current.x-g.last.x,current.y-g.last.y)>=.75&&points.length<2048)points.push(current);
+   selectionPreview.value={kind:'lasso',points:[...points,current]};
+  }else if(g.kind==='move'){const dx=Math.round(current.x-g.start.x),dy=Math.round(current.y-g.start.y);selectionPreview.value=translateSelection(g.initialSelection!,dx,dy);}
+  else selectionPreview.value=pixelSelectionShape(g.kind,g.start,current);
+  g.last=current;
+ }catch(error){cancelPixel();emit('error',String(error));}
+ return true;
+}
+async function commitPixels(id:string,draft:RasterDraft,revision:number,options:{kind?:'paint'|'copy'|'crop';offset?:Point;name?:string}={}){
+ rasterPending=true;emit('pixelBusy',true);
+ try{await props.editor.commitRasterDraft(id,draft,revision,options);return true;}
+ catch(e){emit('error',String(e));return false;}
+ finally{rasterPending=false;rasterPreview=undefined;emit('pixelBusy',false);schedule();}
+}
+function pixelUp(e:PointerEvent,p:Point):boolean{
+ const g=pixelGesture;if(!g||e.pointerId!==g.pointerId)return false;
+ pixelMove(e,p);if(pixelGesture!==g)return true;
+ pixelGesture=null;if(wrapper.value?.hasPointerCapture(e.pointerId))wrapper.value.releasePointerCapture(e.pointerId);
+ if(g.kind==='paint'){void commitPixels(g.id,g.draft!,g.revision);}
+ else if(g.kind==='move'){const dx=Math.round(g.last.x-g.start.x),dy=Math.round(g.last.y-g.start.y);selectionPreview.value=null;void pixelOperation('move',dx,dy);}
+ else{const s=selectionPreview.value;selectionPreview.value=null;const n=pixelNode.value;if(n&&s){const b=selectionBounds(s,n.raster!);setPixelSelection(b.width&&b.height&&(s.kind!=='lasso'||s.points.length>=3)?s:null);}}
+ return true;
+}
+async function pixelOperation(kind:'clear'|'copy'|'crop'|'select-all'|'deselect'|'move',dx=0,dy=0){
+ const n=pixelNode.value;if(!n||props.busy||rasterPending)return;
+ if(kind==='select-all'){setPixelSelection({kind:'rectangle',x:0,y:0,width:n.raster!.pixelWidth,height:n.raster!.pixelHeight});return;}
+ if(kind==='deselect'){setPixelSelection(null);return;}
+ const s=pixelSelection.value;if(!s)return;
+ cancelPixel();
+ try{
+  const draft=props.editor.rasterDraft(n.id),rev=props.editor.documentRevision;
+  if(kind==='clear'){draft.clearSelection(s);await commitPixels(n.id,draft,rev);}
+  if(kind==='move'){if(!dx&&!dy)return;draft.moveSelection(s,dx,dy);if(await commitPixels(n.id,draft,rev))setPixelSelection(translateSelection(s,dx,dy));}
+  if(kind==='copy'){const copy=draft.copySelection(s);if(await commitPixels(n.id,copy,rev,{kind:'copy',name:n.name+' '+t('duplicate')}))setPixelSelection(null);}
+  if(kind==='crop'){const b=selectionBounds(s,n.raster!);const cropped=draft.copySelection(s,true);if(await commitPixels(n.id,cropped,rev,{kind:'crop',offset:{x:b.x,y:b.y}}))setPixelSelection(null);}
+ }catch(error){emit('error',String(error));}
+}
+function hasPixelGesture(){return !!pixelGesture;}
 const labels = computed(() => doc.value.nodes[props.editor.pageId]?.children.map(id => doc.value.nodes[id]).filter(n => n.type === 'frame' && n.visible).map(n => ({ id: n.id, name: n.name, p: screen(applyMatrix(worldMatrix(doc.value, n.id), { x: 0, y: 0 })) })) ?? []);
 const guideViews = computed(() => pageGuides.value.map(g => ({ ...g, pixel: (g.axis === 'x' ? viewport.x : viewport.y) + g.position * viewport.zoom })));
 const guideLabel = computed(() => guideViews.value.find(g => g.id === (activeGuide.value ?? hoveredGuide.value)));
@@ -251,7 +358,7 @@ function renderFrame() {
  animation = 0; if (!renderer || disposed) return;
  const activeRenderer = renderer, generation = renderGeneration, settling = generation === lastDrawnGeneration;
  try {
-  activeRenderer.render(doc.value, props.editor.assets, viewport, { pageId: props.editor.pageId, background: colors[props.theme], grid: props.showGrid, gridColor: gridColors[props.theme] });
+  activeRenderer.render(doc.value, props.editor.assets, viewport, { pageId: props.editor.pageId, background: colors[props.theme], grid: props.showGrid, gridColor: gridColors[props.theme],rasterPreview });
   lastDrawnGeneration = generation; emit('status', { ...activeRenderer.diagnostics, backend: activeRenderer.backend });
   // The bounded follow-up frame presents the latest on-demand WebKit GPU state.
   // New invalidations coalesce; one unchanged final submission ends the loop.
@@ -317,6 +424,7 @@ function enterGroup(id: string) {
 }
 function exitGroup() { const id = editingGroup.value; editingGroup.value = null; if (id && doc.value.nodes[id]) select([id]); }
 function doubleClick(e: MouseEvent) {
+ if(props.pixelMode)return;
  if(props.tool==='nodes'&&!props.busy){insertPathAnchor(e);return;}
  if (props.busy || loading.value || props.tool !== 'select') return;
  const p = world(eventPoint(e)); let hit = pick(p, e.ctrlKey || e.metaKey);
@@ -343,11 +451,12 @@ function beginMove(e: PointerEvent, p: Point, label = 'Move') {
 }
 function operationFailed(error: unknown) { cancel(); emit('error', error instanceof Error ? error.message : String(error)); }
 function pointerDown(e: PointerEvent) {
- if (props.busy || loading.value || failure.value || e.button === 2 || drag || pathDrag || gradientDrag) return;
+ if (props.busy || rasterPending || loading.value || failure.value || e.button === 2 || drag || pathDrag || gradientDrag || pixelGesture) return;
  wrapper.value?.focus(); e.preventDefault(); const p = eventPoint(e), w = world(p), ed = props.editor;
  wrapper.value!.setPointerCapture(e.pointerId); activeGuide.value = null; snapLines.value = [];
  try {
-  if (e.button === 1 || space.value || props.tool === 'hand') { drag = { kind: 'pan', start: p, last: p, initial: { x: viewport.x, y: viewport.y }, nodes: [], pointerId: e.pointerId }; return; }
+  if (e.button === 1 || space.value || props.tool === 'hand'||props.pixelMode&&props.pixelTool==='hand') { drag = { kind: 'pan', start: p, last: p, initial: { x: viewport.x, y: viewport.y }, nodes: [], pointerId: e.pointerId }; return; }
+  if(pixelDown(e,p)){if(!pixelGesture&&wrapper.value?.hasPointerCapture(e.pointerId))wrapper.value.releasePointerCapture(e.pointerId);return;}
   if(props.tool==='gradient'){wrapper.value!.releasePointerCapture(e.pointerId);return;}
   if(props.tool==='pen'){penDown(e,p,w);return;}
   if(props.tool==='nodes'){
@@ -417,6 +526,7 @@ function applyResize(d: Drag, p: Point, e: PointerEvent) {
 }
 function outsideCanvas(p: Point): boolean { return p.x < rulerInset.value || p.y < rulerInset.value || p.x > size.width || p.y > size.height; }
 function pointerMove(e: PointerEvent) {
+ if(pixelMove(e,eventPoint(e)))return;
  if(moveGradientHandle(e))return;
  if (pathPointerMove(e)) return;
  if (!drag) return;
@@ -463,6 +573,7 @@ function pointerMove(e: PointerEvent) {
  } catch (error) { operationFailed(error); }
 }
 function pointerUp(e: PointerEvent) {
+ if(pixelUp(e,eventPoint(e)))return;
  if(finishGradientHandle(e))return;
  if (pathPointerUp(e)) return;
  if (!drag) return;
@@ -493,6 +604,7 @@ function pointerUp(e: PointerEvent) {
  } catch (error) { operationFailed(error); }
 }
 function cancel() {
+ cancelPixel();
  prototypeDrag.value=null;
  cancelGradient();
  cancelPathDrag();penDraft.value=null;
@@ -503,7 +615,7 @@ function cancel() {
  if (activeGuide.value && !pageGuides.value.some(g => g.id === activeGuide.value)) activeGuide.value = null;
  if (pointerId !== undefined && wrapper.value?.hasPointerCapture(pointerId)) wrapper.value.releasePointerCapture(pointerId);
 }
-function captureLost(e:PointerEvent){if(gradientDrag?.pointerId===e.pointerId||pathDrag?.pointerId===e.pointerId||drag?.pointerId===e.pointerId)cancel();}
+function captureLost(e:PointerEvent){if(gradientDrag?.pointerId===e.pointerId||pathDrag?.pointerId===e.pointerId||drag?.pointerId===e.pointerId||pixelGesture?.pointerId===e.pointerId)cancel();}
 function startFrameDrag(e: PointerEvent, id: string) {
  if (props.busy || loading.value || effectiveState(doc.value, id).locked || drag) return;
  e.preventDefault(); e.stopPropagation(); wrapper.value?.focus(); wrapper.value!.setPointerCapture(e.pointerId); activeGuide.value = null;
@@ -520,7 +632,7 @@ function startHandle(e: PointerEvent, kind: 'resize' | 'rotate', corner = 2) {
  } catch (error) { operationFailed(error); }
 }
 function startGuide(e: PointerEvent, axis: SnapAxis, id?: string) {
- if (props.busy || loading.value || failure.value || props.guidesLocked || drag || e.button !== 0) return;
+ if (props.busy || props.pixelMode || loading.value || failure.value || props.guidesLocked || drag || e.button !== 0) return;
  e.preventDefault(); e.stopPropagation(); wrapper.value?.focus(); wrapper.value!.setPointerCapture(e.pointerId);
  try {
   select([]); beginGesture(id ? 'Move guide' : 'Create guide');
@@ -534,19 +646,20 @@ function deleteGuide(id = activeGuide.value) {
 }
 function clearGuides() { if (props.busy || props.guidesLocked) return; cancel(); props.editor.clearGuides(); activeGuide.value = null; }
 function contextMenu(e: MouseEvent, guideId?: string) {
- e.preventDefault(); e.stopPropagation(); if (props.busy) return;
+ e.preventDefault(); e.stopPropagation(); if (props.busy||props.pixelMode) return;
  const point = world(eventPoint(e));
  if (guideId) activeGuide.value = guideId;
  else { activeGuide.value = null; const hit = pick(point, e.ctrlKey || e.metaKey); if (hit && !props.editor.selection.includes(hit)) select([hit]); }
  emit('contextmenu', { clientX: e.clientX, clientY: e.clientY, world: point, selection: [...props.editor.selection], ...(guideId ? { guideId } : {}) });
 }
 function wheel(e: WheelEvent) {
- e.preventDefault(); if (drag||pathDrag||gradientDrag) return;
+ e.preventDefault(); if (drag||pathDrag||gradientDrag||pixelGesture) return;
  if (e.shiftKey) { viewport.x -= e.deltaY; viewport.y -= e.deltaX; schedule(); }
  else zoomTo(viewport.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.008 : 0.0015)), eventPoint(e));
 }
 function keyDown(e: KeyboardEvent) {
  if(props.busy)return;
+ if(e.key==='Escape'&&props.pixelMode&&pixelGesture){e.preventDefault();cancelPixel();return;}
  if(e.key==='Escape'&&prototypeDrag.value){e.preventDefault();prototypeDrag.value=null;return;}
  const target = e.target instanceof Element ? e.target : null;
  if (target?.closest('input,textarea,select,[contenteditable=true]')) return;
@@ -559,7 +672,7 @@ function keyDown(e: KeyboardEvent) {
  if ((e.key === 'Delete' || e.key === 'Backspace') && activeGuide.value && !props.busy && !props.guidesLocked) { e.preventDefault(); e.stopImmediatePropagation(); deleteGuide(); }
 }
 function keyUp(e: KeyboardEvent) { if (e.code === 'Space') space.value = false; }
-function blur() { space.value = false; if(drag||pathDrag||gradientDrag||prototypeDrag.value)cancel(); }
+function blur() { space.value = false; if(drag||pathDrag||gradientDrag||prototypeDrag.value||pixelGesture)cancel(); }
 watch(() => [props.revision, props.theme, props.showGrid], schedule);
 watch(() => props.backend, () => { if (canvas.value) void initialize(); });
 watch(() => props.tool, () => { if (drag||pathDrag||gradientDrag||penDraft.value) cancel();pathAnchor.value=null; });
@@ -574,11 +687,11 @@ watch(() => props.revision, () => {
 });
 onMounted(async () => { resizeObserver = new ResizeObserver(measure); resizeObserver.observe(wrapper.value!); window.addEventListener('keydown', keyDown); window.addEventListener('keyup', keyUp); window.addEventListener('blur', blur); window.addEventListener('resize', measure); await initialize(); await nextTick(); fit(); });
 onBeforeUnmount(() => { disposed = true; initGeneration++; cancel(); cancelAnimationFrame(animation); resizeObserver?.disconnect(); renderer?.dispose(); window.removeEventListener('keydown', keyDown); window.removeEventListener('keyup', keyUp); window.removeEventListener('blur', blur); window.removeEventListener('resize', measure); });
-defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => renderer, center: () => world({ x: size.width / 2, y: size.height / 2 }), schedule, deleteGuide, clearGuides, getActiveGuide: () => activeGuide.value, enterGroup, exitGroup, handlePathKey, finishPen, pathMode, togglePathClosed, deletePathAnchor, booleanPaths });
+defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => renderer, center: () => world({ x: size.width / 2, y: size.height / 2 }), schedule, deleteGuide, clearGuides, getActiveGuide: () => activeGuide.value, enterGroup, exitGroup, handlePathKey, finishPen, pathMode, togglePathClosed, deletePathAnchor, booleanPaths, pixelOperation, hasPixelGesture });
 </script>
 <template>
- <div ref="wrapper" class="canvas-viewport" data-testid="canvas-viewport" tabindex="0" :class="{ 'pan-cursor': space || tool === 'hand', 'draw-cursor': !['hand', 'select'].includes(tool) }"
-  @pointerdown="pointerDown" @pointermove="pointerMove" @pointerup="pointerUp" @pointercancel="cancel" @lostpointercapture="captureLost"
+ <div ref="wrapper" class="canvas-viewport" data-testid="canvas-viewport" tabindex="0" :class="{ 'pan-cursor': space || tool === 'hand'||pixelMode&&pixelTool==='hand', 'draw-cursor': !['hand', 'select'].includes(tool)||pixelMode&&pixelTool!=='hand'&&pixelTool!=='select', 'pixel-canvas':pixelMode }"
+  @pointerdown="pointerDown" @pointermove="pointerMove" @pointerleave="pixelCursor=null" @pointerup="pointerUp" @pointercancel="cancel" @lostpointercapture="captureLost"
   @dblclick="doubleClick" @wheel="wheel" @dragover.prevent @drop.prevent="emit('drop', Array.from($event.dataTransfer?.files ?? []))" @contextmenu="contextMenu($event)">
   <canvas ref="canvas" class="artwork-canvas" data-testid="artwork-canvas" :aria-label="t('design')" />
   <svg class="canvas-overlay" :width="size.width" :height="size.height" :viewBox="`0 0 ${size.width} ${size.height}`">
@@ -588,16 +701,16 @@ defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => r
     <path v-if="prototypeDrag" :d="connectionPath(prototypeDrag.start,prototypeDrag.end)" class="prototype-wire prototype-connection-active" marker-end="url(#prototype-arrow)"/>
    </g>
    <polygon v-if="groupOutline" :points="groupOutline.map(p => `${p.x},${p.y}`).join(' ')" class="editing-group-outline" />
-   <text v-for="label in labels" :key="label.id" :x="label.p.x" :y="label.p.y - 10" class="frame-label" @pointerdown.stop="startFrameDrag($event, label.id)">{{ label.name }}</text>
+   <text v-for="label in (pixelMode?[]:labels)" :key="label.id" :x="label.p.x" :y="label.p.y - 10" class="frame-label" @pointerdown.stop="startFrameDrag($event, label.id)">{{ label.name }}</text>
    <g v-if="showGuides" class="page-guides">
     <g v-for="guide in guideViews" :key="guide.id" :data-guide-id="guide.id">
      <line :x1="guide.axis === 'x' ? guide.pixel : rulerInset" :x2="guide.axis === 'x' ? guide.pixel : size.width" :y1="guide.axis === 'y' ? guide.pixel : rulerInset" :y2="guide.axis === 'y' ? guide.pixel : size.height" class="page-guide" :class="{ active: guide.id === activeGuide, removing: guide.id === activeGuide && guideOutside, locked: guidesLocked }" />
-     <line :x1="guide.axis === 'x' ? guide.pixel : rulerInset" :x2="guide.axis === 'x' ? guide.pixel : size.width" :y1="guide.axis === 'y' ? guide.pixel : rulerInset" :y2="guide.axis === 'y' ? guide.pixel : size.height" class="guide-hit" :style="{ pointerEvents: tool === 'select' && !guidesLocked ? 'stroke' : 'none', cursor: guide.axis === 'x' ? 'ew-resize' : 'ns-resize' }" :data-testid="`guide-${guide.id}`" @pointerdown.stop="startGuide($event, guide.axis, guide.id)" @contextmenu="contextMenu($event, guide.id)" @mouseenter="hoveredGuide = guide.id" @mouseleave="hoveredGuide = null" />
+     <line :x1="guide.axis === 'x' ? guide.pixel : rulerInset" :x2="guide.axis === 'x' ? guide.pixel : size.width" :y1="guide.axis === 'y' ? guide.pixel : rulerInset" :y2="guide.axis === 'y' ? guide.pixel : size.height" class="guide-hit" :style="{ pointerEvents: tool === 'select' && !pixelMode && !guidesLocked ? 'stroke' : 'none', cursor: guide.axis === 'x' ? 'ew-resize' : 'ns-resize' }" :data-testid="`guide-${guide.id}`" @pointerdown.stop="startGuide($event, guide.axis, guide.id)" @contextmenu="contextMenu($event, guide.id)" @mouseenter="hoveredGuide = guide.id" @mouseleave="hoveredGuide = null" />
     </g>
    </g>
    <line v-for="line in renderedSnapLines" :key="line.id" :x1="line.x1" :y1="line.y1" :x2="line.x2" :y2="line.y2" class="snap-line" data-testid="snap-line" />
-   <polygon v-for="outline in (tool==='nodes'?[]:outlines)" :key="outline.id" :points="outline.points.map(p => `${p.x},${p.y}`).join(' ')" class="selection-outline" :class="{ 'member-outline': outlines.length > 1 }" />
-   <template v-if="selectionFrame && tool === 'select'">
+   <polygon v-for="outline in (pixelMode||tool==='nodes'?[]:outlines)" :key="outline.id" :points="outline.points.map(p => `${p.x},${p.y}`).join(' ')" class="selection-outline" :class="{ 'member-outline': outlines.length > 1 }" />
+   <template v-if="selectionFrame && tool === 'select'&&!pixelMode">
     <polygon v-if="selectionFrame.multi" :points="selectionFrame.points.map(p => `${p.x},${p.y}`).join(' ')" class="selection-outline combined-outline" data-testid="combined-selection" />
     <line v-if="rotatePoint" :x1="rotatePoint.base.x" :y1="rotatePoint.base.y" :x2="rotatePoint.x" :y2="rotatePoint.y" class="selection-outline" />
     <circle v-if="rotatePoint" :cx="rotatePoint.x" :cy="rotatePoint.y" r="4.5" class="transform-handle rotation-handle" data-testid="rotate-handle" @pointerdown.stop="startHandle($event, 'rotate')" />
@@ -635,6 +748,12 @@ defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => r
    </g>
    <polygon v-if="layoutOverlay&&tool==='select'" :points="layoutOverlay.map(p=>p.x+','+p.y).join(' ')" class="layout-padding-outline" data-testid="layout-padding-overlay"/>
    <polygon v-if="layoutInsertion" :points="layoutInsertionPoints(layoutInsertion.a,layoutInsertion.b)" class="layout-insertion-line" data-testid="layout-insertion"/>
+   <g v-if="pixelMode" class="pixel-overlay">
+    <polygon v-if="pixelLayerOutline.length" :points="pixelLayerOutline.map(p=>p.x+','+p.y).join(' ')" class="pixel-layer-outline"/>
+    <polygon v-if="pixelOutline.length" :points="pixelOutline.map(p=>p.x+','+p.y).join(' ')" class="pixel-selection-outline" data-testid="pixel-selection-outline"/>
+    <polygon v-if="pixelOutline.length" :points="pixelOutline.map(p=>p.x+','+p.y).join(' ')" class="pixel-selection-dashes"/>
+    <polygon v-if="brushOutline.length" :points="brushOutline.map(p=>p.x+','+p.y).join(' ')" class="pixel-brush-outline"/>
+   </g>
    <rect v-if="marquee" v-bind="marquee" class="marquee" />
   </svg>
   <div v-if="showGuides && guideLabel" class="guide-coordinate" :class="{ removing: guideOutside }" :style="guideLabel.axis === 'x' ? { left: `${guideLabel.pixel + 7}px`, top: `${rulerInset + 6}px` } : { left: `${rulerInset + 6}px`, top: `${guideLabel.pixel + 7}px` }" data-testid="guide-coordinate">{{ guideLabel.axis.toUpperCase() }} {{ Math.round(guideLabel.position * 100) / 100 }}</div>
@@ -662,4 +781,5 @@ defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => r
 .canvas-ruler{position:absolute;z-index:9;background:var(--panel);color:var(--muted);touch-action:none;user-select:none}.canvas-ruler line{stroke:var(--border-strong);stroke-width:1}.canvas-ruler text{fill:currentColor;font-size:9px;font-family:var(--font-mono);pointer-events:none}.horizontal-ruler{top:0;left:0;border-bottom:1px solid var(--border);cursor:ns-resize}.vertical-ruler{top:0;left:0;border-right:1px solid var(--border);cursor:ew-resize}.ruler-corner{position:absolute;top:0;left:0;width:22px;height:22px;background:var(--panel);z-index:10;border-right:1px solid var(--border);border-bottom:1px solid var(--border)}.page-guide{stroke:#25a9c1;stroke-width:1;fill:none;pointer-events:none;vector-effect:non-scaling-stroke}.page-guide.active{stroke:#56d8ed}.page-guide.locked{stroke-dasharray:5 3;opacity:.7}.page-guide.removing{stroke:var(--danger);stroke-dasharray:4 3}.guide-hit{stroke:transparent;stroke-width:10;fill:none}.snap-line{stroke:#e16d99;stroke-width:1;stroke-dasharray:3 2;pointer-events:none;vector-effect:non-scaling-stroke}.member-outline{opacity:.5}.editing-group-outline{stroke:var(--accent);stroke-dasharray:5 4;stroke-width:1;fill:none;opacity:.5;pointer-events:none}.guide-coordinate{position:absolute;z-index:8;background:#164c57;color:#dcfaff;border-radius:3px;padding:3px 5px;font:10px var(--font-mono);pointer-events:none;white-space:nowrap}.guide-coordinate.removing{background:var(--danger);color:#fff}.group-exit{position:absolute;z-index:8;padding:5px 8px;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--panel);border:1px solid var(--border);box-shadow:0 2px 5px #0002;font-size:10px}
 .path-edit-outline{fill:none;stroke:var(--selection,#6485e8);stroke-width:1.5;pointer-events:none;vector-effect:non-scaling-stroke}.path-anchor,.path-control{fill:var(--panel);stroke:var(--selection,#6485e8);stroke-width:1.5;pointer-events:none}.path-anchor.chosen{fill:var(--selection,#6485e8);stroke:var(--panel)}.path-anchor.interactive,.path-control.interactive{pointer-events:all;cursor:crosshair}.path-control-line{stroke:var(--selection,#6485e8);stroke-width:1;pointer-events:none}.path-hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:8;max-width:95%;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--text);box-shadow:0 2px 8px #0003;font-size:11px}.path-hint button{padding:4px 7px;border:1px solid var(--border-strong);white-space:nowrap}
 .gradient-axis{stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 1px #000);pointer-events:none}.gradient-stop-dot{stroke:#fff;stroke-width:1;pointer-events:none}.gradient-handle{stroke:#1f75db;stroke-width:2;fill:white;cursor:grab}.layout-padding-outline{fill:none;stroke:#26b9a1;stroke-width:1;stroke-dasharray:5 3;pointer-events:none;vector-effect:non-scaling-stroke}.layout-insertion-line{fill:#26b9a1;pointer-events:none}.prototype-wire{fill:none;stroke:#448ff0;stroke-width:1.75;opacity:.62;pointer-events:none}.prototype-connection-active{stroke-width:2.5;opacity:1}.prototype-connector{fill:#448ff0;stroke:var(--panel);stroke-width:1.5;pointer-events:all;cursor:crosshair}
+.pixel-overlay{pointer-events:none}.pixel-layer-outline{fill:none;stroke:#448ff0;stroke-width:1;pointer-events:none}.pixel-selection-outline{fill:none;stroke:white;stroke-width:1.5;pointer-events:none}.pixel-selection-dashes{fill:none;stroke:#141414;stroke-width:1.5;stroke-dasharray:5 5;pointer-events:none}.pixel-brush-outline{fill:none;stroke:white;stroke-width:1;filter:drop-shadow(0 0 1px black);pointer-events:none}
 </style>

@@ -111,7 +111,7 @@ export function validateDesignSystem(doc:DesignDocument){
 const groupKeys:Record<OverrideGroup,(keyof SceneNode)[]>={
  name:['name'],size:['width','height'],transform:['transform'],fill:['fill','fillGradient'],stroke:['stroke','strokeWidth'],opacity:['opacity'],blend:['blendMode'],
  content:['text','textRuns'],typography:['fontFamily','fontSize','characterStyle','paragraphFormat'],shape:['pathData','cornerRadius','clip','fillRule'],
- visibility:['visible','locked'],layout:['layout'],placement:['layoutItem','constraints'],asset:['assetId'],
+ visibility:['visible','locked'],layout:['layout'],placement:['layoutItem','constraints'],asset:['assetId','raster'],
 };
 const groupBinding:Partial<Record<OverrideGroup,BindingField[]>>={fill:['fill'],stroke:['stroke','strokeWidth'],opacity:['opacity'],typography:['textStyle'],shape:['cornerRadius']};
 const rootIndependent=(g:OverrideGroup)=>g==='transform'||g==='placement'||g==='visibility';

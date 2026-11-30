@@ -1,3 +1,5 @@
+import { decodeTilePNG } from './tile-png';
+export * from './tile-png';
 import { strFromU8, strToU8, Unzip, UnzipInflate, zipSync } from 'fflate';
 import { migrateDocument, validateDocument } from '@design-ex/document-model';
 import type { AssetDescriptor, AssetStore, DesignDocument } from '@design-ex/document-model';
@@ -65,8 +67,11 @@ export function validateImageBytes(bytes:Uint8Array,mime:'image/png'|'image/jpeg
 export async function verifyAsset(descriptor:AssetDescriptor,data:Uint8Array):Promise<void>{
   assert(data?.byteLength===descriptor.byteLength,'Image byte length mismatch');const actual=validateImageBytes(data,descriptor.mime,{maxBytes:FILE_LIMITS.entryBytes});assert(actual.width===descriptor.width&&actual.height===descriptor.height,'Image dimension metadata mismatch');assert(await sha256(data)===descriptor.sha256,'Image checksum mismatch');
 }
+function verifyTiles(document:DesignDocument,assets:AssetStore):void{
+ const seen=new Set<string>();for(const n of Object.values(document.nodes))for(const id of Object.values(n.raster?.tiles??{})){if(seen.has(id))continue;seen.add(id);const a=document.assets[id],bytes=assets.get(id);assert(bytes,'Missing tile bytes');decodeTilePNG(bytes,a.width,a.height);}
+}
 export async function encodeDocument(document:DesignDocument,assets:AssetStore):Promise<Uint8Array>{
-  validateDocument(document);const data=strToU8(JSON.stringify(document));assert(data.byteLength<=FILE_LIMITS.jsonBytes,'Document exceeds JSON memory budget');
+  validateDocument(document);verifyTiles(document,assets);const data=strToU8(JSON.stringify(document));assert(data.byteLength<=FILE_LIMITS.jsonBytes,'Document exceeds JSON memory budget');
   const manifest:Manifest={format:'design-ex',version:1,document:'document.json',documentSha256:await sha256(data),assets:[]};const files:Record<string,Uint8Array|[Uint8Array,{level:0|6}]>={'document.json':data};let total=data.length;
   for(const a of Object.values(document.assets)){const bytes=assets.get(a.id);assert(bytes,'Missing image bytes');await verifyAsset(a,bytes);const path=`assets/images/${a.id}.${a.mime==='image/png'?'png':'jpg'}`;manifest.assets.push({id:a.id,path});files[path]=[bytes,{level:0}];total+=bytes.length;}
   assert(total<=FILE_LIMITS.totalBytes,'Document exceeds archive memory budget');files['manifest.json']=strToU8(JSON.stringify(manifest));const result=zipSync(files,{level:6});assert(result.byteLength<=FILE_LIMITS.archiveBytes,'Saved archive exceeds memory budget');return result;
@@ -79,5 +84,5 @@ export async function decodeDocument(bytes:Uint8Array):Promise<{document:DesignD
   assert(typeof m.documentSha256==='string'&&await sha256(files['document.json'])===m.documentSha256,'Document checksum mismatch');assert(Array.isArray(m.assets)&&m.assets.length<=10000,'Invalid asset manifest');const document=migrateDocument(readJson(files['document.json']));
   const allowed=new Set(['manifest.json','document.json']),assets:AssetStore=new Map();
   for(const item of m.assets){assert(item&&typeof item==='object'&&Object.keys(item).every(k=>['id','path'].includes(k))&&typeof item.id==='string'&&typeof item.path==='string','Invalid manifest asset');const a=document.assets[item.id];assert(Object.hasOwn(document.assets,item.id)&&a&&!assets.has(item.id),'Unknown or duplicate manifest asset');const expected=`assets/images/${a.id}.${a.mime==='image/png'?'png':'jpg'}`;assert(item.path===expected&&entries.has(expected),'Invalid asset path');const data=files[expected];await verifyAsset(a,data);allowed.add(expected);assets.set(a.id,data);}
-  assert(Object.keys(document.assets).length===assets.size,'Manifest is missing assets');assert([...entries.keys()].every(p=>allowed.has(p)),'Archive contains unsupported files');return {document,assets};
+  assert(Object.keys(document.assets).length===assets.size,'Manifest is missing assets');assert([...entries.keys()].every(p=>allowed.has(p)),'Archive contains unsupported files');verifyTiles(document,assets);return {document,assets};
 }

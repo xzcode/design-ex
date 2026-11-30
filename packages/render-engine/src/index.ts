@@ -1,8 +1,9 @@
+import { TILE_SIZE, tileCoordinates, tileDimensions } from '@design-ex/document-model';
 import CanvasKitInit, {
   type CanvasKit, type Canvas, type Surface, type GrDirectContext,
   type Image, type Path, type Paragraph, type FontMgr, type Paint, type Shader, type TextStyle,
 } from 'canvaskit-wasm/full';
-import type { AssetStore, Bounds, DesignDocument, Matrix, SceneNode, Viewport } from '@design-ex/document-model';
+import type { AssetStore, Bounds, DesignDocument, Matrix, SceneNode, Viewport, RasterPreview, PixelTile } from '@design-ex/document-model';
 import { combineVectorPaths } from './path-boolean';
 import { styledSegments, type BooleanOperation, type CharacterStyle } from '@design-ex/document-model';
 import { IDENTITY, exportBounds, intersects, multiply, selectionAncestors, skiaMatrix, transformedBounds } from './geometry';
@@ -16,7 +17,7 @@ export interface RendererOptions {
   backend?: 'auto' | RenderBackend;
   onStatus?: (status: RendererStatus) => void;
 }
-export interface RenderOptions { pageId: string; background?: string; grid?: boolean; gridColor?: string }
+export interface RenderOptions { pageId: string; background?: string; grid?: boolean; gridColor?: string; rasterPreview?:RasterPreview }
 export interface ExportOptions { pageId?: string; nodeIds?: string[]; bounds?: Bounds; scale?: number }
 export interface RendererDiagnostics {
   backend: RenderBackend;
@@ -41,6 +42,7 @@ interface DrawContext {
   visibleBounds: Bounds | null;
   selected: Set<string> | null;
   allowed: Set<string> | null;
+  rasterPreview?:RasterPreview;
 }
 
 /** One read-only scene renderer. Call dispose() when its editor view closes. */
@@ -117,13 +119,20 @@ export class Renderer {
       canvas.translate(viewport.x,viewport.y);
       canvas.scale(viewport.zoom,viewport.zoom);
       const visibleBounds={x:-viewport.x/viewport.zoom,y:-viewport.y/viewport.zoom,width:this.cssWidth/viewport.zoom,height:this.cssHeight/viewport.zoom};
-      this.drawNode(canvas,options.pageId,IDENTITY,{document,assets,visibleBounds,selected:null,allowed:null},false);
+      this.drawNode(canvas,options.pageId,IDENTITY,{document,assets,visibleBounds,selected:null,allowed:null,rasterPreview:options.rasterPreview},false);
     } finally { canvas.restoreToCount(count); }
     this.surface.flush();
     this.stats.frameMs=performance.now()-start;
   }
 
   exportPNG(document: DesignDocument, assets: AssetStore, options: ExportOptions={}): Uint8Array {
+    return this.exportPixelsOrPNG(document,assets,options,false);
+  }
+  /** Exact unpremultiplied RGBA for bounded tile rasterization. */
+  exportRGBA(document:DesignDocument,assets:AssetStore,options:ExportOptions={}):Uint8Array{
+    return this.exportPixelsOrPNG(document,assets,options,true);
+  }
+  private exportPixelsOrPNG(document:DesignDocument,assets:AssetStore,options:ExportOptions,raw:boolean):Uint8Array {
     this.assertAlive();
     this.pruneCaches(document,assets);
     const previousCounts={renderedNodes:this.stats.renderedNodes,culledNodes:this.stats.culledNodes};
@@ -134,6 +143,7 @@ export class Renderer {
     const scale=options.scale ?? 1;
     if (![bounds.x,bounds.y,bounds.width,bounds.height,scale].every(Number.isFinite) || bounds.width<=0 || bounds.height<=0 || scale<=0) throw new Error('Invalid export dimensions.');
     const width=Math.ceil(bounds.width*scale),height=Math.ceil(bounds.height*scale);
+    if(raw&&(width>256||height>256))throw Error("RGBA export is limited to a single 256px tile");
     if(width>16384 || height>16384 || width*height>64*1024*1024) throw new Error('Export exceeds the current 64 megapixel / 16,384 px memory budget. Reduce the export scale.');
     const surface=this.kit.MakeSurface(width,height);
     if(!surface) throw new Error('Unable to allocate the export surface.');
@@ -145,7 +155,7 @@ export class Renderer {
       this.drawNode(canvas,pageId,IDENTITY,{document,assets,visibleBounds:bounds,selected,allowed:selected ? selectionAncestors(document,selected) : null},false);
       surface.flush();
       image=surface.makeImageSnapshot();
-      const data=image.encodeToBytes(this.kit.ImageFormat.PNG);
+      const data=raw?image.readPixels(0,0,{width,height,colorType:this.kit.ColorType.RGBA_8888,alphaType:this.kit.AlphaType.Unpremul,colorSpace:this.kit.ColorSpace.SRGB}):image.encodeToBytes(this.kit.ImageFormat.PNG);
       if(!data) throw new Error('PNG encoder returned no data.');
       return new Uint8Array(data);
     } finally { image?.delete();surface.dispose();Object.assign(this.stats,previousCounts); }
@@ -292,12 +302,12 @@ export class Renderer {
         layerPaint.setBlendMode(node.blendMode==='multiply' ? this.kit.BlendMode.Multiply : node.blendMode==='screen' ? this.kit.BlendMode.Screen : this.kit.BlendMode.SrcOver);
         canvas.saveLayer(layerPaint);
       }
-      if(selected && node.type!=='page' && node.type!=='group') {this.drawShape(canvas,node,context);this.stats.renderedNodes++;}
+      if(selected && node.type!=='page' && node.type!=='group') {this.drawShape(canvas,node,context,world);this.stats.renderedNodes++;}
       if(node.type==='frame' && node.clip) canvas.clipRect(this.kit.XYWHRect(0,0,node.width,node.height),this.kit.ClipOp.Intersect,true);
       for(const child of node.children) this.drawNode(canvas,child,world,context,selected);
     } finally {canvas.restoreToCount(count);layerPaint?.delete();}
   }
-  private drawShape(canvas:Canvas,node:SceneNode,context:DrawContext):void {
+  private drawShape(canvas:Canvas,node:SceneNode,context:DrawContext,world:Matrix):void {
     const kit=this.kit,paint=new kit.Paint();let shader:Shader|undefined;
     paint.setAntiAlias(true);
     try {
@@ -306,6 +316,7 @@ export class Renderer {
         const paragraph=this.getParagraph(node);
         canvas.save();canvas.clipRect(rect,kit.ClipOp.Intersect,true);canvas.drawParagraph(paragraph,0,0);canvas.restore();return;
       }
+      if(node.type==='raster'&&node.raster){this.drawTiles(canvas,node,context,world,paint);return;}
       if(node.type==='image' || node.type==='raster') {
         const image=this.getImage(node,context);
         if(image) canvas.drawImageRectOptions(image,kit.XYWHRect(0,0,image.width(),image.height()),rect,kit.FilterMode.Linear,kit.MipmapMode.None,paint);
@@ -333,6 +344,23 @@ export class Renderer {
       }
     } finally {paint.delete();shader?.delete();}
   }
+  private drawTiles(canvas:Canvas,node:SceneNode,context:DrawContext,world:Matrix,paint:Paint):void{
+    const data=node.raster!,preview=context.rasterPreview?.nodeId===node.id?context.rasterPreview:undefined;
+    const keys=new Set([...Object.keys(data.tiles),...(preview?.changed.keys()??[])]);
+    const sx=node.width/data.pixelWidth,sy=node.height/data.pixelHeight,kit=this.kit;
+    paint.setAntiAlias(false);
+    for(const key of keys){
+      const [tx,ty]=tileCoordinates(key),d=tileDimensions(data,key),x=tx*TILE_SIZE*sx,y=ty*TILE_SIZE*sy,w=d.width*sx,h=d.height*sy;
+      if(context.visibleBounds&&!intersects(transformedBounds({...node,width:w,height:h,strokeWidth:0},multiply(world,[1,0,0,1,x,y])),context.visibleBounds))continue;
+      const changed=preview?.changed.get(key);let image:Image|null=null;
+      try{
+        if(changed)image=kit.MakeImage({width:changed.width,height:changed.height,colorType:kit.ColorType.RGBA_8888,alphaType:kit.AlphaType.Unpremul,colorSpace:kit.ColorSpace.SRGB},changed.data,changed.width*4);
+        else if(data.tiles[key])image=this.getImageById(data.tiles[key],context);
+        if(changed&&!image)throw Error("Unable to allocate preview tile");
+        if(image)canvas.drawImageRectOptions(image,kit.XYWHRect(0,0,image.width(),image.height()),kit.XYWHRect(x,y,w,h),kit.FilterMode.Nearest,kit.MipmapMode.None,paint);
+      }finally{if(changed)image?.delete();}
+    }
+  }
   private getPath(node:SceneNode):Path | null {
     const key=JSON.stringify([node.pathData,node.width,node.height,node.fillRule]);
     const old=this.paths.get(node.id);
@@ -352,14 +380,16 @@ export class Renderer {
     return path;
   }
   private getImage(node:SceneNode,context:DrawContext):Image | null {
-    if(!node.assetId) return null;
-    const descriptor=context.document.assets[node.assetId],bytes=context.assets.get(node.assetId);
+    return node.assetId?this.getImageById(node.assetId,context):null;
+  }
+  private getImageById(id:string,context:DrawContext):Image|null {
+    const descriptor=context.document.assets[id],bytes=context.assets.get(id);
     if(!descriptor || !bytes) return null;
     if(descriptor.width*descriptor.height>64*1024*1024 || descriptor.width<=0 || descriptor.height<=0 || bytes.byteLength!==descriptor.byteLength) throw new Error(`Image asset exceeds the rendering budget or metadata does not match: ${descriptor.name}`);
     const key=descriptor.sha256;
-    const old=this.images.get(node.assetId);
-    if(old?.key===key) {this.images.delete(node.assetId);this.images.set(node.assetId,old);return old.value;}
-    if(old) {old.value.delete();this.imageBytes-=old.bytes ?? 0;this.images.delete(node.assetId);}
+    const old=this.images.get(id);
+    if(old?.key===key) {this.images.delete(id);this.images.set(id,old);return old.value;}
+    if(old) {old.value.delete();this.imageBytes-=old.bytes ?? 0;this.images.delete(id);}
     const expectedBytes=descriptor.width*descriptor.height*4;
     while(this.imageBytes+expectedBytes>256*1024*1024 && this.images.size) {
       const first=this.images.keys().next().value!,entry=this.images.get(first)!;
@@ -369,7 +399,7 @@ export class Renderer {
     if(!image) throw new Error(`Cannot decode image asset: ${descriptor.name}`);
     if(image.width()!==descriptor.width || image.height()!==descriptor.height) {image.delete();throw new Error(`Image dimensions do not match document metadata: ${descriptor.name}`);}
     const decodedBytes=image.width()*image.height()*4;
-    this.images.set(node.assetId,{key,value:image,bytes:decodedBytes});this.imageBytes+=decodedBytes;
+    this.images.set(id,{key,value:image,bytes:decodedBytes});this.imageBytes+=decodedBytes;
     while(this.imageBytes>256*1024*1024 && this.images.size>1) {
       const first=this.images.keys().next().value!,entry=this.images.get(first)!;
       this.images.delete(first);this.imageBytes-=entry.bytes ?? 0;entry.value.delete();

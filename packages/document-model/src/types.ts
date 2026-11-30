@@ -1,4 +1,5 @@
-/** Serializable Design EX schema v6. Document coordinates are logical CSS pixels. */
+/** Serializable Design EX schema v7. Document coordinates are logical CSS pixels. */
+import type { RasterData } from './raster';
 import type { PrototypeGraph } from './prototype';
 import type { ComponentDefinition, ComponentLink, StyleBindings, DesignSystem } from './design-system';
 import type { FrameLayout, LayoutItem, FrameConstraints } from './layout';
@@ -47,6 +48,8 @@ export interface SceneNode {
   fillRule?: 'nonzero' | 'evenodd';
   pathData?: string;
   assetId?: string;
+  /** Sparse, editable RGBA pixel grid. Legacy rasters retain assetId until converted. */
+  raster?: RasterData;
   /** Legal only on page nodes. Omitted means no guides; new pages store an empty array. */
   guides?: Guide[];
 }
@@ -60,7 +63,7 @@ export interface AssetDescriptor {
   sha256: string;
 }
 export interface DesignDocument {
-  schemaVersion: 6;
+  schemaVersion: 7;
   id: string;
   name: string;
   colorSpace: 'srgb';

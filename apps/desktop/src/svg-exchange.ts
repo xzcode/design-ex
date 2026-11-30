@@ -1,3 +1,4 @@
+import { TILE_SIZE, tileCoordinates, tileDimensions } from '@design-ex/document-model';
 import { createDocument,createNode,validateDocument,parseEditablePath,pathPatch,mapContours,editableContours,serializePath,multiply,identity,styledSegments,validColor,validateGradient,type SceneNode,type Matrix,type AssetStore,type DesignDocument,type FillGradient,type CharacterStyle,type ParagraphFormat,type TextRun } from '@design-ex/document-model';
 import { sha256,validateImageBytes } from '@design-ex/file-format';
 import { exportBounds } from '@design-ex/render-engine';
@@ -181,6 +182,9 @@ export function exportSvg(doc:DesignDocument,assets:AssetStore,pageId:string,nod
   if(n.type==='rectangle')return rect(n).replace('<rect','<rect'+attrs);
   if(n.type==='ellipse')return '<ellipse'+attrs+' cx="'+n.width/2+'" cy="'+n.height/2+'" rx="'+n.width/2+'" ry="'+n.height/2+'"'+paint(n)+'/>';
   if(n.type==='path')return '<path'+attrs+' data-ex-path="'+esc(JSON.stringify({width:n.width,height:n.height,pathData:n.pathData}))+'" fill-rule="'+(n.fillRule??'nonzero')+'" d="'+esc(serializePath(editableContours(n)))+'"'+paint(n)+'/>';
+  if(n.type==='raster'&&n.raster){const r=n.raster,sx=n.width/r.pixelWidth,sy=n.height/r.pixelHeight;
+   return '<g'+attrs+'>'+Object.entries(r.tiles).map(([key,id])=>{const a=doc.assets[id],bytes=assets.get(id);if(!a||!bytes)throw Error('Missing SVG raster tile');const [x,y]=tileCoordinates(key),d=tileDimensions(r,key);return '<image x="'+x*TILE_SIZE*sx+'" y="'+y*TILE_SIZE*sy+'" width="'+d.width*sx+'" height="'+d.height*sy+'" preserveAspectRatio="none" href="data:image/png;base64,'+encodeBase64(bytes)+'"/>';}).join('')+'</g>';
+  }
   if(n.type==='image'||n.type==='raster'){const a=doc.assets[n.assetId!],bytes=assets.get(n.assetId!);if(!a||!bytes)throw Error('Missing SVG image resource');return '<image'+attrs+' width="'+n.width+'" height="'+n.height+'" preserveAspectRatio="none" href="data:'+a.mime+';base64,'+encodeBase64(bytes)+'"/>';}
   if(n.type==='text'){
    const text=n.text??'',p=n.paragraphFormat??{},meta={text,width:n.width,height:n.height,fontFamily:n.fontFamily,fontSize:n.fontSize,fill:n.fill,characterStyle:n.characterStyle,paragraphFormat:p,textRuns:n.textRuns};

@@ -144,7 +144,7 @@ class Driver:
     def reveal(self, selector):
         # WebKit's Element Click does not reliably scroll nested inspector panels.
         # Scroll the real control into view, then retain WebDriver click/key input.
-        self.script("document.querySelector(arguments[0]).scrollIntoView({block:'center',inline:'nearest'})", selector)
+        self.script("const e=document.querySelector(arguments[0]);(e.closest('select')||e).scrollIntoView({block:'center',inline:'nearest'})", selector)
 
     def click(self, selector):
         self.reveal(selector)
@@ -319,7 +319,7 @@ def validate_recovery(data, output):
         document_bytes = archive.read("document.json")
         document = json.loads(document_bytes)
         assert hashlib.sha256(document_bytes).hexdigest() == manifest["documentSha256"]
-        assert document["schemaVersion"] == 6, "Recovery must persist current schema"
+        assert document["schemaVersion"] == 7, "Recovery must persist current schema"
         assert manifest["version"] == 1, "M1 retains the EXDESIGN container version"
         nodes = list(document["nodes"].values())
         counts = {kind: sum(node["type"] == kind for node in nodes) for kind in ("ellipse", "text", "raster")}
@@ -624,6 +624,43 @@ def exercise_m5(driver, output):
     return {"liveInstancePersisted":True,"instanceOverridePreserved":True,"overrideReset":True,"colorVariablePropagation":True}
 
 
+def exercise_m7(driver, output):
+    driver.click('[data-testid="file-menu"]')
+    driver.click('[data-testid="new-document"]')
+    wait_until(lambda: driver.count('[data-testid="discard-changes"]') == 1, "new M7 document confirmation")
+    driver.click('[data-testid="discard-changes"]')
+    wait_until(lambda: driver.count(".layer-row") == 0, "empty M7 document")
+    driver.click('[data-testid="mode-pixel"]')
+    driver.fill('[data-testid="pixel-new-width"]', "320")
+    driver.fill('[data-testid="pixel-new-height"]', "200")
+    driver.click('[data-testid="pixel-new-layer"]')
+    wait_until(lambda: driver.count('[data-testid="layer-raster"]') == 1, "native pixel layer")
+    blank=archive_document(latest_recovery(driver, lambda d: any(n.get("raster",{}).get("pixelWidth")==320 for n in d["nodes"].values()), require_m1=False))
+    layer=next(n for n in blank["nodes"].values() if n.get("raster"))
+    assert layer["raster"]["tiles"]=={}
+    driver.frame_barrier()
+    rect=driver.script("const r=document.querySelector('.pixel-layer-outline').getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}")
+    x=round(rect["x"]+rect["w"]*235/320);y=round(rect["y"]+rect["h"]*.4)
+    driver.drag(x,y,round(rect["w"]*45/320),0)
+    def painted(d):
+        return set(d["nodes"].get(layer["id"],{}).get("raster",{}).get("tiles",{}))=={"0,0","1,0"}
+    data=latest_recovery(driver,painted,require_m1=False)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        document=archive_document(data)
+        for id in document["nodes"][layer["id"]]["raster"]["tiles"].values():
+            descriptor=document["assets"][id];resource=archive.read("assets/images/"+id+".png")
+            assert hashlib.sha256(resource).hexdigest()==descriptor["sha256"]
+            assert resource.startswith(bytes([137,80,78,71,13,10,26,10]))
+    driver.frame_barrier()
+    driver.screenshot(output / "native-m7-pixels.png")
+    driver.click('[data-testid="undo"]')
+    latest_recovery(driver,lambda d: d["nodes"].get(layer["id"],{}).get("raster",{}).get("tiles")=={},require_m1=False)
+    driver.click('[data-testid="redo"]')
+    latest_recovery(driver,painted,require_m1=False)
+    assert driver.count('[role="alert"]')==0,driver.script("return document.body.innerText")
+    return {"sparseLayerPersisted":True,"crossTileBrushPersisted":True,"strokeUndoRedo":True}
+
+
 def wait_ready(driver, recovery=False):
     wait_until(lambda: driver.count('[data-testid="canvas-viewport"]') == 1, "native application DOM", 60)
     wait_until(lambda: driver.count(".canvas-loading") == 0, "native CanvasKit startup", 60)
@@ -794,6 +831,7 @@ def main():
             report["m3"] = exercise_m3(driver, output)
             report["m4"] = exercise_m4(driver, output)
             report["m5"] = exercise_m5(driver, output)
+            report["m7"] = exercise_m7(driver, output)
             assert all(item["completed"] for item in report["frameBarriers"].values()), "Native requestAnimationFrame failed the bounded two-frame liveness check"
             assert report["presentation"]["editedCanvasChanged"], "Native canvas pixels stayed unchanged after text edit and redo; inspect fit/CPU diagnostic captures"
             report["claims"]["nativeLinuxWebKit"] = True
