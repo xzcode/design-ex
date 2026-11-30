@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, markRaw, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { MousePointer2, MousePointerClick, AlignLeft, AlignCenter, AlignRight, AlignJustify, Frame, Square, Circle, Spline, PenTool, Type, Hand, ImagePlus, Undo2, Redo2, Download, FolderOpen, Save, Plus, ChevronDown, ChevronRight, Layers, Eye, EyeOff, LockKeyhole, LockKeyholeOpen, SlidersHorizontal, X, Minus, Maximize2, Scan, Copy, Trash2, Group, Ungroup, ArrowUp, ArrowDown, Keyboard, Image, FilePlus2, Check, Palette, Globe, Grid2X2, MoreHorizontal, Cpu, RotateCw, MoveRight, Triangle, Pentagon, Star, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, FlipHorizontal2, FlipVertical2, Search, Ruler, Component, Diamond, Library } from '@lucide/vue';
+import { MousePointer2, MousePointerClick, AlignLeft, AlignCenter, AlignRight, AlignJustify, Frame, Square, Circle, Spline, PenTool, Type, Hand, ImagePlus, Undo2, Redo2, Download, FolderOpen, Save, Plus, ChevronDown, ChevronRight, Layers, Eye, EyeOff, LockKeyhole, LockKeyholeOpen, SlidersHorizontal, X, Minus, Maximize2, Scan, Copy, Trash2, Group, Ungroup, ArrowUp, ArrowDown, Keyboard, Image, FilePlus2, Check, Palette, Globe, Grid2X2, MoreHorizontal, Cpu, RotateCw, MoveRight, Triangle, Pentagon, Star, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, FlipHorizontal2, FlipVertical2, Search, Ruler, Component, Diamond, Library, Play } from '@lucide/vue';
 import { Editor } from '@design-ex/editor-core';
 import { exportBounds } from '@design-ex/render-engine';
 import { createDocument, createSampleDocument, worldMatrix, invert, applyMatrix, multiply, nodeBounds, localBounds, unionBounds, topLevelSelection, effectiveState, pathKinds, editableContours, FONT_FAMILIES, FRAME_PRESETS, isFlowChild, instanceRoot, componentRoot, type CharacterStyle, type ParagraphFormat } from '@design-ex/document-model';
@@ -16,12 +16,19 @@ import LayoutPanel from './LayoutPanel.vue';
 import ComponentPanel from './ComponentPanel.vue';
 import LibraryPanel from './LibraryPanel.vue';
 import BindingPanel from './BindingPanel.vue';
+import PrototypePanel from './PrototypePanel.vue';
+import PrototypePreview from './PrototypePreview.vue';
+import InspectPanel from './InspectPanel.vue';
+import { defaultPrototypeFrame, playableScreen, type DesignDocument, type AssetStore } from '@design-ex/document-model';
 import { importSvg, exportSvg, MAX_SVG_BYTES } from './svg-exchange';
 import type { MenuItem } from './ActionMenu.vue';
 import { encodeSelectionClipboard, decodeSelectionClipboard, CLIPBOARD_PREFIX } from './clipboard';
 import { initialLanguage, resolveLocale, languageOptions } from './i18n';
 import { native, openNativeDocument, importNativeImage, saveDocument, exportImage, loadRecovery, writeRecovery, clearRecovery, readPreference, writePreference, readClipboardText, writeClipboardText, importNativeSvg, exportSvgFile } from './platform';
 const {t,locale}=useI18n();
+const panelMode=ref<'design'|'prototype'|'inspect'>('design');
+const preview=ref<{doc:DesignDocument;startId:string;assets:AssetStore}|null>(null);
+let previousFocus:HTMLElement|null=null;
 const editor=markRaw(new Editor(createDocument(t('untitled'))));
 const revision=ref(0),stage=ref<InstanceType<typeof EditorCanvas>>(),tool=ref<Tool>('select'),zoom=ref(1);
 const theme=ref(readPreference('theme','gray')),language=ref(initialLanguage),backend=ref<'auto'|'gpu'|'cpu'>(['auto','gpu','cpu'].includes(readPreference('backend','auto'))?readPreference('backend','auto') as 'auto'|'gpu'|'cpu':'auto');
@@ -116,6 +123,24 @@ watch(language,v=>{locale.value=resolveLocale(v);writePreference('locale',v);},{
 watch(locale,v=>{document.documentElement.lang=v;document.documentElement.dir=v==='ar'?'rtl':'ltr';},{immediate:true});
 watch(backend,v=>writePreference('backend',v));
 watch([leftWidth,rightWidth],([l,r])=>{writePreference('leftWidth',String(l));writePreference('rightWidth',String(r));});
+function connectPrototype(sourceId:string,targetId:string){
+ safe(()=>{const old=editor.document.prototype?.interactions.find(e=>e.sourceId===sourceId&&e.trigger==='click');
+ editor.setPrototypeInteraction(sourceId,'click',{action:'navigate',targetId,transition:old?.transition??'instant',durationMs:old?.durationMs??0});});
+}
+function openPreview(id?:string){
+ if(busy.value||recoveryPrompt.value||confirmPrompt.value||preview.value)return;
+ stage.value?.cancel();if(editor.inTransaction)editor.commitTransaction();
+ const doc=editor.document,startId=id??defaultPrototypeFrame(doc);
+ if(!startId||!playableScreen(doc,startId)||!stage.value?.getRenderer()){fail(t('prototypeUnavailable'));return;}
+ previousFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
+ menu.value=null;showSettings.value=false;showFile.value=false;showExport.value=false;showHelp.value=false;showDiagnostics.value=false;
+ preview.value=markRaw({doc,startId,assets:new Map(editor.assets)});
+}
+function closePreview(){preview.value=null;void nextTick(()=>previousFocus?.focus());}
+function renderPreview(doc:DesignDocument,width:number,height:number,scale:number){
+ const renderer=stage.value?.getRenderer();if(!renderer||!preview.value)throw new Error(t('prototypeUnavailable'));
+ return renderer.exportPNG(doc,preview.value.assets,{pageId:doc.pageIds[0],bounds:{x:0,y:0,width,height},scale});
+}
 function chooseTool(value:Tool){stage.value?.cancel();tool.value=value;showFile.value=false;menu.value=null;}
 function toggleCollapse(id:string){const next=new Set(collapsed.value);next.has(id)?next.delete(id):next.add(id);collapsed.value=next;}
 function selectLayer(id:string,e:MouseEvent){if(e.shiftKey)editor.select(selection.value.includes(id)?selection.value.filter(x=>x!==id):[...selection.value,id]);else editor.select([id]);}
@@ -229,12 +254,12 @@ function editableTarget(target:EventTarget|null){return target instanceof HTMLEl
 // Cocoa's native Edit menu dispatches clipboard events as well as keyboard
 // shortcuts. Preserve native text editing; handle only the object clipboard.
 function clipboardEvent(event:ClipboardEvent){
- if(editableTarget(event.target)||editableTarget(document.activeElement)||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value)return;
+ if(preview.value||editableTarget(event.target)||editableTarget(document.activeElement)||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value)return;
  event.preventDefault();if(busy.value)return;
  if(event.type==='paste')void pasteSelection(false,undefined,event.clipboardData?.getData('text/plain')||undefined);else void copySelection(event.type==='cut');
 }
 function clipboardAvailability(event:Event){
- if(busy.value||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||editableTarget(event.target)||editableTarget(document.activeElement))return;
+ if(preview.value||busy.value||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||editableTarget(event.target)||editableTarget(document.activeElement))return;
  if(event.type==='beforepaste'||selection.value.length)event.preventDefault();
 }
 function newDocument(example=false){if(busy.value)return;showFile.value=false;void withUnsaved(async()=>{await invalidateRecovery();clearAssetUrls();editor.replaceDocument(example?createSampleDocument():createDocument(t('untitled')));currentPath.value=null;collapsed.value=new Set();if(example)editor.markUnsaved();await nextTick();stage.value?.fit();});}
@@ -303,6 +328,7 @@ async function resolveRecovery(resume:boolean){
 }
 function nudge(dx:number,dy:number){safe(()=>{editor.beginTransaction('Nudge');try{for(const id of topLevelSelection(editor.document,selection.value)){const n=editor.document.nodes[id],p=n.parentId?invert(worldMatrix(editor.document,n.parentId)):[1,0,0,1,0,0] as Matrix;editor.update(id,{transform:[n.transform[0],n.transform[1],n.transform[2],n.transform[3],n.transform[4]+p[0]*dx+p[2]*dy,n.transform[5]+p[1]*dx+p[3]*dy]});}editor.commitTransaction();}catch(e){editor.cancelTransaction();throw e;}});}
 function keydown(e:KeyboardEvent){
+ if(preview.value){if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();closePreview();}return;}
  if(e.defaultPrevented||busy.value||recoveryPrompt.value||confirmPrompt.value)return;
  const input=(e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable=true]');
  if(!input&&stage.value?.handlePathKey(e)){e.preventDefault();e.stopImmediatePropagation();return;}
@@ -332,7 +358,7 @@ async function windowAction(action:'minimize'|'maximize'|'close'){const {getCurr
 const shortcuts=computed(()=>[[t('helpSelect'),'V'],[t('helpDraw'),'R · O · L · A · P · T · F'],[t('helpPan'),'Space + drag / H'],[t('helpZoom'),'0'],[t('fitSelection'),'⇧ 2'],[t('helpSave'),'⌘ / Ctrl + S'],[t('helpOpen'),'⌘ / Ctrl + O'],[t('helpUndo'),'⌘ / Ctrl + Z · ⇧ Z'],[t('helpGroup'),'⌘ / Ctrl + G · ⇧ G'],[t('wrapLayout'),'⇧ A'],[t('createComponent'),'⌘ / Ctrl + Alt + K'],[t('helpCopy'),'⌘ / Ctrl + C · X · V'],[t('helpPastePlace'),'⌘ / Ctrl + ⇧ V'],[t('helpDuplicate'),'⌘ / Ctrl + D'],[t('helpDuplicateDrag'),'Alt + drag'],[t('helpRulers'),'⇧ R'],[t('helpSnapping'),'⇧ S'],[t('helpBypassSnap'),'⌘ / Ctrl'],[t('helpFlip'),'⇧ H · ⇧ V'],[t('rename'),'F2'],[t('helpDelete'),'⌫ / Delete'],[t('helpNudge'),'↑ ↓ ← → / ⇧'],[t('helpCancel'),'Esc']]);
 onMounted(async()=>{
  window.addEventListener('keydown',keydown);window.addEventListener('beforeunload',beforeUnload);for(const name of ['copy','cut','paste'] as const)window.addEventListener(name,clipboardEvent);for(const name of ['beforecopy','beforecut','beforepaste'])window.addEventListener(name,clipboardAvailability);
- if(native){const {getCurrentWindow}=await import('@tauri-apps/api/window');const win=getCurrentWindow();unlistenClose=await win.onCloseRequested(async event=>{if(editor.isDirty){event.preventDefault();await withUnsaved(async()=>{await invalidateRecovery();await win.destroy();});}});}
+ if(native){const {getCurrentWindow}=await import('@tauri-apps/api/window');const win=getCurrentWindow();unlistenClose=await win.onCloseRequested(async event=>{if(preview.value)closePreview();if(editor.isDirty){event.preventDefault();await withUnsaved(async()=>{await invalidateRecovery();await win.destroy();});}});}
  try{const bytes=await loadRecovery();if(bytes){recoveryCandidate.value=bytes;recoveryPrompt.value=true;}else recoveryReady=true;}catch(e){recoveryReady=true;fail(e);}
  if(import.meta.env.VITE_DESIGN_EX_TEST==='1')Object.assign(window,{__DESIGN_EX__:{editor,getStage:()=>stage.value,encode:()=>encodeDocument(editor.document,editor.assets),openBytes,resolveRecovery}});
 });
@@ -340,7 +366,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
 </script>
 
 <template>
- <main class="application" :style="{'--left-width':`${leftWidth}px`,'--right-width':`${rightWidth}px`}">
+ <main class="application" :inert="!!preview" :style="{'--left-width':`${leftWidth}px`,'--right-width':`${rightWidth}px`}">
   <header class="titlebar" data-tauri-drag-region>
    <div class="wordmark" data-tauri-drag-region>Design EX</div><span class="title-divider"/>
    <div class="file-control"><button class="text-button" data-testid="file-menu" @click="showFile=!showFile;showSettings=false;menu=null">{{t('file')}}<ChevronDown :size="12"/></button>
@@ -366,7 +392,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
    <div class="workspace-label"><span class="workspace-dot"/>{{t('design')}}</div><span class="toolbar-divider"/>
    <div class="tool-buttons"><button v-for="item in tools" :key="item.id" class="tool-button" :class="{active:tool===item.id}" :data-testid="`tool-${item.id}`" :aria-label="t(item.id==='path'?'curve':item.id)" :title="t(item.id==='path'?'curve':item.id)+(item.key?` (${item.key})`:'')" @click="chooseTool(item.id)"><component :is="item.icon" :size="18"/></button></div>
    <span class="toolbar-divider"/><button class="tool-button" data-testid="import-image" :title="t('import')" :aria-label="t('import')" @click="importImage"><ImagePlus :size="18"/></button>
-   <div class="toolbar-spacer"/><button class="tool-button" data-testid="undo" :title="t('undo')" :aria-label="t('undo')" :disabled="!canUndo" @click="editor.undo()"><Undo2 :size="17"/></button><button class="tool-button" data-testid="redo" :title="t('redo')" :aria-label="t('redo')" :disabled="!canRedo" @click="editor.redo()"><Redo2 :size="17"/></button>
+   <div class="toolbar-spacer"/><button class="subtle-button" data-testid="present-prototype" :title="t('prototypePlay')" :disabled="busy" @click="openPreview()" :aria-label="t('prototypePlay')"><Play :size="15"/><span class="present-label">{{t('prototypePlay')}}</span></button><button class="tool-button" data-testid="undo" :title="t('undo')" :aria-label="t('undo')" :disabled="!canUndo" @click="editor.undo()"><Undo2 :size="17"/></button><button class="tool-button" data-testid="redo" :title="t('redo')" :aria-label="t('redo')" :disabled="!canRedo" @click="editor.redo()"><Redo2 :size="17"/></button>
    <span class="toolbar-divider"/><button class="subtle-button save-button" :disabled="saving" data-testid="save" @click="save(false)"><Save :size="15"/>{{t(saving?'saving':'save')}}</button>
    <button class="primary-button export-button" data-testid="export" @click="showExport=true"><Download :size="15"/>{{t('export')}}</button>
   </section>
@@ -398,12 +424,15 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
 
    </aside>
    <div class="panel-resizer left-resizer" @pointerdown="panelResize($event,'left')"/>
-   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @error="fail"/>
+   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt||!!preview" :prototype-mode="panelMode==='prototype'" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @prototype-link="connectPrototype" @error="fail"/>
     <div class="canvas-bottom-tools"><button class="icon-button" :title="t('fit')" data-testid="fit-canvas" @click="stage?.fit()"><Scan :size="15"/></button><span class="zoom-divider"/><button class="icon-button" :aria-label="t('zoom')+' −'" @click="stage?.zoomTo(zoom/1.2)"><Minus :size="14"/></button><CommitInput :value="Math.round(zoom*100)+'%'" :aria-label="t('zoom')" @change="stage?.zoomTo(parseFloat(($event.target as HTMLInputElement).value)/100||1)"/><button class="icon-button" :aria-label="t('zoom')+' +'" @click="stage?.zoomTo(zoom*1.2)"><Plus :size="14"/></button></div>
    </section>
    <div class="panel-resizer right-resizer" @pointerdown="panelResize($event,'right')"/>
    <aside class="right-panel" data-testid="properties-panel">
-    <div class="properties-heading"><span>{{t('properties')}}</span><SlidersHorizontal :size="14"/></div>
+    <div class="properties-heading inspector-modes"><button v-for="mode in (['design','prototype','inspect'] as const)" :key="mode" class="subtle-button" :class="{active:panelMode===mode}" :data-testid="'mode-'+mode" :aria-pressed="panelMode===mode" @click="panelMode=mode">{{t(mode==='design'?'design':mode==='prototype'?'prototypeMode':'prototypeInspect')}}</button></div>
+    <PrototypePanel v-if="panelMode==='prototype'" :doc="doc" :node="single" @start="id=>safe(()=>editor.setPrototypeStart(id))" @set="(id,trigger,settings)=>safe(()=>editor.setPrototypeInteraction(id,trigger,settings))" @remove="id=>safe(()=>editor.removePrototypeInteraction(id))" @go="goComponentNode" @preview="openPreview"/>
+    <InspectPanel v-else-if="panelMode==='inspect'" :doc="doc" :node="single"/>
+    <template v-else>
     <div v-if="tool==='frame'" class="property-section"><h3>{{t('framePresets')}}</h3><select class="full-width" data-testid="frame-preset" :value="framePreset" @change="createFramePreset"><option value="" disabled>{{t('chooseFramePreset')}}</option><option v-for="preset in FRAME_PRESETS" :key="preset.id" :value="preset.id">{{t('preset_'+preset.id)}} · {{preset.width}} × {{preset.height}}</option></select><p class="hint compact">{{t('framePresetHint')}}</p></div>
     <div v-if="selection.length>1" class="property-section"><h3>{{t('autoLayout')}}</h3><div class="format-buttons"><button class="subtle-button" data-testid="wrap-layout-horizontal" @click="wrapLayout('horizontal')">↔ {{t('layoutHorizontal')}}</button><button class="subtle-button" data-testid="wrap-layout-vertical" @click="wrapLayout('vertical')">↕ {{t('layoutVertical')}}</button></div></div>
     <div v-if="tool==='polygon'||tool==='star'" class="property-section"><h3>{{t(tool)}}</h3><label class="shape-count"><span>{{t(tool==='polygon'?'polygonSides':'starPoints')}}</span><CommitInput type="number" min="3" max="12" step="1" :data-testid="tool==='polygon'?'polygon-sides':'star-points'" :value="tool==='polygon'?polygonSides:starPoints" @change="tool==='polygon'?polygonSides=Math.max(3,Math.min(12,Math.round(numeric($event)))):starPoints=Math.max(3,Math.min(12,Math.round(numeric($event))))"/></label><p class="hint compact">{{t('shapeHint')}}</p></div>
@@ -451,6 +480,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
      <div class="multi-selection"><button class="subtle-button full-width" data-testid="create-component-multi" @click="createMainComponent"><Component :size="15"/>{{t('createComponent')}}</button><button class="subtle-button full-width" @click="safe(()=>editor.groupSelection())"><Group :size="15"/>{{t('group')}}</button><button class="subtle-button full-width" data-testid="duplicate" @click="safe(()=>editor.duplicateSelection())"><Copy :size="15"/>{{t('duplicate')}}</button><button class="subtle-button full-width" data-testid="rasterize" @click="rasterize"><Grid2X2 :size="15"/>{{t('rasterize')}}</button></div>
     </template>
     <div v-if="showGuides" class="property-section guides-section"><h3><span><Ruler :size="12"/>{{t('guides')}}</span><button class="icon-button small" :disabled="!currentGuides.length||guidesLocked" :title="t('clearGuides')" :aria-label="t('clearGuides')" data-testid="clear-guides" @click="safe(()=>editor.clearGuides())"><Trash2 :size="12"/></button></h3><div class="guide-create"><button class="subtle-button" :disabled="guidesLocked" data-testid="add-guide-y" :title="t('addHorizontalGuide')" :aria-label="t('addHorizontalGuide')" @click="addGuide('y')"><Plus :size="12"/><Minus :size="14"/></button><button class="subtle-button" :disabled="guidesLocked" data-testid="add-guide-x" :title="t('addVerticalGuide')" :aria-label="t('addVerticalGuide')" @click="addGuide('x')"><Plus :size="12"/><Minus :size="14" class="vertical-guide-icon"/></button><button class="icon-button" :class="{active:guidesLocked}" :title="t('lockGuides')" :aria-label="t('lockGuides')" :aria-pressed="guidesLocked" data-testid="lock-guides" @click="guidesLocked=!guidesLocked"><LockKeyhole v-if="guidesLocked" :size="14"/><LockKeyholeOpen v-else :size="14"/></button></div><div v-for="guide in currentGuides" :key="guide.id" class="guide-row" :data-guide-id="guide.id"><label class="number-field"><span>{{guide.axis.toUpperCase()}}</span><CommitInput type="number" step="1" :value="+guide.position.toFixed(2)" :disabled="guidesLocked" :aria-label="`${t('guidePosition')} ${guide.axis.toUpperCase()}`" data-testid="guide-position" @change="safe(()=>editor.updateGuide(guide.id,numeric($event)))"/></label><button class="icon-button small" :disabled="guidesLocked" :title="t('deleteGuide')" :aria-label="t('deleteGuide')" @click="safe(()=>editor.removeGuide(guide.id))"><X :size="13"/></button></div><p class="hint compact">{{t(currentGuides.length?'guideHint':'noGuides')}}</p></div>
+    </template>
    </aside>
   </section>
   <footer class="statusbar"><span class="status-indicator" :class="{dirty}"/><span data-testid="save-status">{{t(saving?'saving':dirty?'unsaved':'saved')}}</span><span v-if="recoveryStatus" class="recovery-status" :title="t('recoverySaved')"><Check :size="12"/></span><span class="status-separator">/</span><span>{{t('objects',{count:nodeCount})}}</span><span class="toolbar-spacer"/><span class="status-hint">{{t('panHint')}}</span><span class="status-separator">·</span><span>sRGB</span><button class="renderer-status" @click="showDiagnostics=!showDiagnostics"><span class="renderer-dot"/>Skia · {{t(diagnostics.backend==='gpu'?'gpu':'cpu')}}</button></footer>
@@ -468,5 +498,6 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
   <input ref="fileInput" type="file" accept=".exdesign" class="hidden-input" data-testid="document-file-input" @change="onFile"/>
   <input ref="svgInput" type="file" accept=".svg,image/svg+xml" class="hidden-input" data-testid="svg-file-input" @change="onSvg"/>
   <input ref="imageInput" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" multiple class="hidden-input" data-testid="image-file-input" @change="onImage"/>
+ <Teleport to="body"><PrototypePreview v-if="preview" :doc="preview.doc" :start-id="preview.startId" :render="renderPreview" @close="closePreview"/></Teleport>
  </main>
 </template>

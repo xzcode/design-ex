@@ -319,7 +319,7 @@ def validate_recovery(data, output):
         document_bytes = archive.read("document.json")
         document = json.loads(document_bytes)
         assert hashlib.sha256(document_bytes).hexdigest() == manifest["documentSha256"]
-        assert document["schemaVersion"] == 5, "Recovery must persist current schema"
+        assert document["schemaVersion"] == 6, "Recovery must persist current schema"
         assert manifest["version"] == 1, "M1 retains the EXDESIGN container version"
         nodes = list(document["nodes"].values())
         counts = {kind: sum(node["type"] == kind for node in nodes) for kind in ("ellipse", "text", "raster")}

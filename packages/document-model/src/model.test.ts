@@ -28,7 +28,7 @@ describe('schema 2 and lossless legacy migration',()=>{
   it('strictly distinguishes genuine M0 from schema2 and upgrades without mutating the source',()=>{
     const legacy=JSON.parse(JSON.stringify(createDocument()));legacy.schemaVersion=1;for(const page of legacy.pageIds)delete legacy.nodes[page].guides;
     validateLegacyDocument(legacy);expect(()=>validateDocument(legacy)).toThrow(/version/);const original=JSON.stringify(legacy),migrated=migrateDocument(legacy);
-    expect(migrated.schemaVersion).toBe(5);expect(migrated.nodes[migrated.pageIds[0]].guides).toEqual([]);expect(JSON.stringify(legacy)).toBe(original);expect(()=>validateLegacyDocument(migrated)).toThrow(/version/);
+    expect(migrated.schemaVersion).toBe(6);expect(migrated.nodes[migrated.pageIds[0]].guides).toEqual([]);expect(JSON.stringify(legacy)).toBe(original);expect(()=>validateLegacyDocument(migrated)).toThrow(/version/);
     Object.assign(legacy.nodes[legacy.pageIds[0]],{guides:[]});expect(()=>migrateDocument(legacy)).toThrow(/Unsupported node field/);
   });
   it('rejects misplaced, duplicated, nonfinite and unknown guide data',()=>{

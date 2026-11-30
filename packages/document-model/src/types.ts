@@ -1,4 +1,5 @@
-/** Serializable Design EX schema v5. Document coordinates are logical CSS pixels. */
+/** Serializable Design EX schema v6. Document coordinates are logical CSS pixels. */
+import type { PrototypeGraph } from './prototype';
 import type { ComponentDefinition, ComponentLink, StyleBindings, DesignSystem } from './design-system';
 import type { FrameLayout, LayoutItem, FrameConstraints } from './layout';
 import type { FillGradient, CharacterStyle, ParagraphFormat, TextRun } from './styles';
@@ -59,7 +60,7 @@ export interface AssetDescriptor {
   sha256: string;
 }
 export interface DesignDocument {
-  schemaVersion: 5;
+  schemaVersion: 6;
   id: string;
   name: string;
   colorSpace: 'srgb';
@@ -67,6 +68,7 @@ export interface DesignDocument {
   nodes: Record<string, SceneNode>;
   assets: Record<string, AssetDescriptor>;
   designSystem?: DesignSystem;
+  prototype?: PrototypeGraph;
 }
 /** Read-only migration input. M0 has no guide field, even on a page. */
 export type LegacyDesignDocument = Omit<DesignDocument, 'schemaVersion' | 'nodes'> & {

@@ -158,3 +158,18 @@ source topology, uniqueness, dependency references, binding kinds and resolved
 values. Store the actual renderable geometry and resolved style values, so undo
 and reopen preserve exact snapshots. Earlier readers reject schema 5. Clipboard
 fragments and SVG contain detached resolved artwork, not library references.
+
+
+## Schema 6: document-local prototype graph
+
+An optional top-level prototype object contains startFrameId (optional) and
+interactions (array). Each interaction includes id, sourceId, trigger, action,
+transition, durationMs, and conditional targetId/delayMs. Sources are existing
+nodes within a top-level frame; navigation targets are existing top-level frames,
+and delay is only valid on a screen. IDs and references, allowed field sets,
+trigger/action combinations, bounds, and uniqueness of source + trigger are
+validated before the document becomes authoritative. No scripts or URLs.
+
+M6 accepts and strictly migrates schemas 1–5; older readers reject schema 6.
+The ZIP container and asset manifest remain unchanged. Preview history is
+transient, never serialized. See milestones/M6_PLAN.md.

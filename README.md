@@ -9,10 +9,21 @@ Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
 to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M5 preview · 0.6.0-alpha.1.** See [M5 acceptance](docs/milestones/M5_ACCEPTANCE.md).
-> Earlier [M4](docs/milestones/M4_ACCEPTANCE.md), [M3](docs/milestones/M3_ACCEPTANCE.md),
+> **M6 preview · 0.7.0-alpha.1.** See [M6 acceptance](docs/milestones/M6_ACCEPTANCE.md).
+> Earlier [M5](docs/milestones/M5_ACCEPTANCE.md), [M4](docs/milestones/M4_ACCEPTANCE.md), [M3](docs/milestones/M3_ACCEPTANCE.md),
 > [M2](docs/milestones/M2_ACCEPTANCE.md), [M1](docs/milestones/M1_ACCEPTANCE.md)
 > and [M0](docs/milestones/M0_ACCEPTANCE.md) evidence remains available.
+
+## What M6 adds
+
+- Drag a prototype connection from a selected layer to another top-level frame.
+- Configure click/tap, hover and frame delay triggers, navigation/back and instant,
+  dissolve or slide transitions.
+- Present a document-local flow from its start screen or a chosen frame;
+  play, return and restart without modifying the design or its history.
+- Inspect resolved geometry and styling, with copyable CSS snippets and JSON.
+- Schema 6 with strict migration from versions 1–5; graph-aware duplicate,
+  deletion and undo/redo. No new runtime dependency.
 
 ## What M5 adds
 

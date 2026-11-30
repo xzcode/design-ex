@@ -62,3 +62,9 @@ constraints, frame presets and verification boundaries.
 
 See [M5 plan](M5_PLAN.md) and [M5 acceptance](M5_ACCEPTANCE.md) for linked
 components, variants, local design variables and shared typography.
+
+
+## M6 work streams
+
+See [M6 plan](M6_PLAN.md) and [M6 acceptance](M6_ACCEPTANCE.md) for the prototype
+graph, on-canvas connections, presentation, inspection and verification limits.
