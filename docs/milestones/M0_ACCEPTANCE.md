@@ -29,18 +29,22 @@ and recovering a prior session. Renderer/export output is checked with pixels.
 | Rust formatting | `cargo fmt --all -- --check` | Passed |
 | Vue/TypeScript | `pnpm typecheck` | Passed |
 | Production assets | `pnpm build` | Passed; offline WASM/fonts bundled |
-| Main browser workflow | 5 initial UI cases plus 3 focused follow-up cases | Passed |
+| Main browser workflow | 8 UI cases, rerun together with the 4 renderer/image cases | Passed |
 | Rendering/browser context lifecycle | 2 actual Chromium cases | Passed; SwiftShader WebGL |
 | 4K/8K mixed image/vector scenes | 2 browser cases, each CPU + WebGL | Passed |
 | Production desktop CSP | Real built bundle served with native CSP | Passed; no CSP violations, runtime external requests or test hooks |
 | Four themes/panel persistence | Browser interactions and screenshots | Passed |
 | 13 language catalogs | 159 keys each; missing/unknown/placeholder errors = 0 | Passed coverage; human linguistic review remains separate |
 | 1K/10K renderer baseline | `M0_RENDERER_BENCHMARK.json` | Recorded; see qualifications below |
-| 30-minute renderer stability | `M0_BROWSER_SOAK.json` | Running on final renderer source; do not infer pass |
+| 30-minute renderer stability | `M0_BROWSER_SOAK.json`; 17,994 frames and 6 renderer lifecycles | Passed this workload; source hashes unchanged; qualifications below |
 | Linux native WebKit workflow | `scripts/native-smoke.py` in desktop CI | Pending actual CI execution |
 
 The portable test count is **32** across five files. The Rust count is **5**;
-running these on several OSes does not create additional unique tests.
+running these on several OSes does not create additional unique tests. On source
+`67f34c05df9f17b078d79dea4d4b4bab51b01d74`, [CI run
+46352024187](https://github.com/xzcode/design-ex/actions/runs/46352024187)
+passed all **12** browser cases together, the additional **1** production-CSP
+case, portable tests, type checking, production build and Rust checks.
 
 ## Performance and image evidence
 
@@ -70,6 +74,22 @@ Raw reports:
 - [Renderer baseline](M0_RENDERER_BENCHMARK.json)
 - [Image and context validation](M0_RENDERER_VALIDATION.json)
 - [Browser stability run](M0_BROWSER_SOAK.json)
+
+### Continuous renderer run
+
+The 30-minute run completed in 1,800,035.1 ms with 17,994 frames and no uncaught
+errors. Its 1,000-object scene mixes 800 shapes, 100 paths, 99 text nodes and one
+bitmap. It pans/zooms at 10 Hz, edits text every 10 seconds and paths every 30
+seconds, and creates a fresh renderer/canvas with alternating CPU/WebGL backends
+every five minutes. The four recorded renderer/model source hashes were unchanged
+throughout the run.
+
+Path/paragraph/image cache counts stayed at 100/99/1. All test canvases and fallback
+canvases were removed on final disposal. Post-GC JavaScript heap samples ranged
+from 20.234 to 20.783 MiB. WASM heap **capacity** stayed at 128 MiB through minute 24,
+grew once to 153.625 MiB at the minute-25 CPU reconstruction and stayed there to
+completion. This is a bounded-workload stability result, not proof that every
+workload is leak-free or that native hardware GPU behavior is validated.
 
 ## Platform matrix
 

@@ -110,10 +110,10 @@ class Driver:
         except urllib.error.HTTPError as error:
             raise WebDriverError(f"{method} {path}: {error.read().decode(errors='replace')}") from error
         result = json.loads(raw) if raw else {}
-        value = result.get("value", result)
-        if isinstance(value, dict) and value.get("error"):
-            raise WebDriverError(f"{value['error']}: {value.get('message', '')}")
-        return value
+        # WebDriver protocol errors use a failing HTTP status. A successful
+        # execute-script result may legitimately contain an application's
+        # `error` field, including our expected native rejection probe.
+        return result.get("value", result)
 
     def call(self, method, path, payload=None, timeout=35):
         return self.request(method, f"/session/{self.session}{path}", payload, timeout)
@@ -165,6 +165,36 @@ class Driver:
 
     def value(self, selector):
         return self.script("return document.querySelector(arguments[0]).value", selector)
+
+    def frame_barrier(self):
+        return self.async_script("""
+            const done=arguments[arguments.length-1], start=performance.now(), frames=[];
+            let finished=false, frame=0;
+            const finish=completed=>{
+              if(finished)return;finished=true;clearTimeout(timer);cancelAnimationFrame(frame);
+              const canvas=document.querySelector('[data-testid="artwork-canvas"]'),r=canvas?.getBoundingClientRect();
+              done({completed,frames,elapsedMs:performance.now()-start,
+                visibilityState:document.visibilityState,hasFocus:document.hasFocus(),dpr:devicePixelRatio,
+                canvas:canvas?{width:canvas.width,height:canvas.height,x:r.x,y:r.y,cssWidth:r.width,cssHeight:r.height}:null,
+                canvasError:document.querySelector('.canvas-error')?.textContent||null});
+            };
+            const timer=setTimeout(()=>finish(false),4000);
+            frame=requestAnimationFrame(time=>{frames.push(time-start);
+              frame=requestAnimationFrame(time=>{frames.push(time-start);finish(true);});});
+        """)
+
+    def diagnostics(self):
+        self.click(".renderer-status")
+        result = self.script("""return Object.fromEntries([...document.querySelectorAll('.diagnostic-row')].map(row=>[row.children[0].textContent,row.children[1].textContent]))""")
+        self.click(".popover-dismiss")
+        return result
+
+    def backend(self, value):
+        self.click('[data-testid="settings"]')
+        self.click(f'[data-testid="backend-select"] option[value="{value}"]')
+        self.click(".popover-dismiss")
+        wait_until(lambda: self.count(".canvas-loading") == 0, f"{value} renderer initialization", 60)
+        assert self.count(".canvas-error") == 0, self.script("return document.body.innerText")
 
     def drag(self, x, y, width, height):
         self.call("POST", "/actions", {"actions": [{
@@ -229,6 +259,7 @@ def canvas_orange_pixels(png):
         cursor += 12+size
     raw = zlib.decompress(compressed)
     stride, previous, cursor, count = width*channels, bytearray(width*channels), 0, 0
+    digest = hashlib.sha256()
     assert len(raw) == height*(stride+1), "Unexpected screenshot raster length"
     for _ in range(height):
         method = raw[cursor]
@@ -255,8 +286,9 @@ def canvas_orange_pixels(png):
             r, g, b = row[x:x+3]
             if r > 140 and g < 140 and b < 120 and r-g > 40:
                 count += 1
+        digest.update(row)
         previous = row
-    return {"width": width, "height": height, "orangePixels": count}
+    return {"width": width, "height": height, "orangePixels": count, "pixelSha256": digest.hexdigest()}
 
 
 def validate_recovery(data, output):
@@ -363,12 +395,20 @@ def main():
             assert driver.count('[data-testid="layer-rectangle"]') == 0
             driver.draw("ellipse", 350, 120, 120, 120)
             driver.draw("text", 100, 320, 0, 0)
+            report["frameBarriers"] = {"beforeTextEdit": driver.frame_barrier()}
+            before_text = canvas_orange_pixels(driver.screenshot(output / "native-text-before-edit.png", '[data-testid="artwork-canvas"]'))
             driver.fill('[data-testid="text-content"]', TEXT)
             driver.click('[data-testid="node-name"]')
+            report["frameBarriers"]["afterTextEdit"] = driver.frame_barrier()
             driver.click('[data-testid="undo"]')
             assert driver.value('[data-testid="text-content"]') != TEXT, "Text undo did not restore the previous content"
+            report["frameBarriers"]["afterUndo"] = driver.frame_barrier()
             driver.click('[data-testid="redo"]')
             assert driver.value('[data-testid="text-content"]') == TEXT, f"Text redo returned {driver.value('[data-testid=text-content]')!r}"
+            report["frameBarriers"]["afterRedo"] = driver.frame_barrier()
+            after_text = canvas_orange_pixels(driver.screenshot(output / "native-text-after-redo.png", '[data-testid="artwork-canvas"]'))
+            report["presentation"] = {"beforeText": before_text, "afterText": after_text,
+                                      "editedCanvasChanged": before_text["pixelSha256"] != after_text["pixelSha256"]}
             wait_until(lambda: driver.count(".recovery-status") == 1, "automatic native recovery write", 30)
             data = latest_recovery(driver)
             report["recovery"] = validate_recovery(data, output)
@@ -385,9 +425,23 @@ def main():
             report["canvasPixels"] = canvas_orange_pixels(png)
             assert report["canvasPixels"]["orangePixels"] > 1000, "Native window canvas did not show edited artwork"
             driver.screenshot(output / "native-workbench.png")
-            driver.click(".renderer-status")
-            report["renderer"] = driver.script("""return Object.fromEntries([...document.querySelectorAll('.diagnostic-row')].map(row=>[row.children[0].textContent,row.children[1].textContent]))""")
-            driver.click(".popover-dismiss")
+            report["renderer"] = driver.diagnostics()
+            # Collect a user-triggered redraw even if the edit frame was stale;
+            # diagnose before failing so a single native run preserves the evidence.
+            driver.click('[data-testid="fit-canvas"]')
+            report["frameBarriers"]["afterFit"] = driver.frame_barrier()
+            driver.screenshot(output / "native-after-fit.png")
+            report["presentation"]["afterFitRenderer"] = driver.diagnostics()
+            if not report["presentation"]["editedCanvasChanged"] or not all(item["completed"] for item in report["frameBarriers"].values()):
+                try:
+                    driver.backend("cpu")
+                    report["frameBarriers"]["cpuProbe"] = driver.frame_barrier()
+                    driver.screenshot(output / "native-cpu-probe.png")
+                    report["presentation"]["cpuRenderer"] = driver.diagnostics()
+                except Exception as error:
+                    report["presentation"]["cpuProbeError"] = str(error)
+                finally:
+                    driver.backend("auto")
             # End the native process, then launch another production process against the same isolated profile.
             driver.close()
             driver = Driver(binary, env, output, 2)
@@ -397,6 +451,7 @@ def main():
                 wait_until(lambda kind=kind: driver.count(f'[data-testid="layer-{kind}"]') == 1, f"restored {kind}", 20)
             driver.click('[data-testid="layer-text"]')
             assert driver.value('[data-testid="text-content"]') == TEXT
+            report["frameBarriers"]["afterProcessRestore"] = driver.frame_barrier()
             driver.screenshot(output / "native-restored.png")
             wait_until(lambda: driver.count(".recovery-status") == 1, "restored recovery settled", 30)
             driver.invoke("recovery_clear")
@@ -404,6 +459,8 @@ def main():
             report["nativeIpc"]["clearConfirmed"] = True
             report["recovery"]["newProcessRestorePassed"] = True
             assert driver.count('[role="alert"]') == 0, driver.script("return document.body.innerText")
+            assert all(item["completed"] for item in report["frameBarriers"].values()), "Native requestAnimationFrame failed the bounded two-frame liveness check"
+            assert report["presentation"]["editedCanvasChanged"], "Native canvas pixels stayed unchanged after text edit and redo; inspect fit/CPU diagnostic captures"
             report["claims"]["nativeLinuxWebKit"] = True
             report["status"] = "passed"
             driver.close()

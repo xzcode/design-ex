@@ -39,6 +39,49 @@ fn suggested_file_name(value: Option<String>, fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_string())
 }
 
+fn fit_initial_window(app: &AppHandle) -> tauri::Result<()> {
+    let Some(window) = app.get_webview_window("main") else {
+        return Ok(());
+    };
+    let monitor = match window.current_monitor()? {
+        Some(monitor) => Some(monitor),
+        None => window.primary_monitor()?,
+    };
+    let Some(monitor) = monitor else {
+        return Ok(());
+    };
+    let area = monitor.work_area();
+    let scale = monitor.scale_factor();
+    if area.size.width == 0 || area.size.height == 0 || !scale.is_finite() || scale <= 0.0 {
+        return Ok(());
+    }
+
+    // Monitor coordinates are physical pixels; the configured minimum is logical.
+    // Reserve any OS frame inset even though the workbench is undecorated.
+    let outer = window.outer_size()?;
+    let inner = window.inner_size()?;
+    let frame_width = outer.width.saturating_sub(inner.width);
+    let frame_height = outer.height.saturating_sub(inner.height);
+    let available_width = area.size.width.saturating_sub(frame_width).max(1);
+    let available_height = area.size.height.saturating_sub(frame_height).max(1);
+    window.set_min_size(Some(tauri::PhysicalSize::new(
+        ((980.0 * scale).floor() as u32).min(available_width),
+        ((640.0 * scale).floor() as u32).min(available_height),
+    )))?;
+
+    if outer.width > area.size.width || outer.height > area.size.height {
+        let width = inner.width.min(available_width);
+        let height = inner.height.min(available_height);
+        window.set_size(tauri::PhysicalSize::new(width, height))?;
+        window.set_position(tauri::PhysicalPosition::new(
+            area.position.x + (area.size.width.saturating_sub(width + frame_width) / 2) as i32,
+            area.position.y + (area.size.height.saturating_sub(height + frame_height) / 2) as i32,
+        ))?;
+    }
+    // This runs once. No maximum size or resize listener constrains later use.
+    Ok(())
+}
+
 fn recovery_store(app: &AppHandle) -> Result<RecoveryStore, String> {
     app.path()
         .app_local_data_dir()
@@ -251,6 +294,12 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .manage(NativeState::default())
+        .setup(|app| {
+            if let Err(error) = fit_initial_window(app.handle()) {
+                eprintln!("Could not fit the initial window to the display: {error}");
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             native_open_document,
             native_save_document,
