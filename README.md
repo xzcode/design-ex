@@ -9,10 +9,22 @@ Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
 to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M7 preview · 0.8.0-alpha.1.** See [M7 acceptance](docs/milestones/M7_ACCEPTANCE.md).
-> Earlier [M6](docs/milestones/M6_ACCEPTANCE.md), [M5](docs/milestones/M5_ACCEPTANCE.md), [M4](docs/milestones/M4_ACCEPTANCE.md), [M3](docs/milestones/M3_ACCEPTANCE.md),
+> **M8 preview · 0.9.0-alpha.1.** See [M8 acceptance](docs/milestones/M8_ACCEPTANCE.md).
+> Earlier [M7](docs/milestones/M7_ACCEPTANCE.md), [M6](docs/milestones/M6_ACCEPTANCE.md), [M5](docs/milestones/M5_ACCEPTANCE.md), [M4](docs/milestones/M4_ACCEPTANCE.md), [M3](docs/milestones/M3_ACCEPTANCE.md),
 > [M2](docs/milestones/M2_ACCEPTANCE.md), [M1](docs/milestones/M1_ACCEPTANCE.md)
 > and [M0](docs/milestones/M0_ACCEPTANCE.md) evidence remains available.
+
+## What M8 adds
+
+- Non-destructive raster adjustments: brightness, contrast, exposure,
+  hue/saturation, RGB balance, input/output levels, gamma and editable curves.
+- Grayscale, inversion, Gaussian blur and sharpen with cross-tile sampling.
+- Separate editable layer masks with reveal/hide, selection-based masks,
+  inversion, density, visibility and brush/eraser editing.
+- Sixteen layer blend modes, a live adjustment draft with compare/apply/cancel,
+  bounded processed-tile caches, and consistent committed PNG/SVG output.
+- Schema 8 strictly migrates versions 1–7. Source tiles remain unchanged.
+  Photo adjustments are available after conversion to editable pixels.
 
 ## What M7 adds
 

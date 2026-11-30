@@ -47,3 +47,5 @@
 .inspector-modes button.active{color:var(--accent);background:var(--hover)}
 
 @media(max-width:1100px){.present-label{display:none}}
+
+.pixel-subtabs,.mask-target-select{display:flex;gap:5px;padding:7px 10px;border-bottom:1px solid var(--border)}.pixel-subtabs button,.mask-target-select button{flex:1;min-width:0;font-size:11px;white-space:normal}.pixel-subtabs button.active,.mask-target-select button.active{background:var(--hover);color:var(--accent)}.effects-preview-indicator{position:absolute;left:50%;top:32px;transform:translateX(-50%);z-index:12;background:var(--panel);border:1px solid var(--border-strong);padding:6px 12px;border-radius:5px;color:var(--accent);font-size:11px;pointer-events:none}

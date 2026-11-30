@@ -1,9 +1,10 @@
-import { TILE_SIZE, tileCoordinates, tileDimensions } from '@design-ex/document-model';
+import { decodeTilePNG } from '@design-ex/file-format';
+import { TILE_SIZE, tileCoordinates, tileDimensions, imageEffectsActive, maskActive, processImageTile, processedTileKeys, processedTileSignature, imageEffectHalo, tileKey } from '@design-ex/document-model';
 import CanvasKitInit, {
   type CanvasKit, type Canvas, type Surface, type GrDirectContext,
   type Image, type Path, type Paragraph, type FontMgr, type Paint, type Shader, type TextStyle,
 } from 'canvaskit-wasm/full';
-import type { AssetStore, Bounds, DesignDocument, Matrix, SceneNode, Viewport, RasterPreview, PixelTile } from '@design-ex/document-model';
+import type { AssetStore, Bounds, DesignDocument, Matrix, SceneNode, Viewport, RasterPreview, PixelTile, RasterData, EffectPreview, BlendMode } from '@design-ex/document-model';
 import { combineVectorPaths } from './path-boolean';
 import { styledSegments, type BooleanOperation, type CharacterStyle } from '@design-ex/document-model';
 import { IDENTITY, exportBounds, intersects, multiply, selectionAncestors, skiaMatrix, transformedBounds } from './geometry';
@@ -17,7 +18,7 @@ export interface RendererOptions {
   backend?: 'auto' | RenderBackend;
   onStatus?: (status: RendererStatus) => void;
 }
-export interface RenderOptions { pageId: string; background?: string; grid?: boolean; gridColor?: string; rasterPreview?:RasterPreview }
+export interface RenderOptions { pageId: string; background?: string; grid?: boolean; gridColor?: string; rasterPreview?:RasterPreview; effectPreview?:EffectPreview }
 export interface ExportOptions { pageId?: string; nodeIds?: string[]; bounds?: Bounds; scale?: number }
 export interface RendererDiagnostics {
   backend: RenderBackend;
@@ -26,6 +27,8 @@ export interface RendererDiagnostics {
   culledNodes: number;
   cachedImages: number;
   decodedImageBytes: number;
+  processedTileBytes?:number;
+  decodedTileBytes?:number;
   cachedPaths: number;
   cachedParagraphs: number;
   surfaceWidth: number;
@@ -43,6 +46,7 @@ interface DrawContext {
   selected: Set<string> | null;
   allowed: Set<string> | null;
   rasterPreview?:RasterPreview;
+  effectPreview?:EffectPreview;
 }
 
 /** One read-only scene renderer. Call dispose() when its editor view closes. */
@@ -53,6 +57,10 @@ export class Renderer {
   private softwareOverlay: HTMLCanvasElement | null = null;
   private images = new Map<string, CacheEntry<Image>>();
   private imageBytes = 0;
+  private processedImages = new Map<string, CacheEntry<Image>>();
+  private processedBytes = 0;
+  private decodedTiles = new Map<string,PixelTile>();
+  private decodedTileBytes = 0;
   private paths = new Map<string, CacheEntry<Path>>();
   private paragraphs = new Map<string, CacheEntry<Paragraph>>();
   private fontManager: FontMgr;
@@ -85,7 +93,7 @@ export class Renderer {
   }
   get backend(): RenderBackend { return this.stats.backend; }
   get diagnostics(): RendererDiagnostics {
-    return {...this.stats,cachedImages:this.images.size,decodedImageBytes:this.imageBytes,cachedPaths:this.paths.size,cachedParagraphs:this.paragraphs.size,
+    return {...this.stats,cachedImages:this.images.size,decodedImageBytes:this.imageBytes,cachedPaths:this.paths.size,cachedParagraphs:this.paragraphs.size,processedTileBytes:this.processedBytes,decodedTileBytes:this.decodedTileBytes,
       wasmHeapBytes:(this.kit as CanvasKit & { HEAPU8?: Uint8Array }).HEAPU8?.byteLength ?? 0};
   }
   get fonts(): readonly string[] { return this.familyNames; }
@@ -119,7 +127,7 @@ export class Renderer {
       canvas.translate(viewport.x,viewport.y);
       canvas.scale(viewport.zoom,viewport.zoom);
       const visibleBounds={x:-viewport.x/viewport.zoom,y:-viewport.y/viewport.zoom,width:this.cssWidth/viewport.zoom,height:this.cssHeight/viewport.zoom};
-      this.drawNode(canvas,options.pageId,IDENTITY,{document,assets,visibleBounds,selected:null,allowed:null,rasterPreview:options.rasterPreview},false);
+      this.drawNode(canvas,options.pageId,IDENTITY,{document,assets,visibleBounds,selected:null,allowed:null,rasterPreview:options.rasterPreview,effectPreview:options.effectPreview},false);
     } finally { canvas.restoreToCount(count); }
     this.surface.flush();
     this.stats.frameMs=performance.now()-start;
@@ -263,11 +271,13 @@ export class Renderer {
   }
   private clearCaches():void {
     for(const entry of this.images.values()) entry.value.delete();this.images.clear();this.imageBytes=0;
+    for(const entry of this.processedImages.values())entry.value.delete();this.processedImages.clear();this.processedBytes=0;this.decodedTiles.clear();this.decodedTileBytes=0;
     for(const entry of this.paths.values()) entry.value.delete();this.paths.clear();
     for(const entry of this.paragraphs.values()) entry.value.delete();this.paragraphs.clear();
   }
   private pruneCaches(doc:DesignDocument,assets:AssetStore):void {
     for(const [id,entry] of this.images) if(!doc.assets[id] || !assets.has(id)) {entry.value.delete();this.images.delete(id);this.imageBytes-=entry.bytes ?? 0;}
+    for(const [id,entry] of this.processedImages)if(!doc.nodes[id.split(':',1)[0]]?.raster){entry.value.delete();this.processedImages.delete(id);this.processedBytes-=entry.bytes??0;}
     for(const [id,entry] of this.paths) if(doc.nodes[id]?.type!=='path') {entry.value.delete();this.paths.delete(id);}
     for(const [id,entry] of this.paragraphs) if(doc.nodes[id]?.type!=='text') {entry.value.delete();this.paragraphs.delete(id);}
   }
@@ -282,6 +292,11 @@ export class Renderer {
       const startX=((viewport.x%step)+step)%step, startY=((viewport.y%step)+step)%step;
       for(let x=startX;x<this.cssWidth;x+=step) for(let y=startY;y<this.cssHeight;y+=step) canvas.drawCircle(x,y,.7,paint);
     } finally {paint.delete();}
+  }
+  private blendMode(mode:BlendMode){
+    const b=this.kit.BlendMode;
+    const modes={normal:b.SrcOver,multiply:b.Multiply,screen:b.Screen,overlay:b.Overlay,darken:b.Darken,lighten:b.Lighten,'color-dodge':b.ColorDodge,'color-burn':b.ColorBurn,'hard-light':b.HardLight,'soft-light':b.SoftLight,difference:b.Difference,exclusion:b.Exclusion,hue:b.Hue,saturation:b.Saturation,color:b.Color,luminosity:b.Luminosity};
+    return modes[mode];
   }
   private drawNode(canvas:Canvas,id:string,parentWorld:Matrix,context:DrawContext,inheritedSelection:boolean):void {
     const node=context.document.nodes[id];
@@ -299,7 +314,7 @@ export class Renderer {
       if(node.opacity<1 || node.blendMode!=='normal') {
         layerPaint=new this.kit.Paint();
         layerPaint.setAlphaf(node.opacity);
-        layerPaint.setBlendMode(node.blendMode==='multiply' ? this.kit.BlendMode.Multiply : node.blendMode==='screen' ? this.kit.BlendMode.Screen : this.kit.BlendMode.SrcOver);
+        layerPaint.setBlendMode(this.blendMode(node.blendMode));
         canvas.saveLayer(layerPaint);
       }
       if(selected && node.type!=='page' && node.type!=='group') {this.drawShape(canvas,node,context,world);this.stats.renderedNodes++;}
@@ -344,21 +359,52 @@ export class Renderer {
       }
     } finally {paint.delete();shader?.delete();}
   }
+  private readPixelTile(data:RasterData,key:string,context:DrawContext):PixelTile|undefined{
+    const id=data.tiles[key];if(!id)return;
+    const desc=context.document.assets[id],bytes=context.assets.get(id);if(!desc||!bytes)throw Error('Missing image processing tile');
+    const cacheKey=desc.sha256+':'+desc.width+':'+desc.height,old=this.decodedTiles.get(cacheKey);
+    if(old){this.decodedTiles.delete(cacheKey);this.decodedTiles.set(cacheKey,old);return old;}
+    const tile=decodeTilePNG(bytes,desc.width,desc.height);
+    while(this.decodedTileBytes+tile.data.byteLength>24*1024*1024&&this.decodedTiles.size){const first=this.decodedTiles.keys().next().value!;this.decodedTileBytes-=this.decodedTiles.get(first)!.data.byteLength;this.decodedTiles.delete(first);}
+    this.decodedTiles.set(cacheKey,tile);this.decodedTileBytes+=tile.data.byteLength;return tile;
+  }
+  private makeTileImage(tile:PixelTile):Image{
+    const kit=this.kit,image=kit.MakeImage({width:tile.width,height:tile.height,colorType:kit.ColorType.RGBA_8888,alphaType:kit.AlphaType.Unpremul,colorSpace:kit.ColorSpace.SRGB},tile.data,tile.width*4);
+    if(!image)throw Error('Unable to allocate preview tile');return image;
+  }
   private drawTiles(canvas:Canvas,node:SceneNode,context:DrawContext,world:Matrix,paint:Paint):void{
-    const data=node.raster!,preview=context.rasterPreview?.nodeId===node.id?context.rasterPreview:undefined;
-    const keys=new Set([...Object.keys(data.tiles),...(preview?.changed.keys()??[])]);
-    const sx=node.width/data.pixelWidth,sy=node.height/data.pixelHeight,kit=this.kit;
+    const data=node.raster!,preview=context.rasterPreview?.nodeId===node.id?context.rasterPreview:undefined,
+      pixelPreview=preview?.target!=='mask'?preview?.changed:undefined,maskPreview=preview?.target==='mask'?preview.changed:undefined,
+      effects=context.effectPreview?.nodeId===node.id?context.effectPreview.effects:node.imageEffects,
+      process=imageEffectsActive(effects)||maskActive(node.mask);
+    const keys=processedTileKeys(data,effects,pixelPreview),sx=node.width/data.pixelWidth,sy=node.height/data.pixelHeight,kit=this.kit;
     paint.setAntiAlias(false);
+    const read=(key:string)=>pixelPreview?.get(key)??this.readPixelTile(data,key,context);
+    const readMask=(key:string)=>maskPreview?.get(key)??(node.mask?this.readPixelTile(node.mask.data,key,context):undefined);
     for(const key of keys){
       const [tx,ty]=tileCoordinates(key),d=tileDimensions(data,key),x=tx*TILE_SIZE*sx,y=ty*TILE_SIZE*sy,w=d.width*sx,h=d.height*sy;
       if(context.visibleBounds&&!intersects(transformedBounds({...node,width:w,height:h,strokeWidth:0},multiply(world,[1,0,0,1,x,y])),context.visibleBounds))continue;
-      const changed=preview?.changed.get(key);let image:Image|null=null;
+      const changed=pixelPreview?.get(key);let image:Image|null=null,temporary=false;
       try{
-        if(changed)image=kit.MakeImage({width:changed.width,height:changed.height,colorType:kit.ColorType.RGBA_8888,alphaType:kit.AlphaType.Unpremul,colorSpace:kit.ColorSpace.SRGB},changed.data,changed.width*4);
+        if(process){
+          const cacheId=node.id+':'+key,signature=processedTileSignature(node,key,effects,id=>context.document.assets[id]?.sha256??id);
+          const old=this.processedImages.get(cacheId),reach=Math.ceil(imageEffectHalo(effects)/TILE_SIZE);
+          let transient=!!maskPreview?.has(key);
+          if(pixelPreview)for(let yy=ty-reach;yy<=ty+reach&&!transient;yy++)for(let xx=tx-reach;xx<=tx+reach;xx++)if(pixelPreview.has(tileKey(xx,yy))){transient=true;break;}
+          if(!transient&&old?.key===signature){this.processedImages.delete(cacheId);this.processedImages.set(cacheId,old);image=old.value;}
+          else{
+            if(!transient&&old){old.value.delete();this.processedBytes-=old.bytes??0;this.processedImages.delete(cacheId);}
+            const tile=processImageTile(data,key,read,effects,node.mask,readMask);image=this.makeTileImage(tile);temporary=transient;
+            if(!temporary){
+              const size=tile.data.byteLength;
+              while(this.processedBytes+size>48*1024*1024&&this.processedImages.size){const first=this.processedImages.keys().next().value!,entry=this.processedImages.get(first)!;entry.value.delete();this.processedImages.delete(first);this.processedBytes-=entry.bytes??0;}
+              this.processedImages.set(cacheId,{key:signature,value:image,bytes:size});this.processedBytes+=size;
+            }
+          }
+        }else if(changed){image=this.makeTileImage(changed);temporary=true;}
         else if(data.tiles[key])image=this.getImageById(data.tiles[key],context);
-        if(changed&&!image)throw Error("Unable to allocate preview tile");
         if(image)canvas.drawImageRectOptions(image,kit.XYWHRect(0,0,image.width(),image.height()),kit.XYWHRect(x,y,w,h),kit.FilterMode.Nearest,kit.MipmapMode.None,paint);
-      }finally{if(changed)image?.delete();}
+      }finally{if(temporary)image?.delete();}
     }
   }
   private getPath(node:SceneNode):Path | null {

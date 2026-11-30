@@ -1,4 +1,6 @@
-/** Serializable Design EX schema v7. Document coordinates are logical CSS pixels. */
+/** Serializable Design EX schema v8. Document coordinates are logical CSS pixels. */
+import type { ImageEffects, LayerMask, BlendMode } from './image-processing';
+export type { BlendMode } from './image-processing';
 import type { RasterData } from './raster';
 import type { PrototypeGraph } from './prototype';
 import type { ComponentDefinition, ComponentLink, StyleBindings, DesignSystem } from './design-system';
@@ -10,7 +12,6 @@ export interface Bounds { x: number; y: number; width: number; height: number }
 /** A page-owned guide on a document/world axis, independent of the page transform. */
 export interface Guide { id: string; axis: 'x' | 'y'; position: number }
 export type NodeKind = 'page' | 'frame' | 'group' | 'rectangle' | 'ellipse' | 'path' | 'text' | 'image' | 'raster';
-export type BlendMode = 'normal' | 'multiply' | 'screen';
 export interface SceneNode {
   id: string;
   type: NodeKind;
@@ -50,6 +51,8 @@ export interface SceneNode {
   assetId?: string;
   /** Sparse, editable RGBA pixel grid. Legacy rasters retain assetId until converted. */
   raster?: RasterData;
+  imageEffects?: ImageEffects;
+  mask?: LayerMask;
   /** Legal only on page nodes. Omitted means no guides; new pages store an empty array. */
   guides?: Guide[];
 }
@@ -63,7 +66,7 @@ export interface AssetDescriptor {
   sha256: string;
 }
 export interface DesignDocument {
-  schemaVersion: 7;
+  schemaVersion: 8;
   id: string;
   name: string;
   colorSpace: 'srgb';

@@ -91,7 +91,7 @@ test('page commands and layer search/rename/drop preserve hierarchy and world pl
 
 test('genuine M0 native file migrates, guides round-trip, and editing overlays never enter PNG export',async({page})=>{
  await ready(page);await page.getByTestId('document-file-input').setInputFiles('tests/fixtures/m0-native-recovery.exdesign');await expect(page.getByTestId('layer-raster')).toHaveCount(1);
- let snapshot=await state(page);expect(snapshot.document.schemaVersion).toBe(7);expect(snapshot.document.nodes[snapshot.pageId].guides).toEqual([]);
+ let snapshot=await state(page);expect(snapshot.document.schemaVersion).toBe(8);expect(snapshot.document.nodes[snapshot.pageId].guides).toEqual([]);
  const pixels=()=>page.evaluate(()=>{const api=(window as any).__DESIGN_EX__,ed=api.editor;return Array.from(api.getStage().getRenderer().exportPNG(ed.document,ed.assets,{pageId:ed.pageId}));});
  const beforeExport=await pixels(),originalAssets=await page.evaluate(()=>[...(window as any).__DESIGN_EX__.editor.assets.entries()].map(([id,bytes]:any)=>[id,Array.from(bytes)]));
  await page.getByTestId('add-guide-y').click();await page.getByTestId('guide-position').fill('125.5');await page.getByTestId('guide-position').press('Tab');

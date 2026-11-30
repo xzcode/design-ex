@@ -20,9 +20,10 @@ import PrototypePanel from './PrototypePanel.vue';
 import PrototypePreview from './PrototypePreview.vue';
 import InspectPanel from './InspectPanel.vue';
 import RasterPanel from './RasterPanel.vue';
+import ImageProcessingPanel from './ImageProcessingPanel.vue';
 import type { PixelTool } from './RasterPanel.vue';
 import { imageTiles } from './raster-import';
-import { createRasterData, TILE_SIZE, tileKey, tileDimensions, type PixelTile, type BrushSettings, type PixelSelection } from '@design-ex/document-model';
+import { createRasterData, TILE_SIZE, tileKey, tileDimensions, blendModes, type PixelTile, type BrushSettings, type PixelSelection, type ImageEffects, type LayerMask, type EffectPreview } from '@design-ex/document-model';
 import { defaultPrototypeFrame, playableScreen, type DesignDocument, type AssetStore } from '@design-ex/document-model';
 import { importSvg, exportSvg, MAX_SVG_BYTES } from './svg-exchange';
 import type { MenuItem } from './ActionMenu.vue';
@@ -31,6 +32,7 @@ import { initialLanguage, resolveLocale, languageOptions } from './i18n';
 import { native, openNativeDocument, importNativeImage, saveDocument, exportImage, loadRecovery, writeRecovery, clearRecovery, readPreference, writePreference, readClipboardText, writeClipboardText, importNativeSvg, exportSvgFile } from './platform';
 const {t,locale}=useI18n();
 const panelMode=ref<'design'|'prototype'|'inspect'|'pixel'>('design');
+const pixelPanel=ref<'paint'|'adjust'>('paint'),pixelTarget=ref<'pixels'|'mask'>('pixels'),effectPreview=ref<EffectPreview>();
 const pixelTool=ref<PixelTool>('brush'),pixelSelection=ref<PixelSelection|null>(null),brush=ref<BrushSettings>({color:'#3366cc',size:24,hardness:1,opacity:1,mode:'brush'});
 const preview=ref<{doc:DesignDocument;startId:string;assets:AssetStore}|null>(null);
 let previousFocus:HTMLElement|null=null;
@@ -64,6 +66,8 @@ const textAlignIcons={left:AlignLeft,center:AlignCenter,right:AlignRight,justify
 const alignButtons=[{id:'left',label:'alignLeft',icon:AlignStartVertical},{id:'center',label:'alignCenter',icon:AlignCenterVertical},{id:'right',label:'alignRight',icon:AlignEndVertical},{id:'top',label:'alignTop',icon:AlignStartHorizontal},{id:'middle',label:'alignMiddle',icon:AlignCenterHorizontal},{id:'bottom',label:'alignBottom',icon:AlignEndHorizontal}] as const;
 const doc=computed(()=>{revision.value;return editor.document;}),selection=computed(()=>{revision.value;return editor.selection;}),dirty=computed(()=>{revision.value;return editor.isDirty;}),canUndo=computed(()=>{revision.value;return editor.canUndo;}),canRedo=computed(()=>{revision.value;return editor.canRedo;});
 const single=computed(()=>selection.value.length===1?doc.value.nodes[selection.value[0]]:null);
+watch(()=>single.value?.id,()=>{pixelTarget.value='pixels';effectPreview.value=undefined;});
+watch(()=>single.value?.mask?.enabled,v=>{if(!v)pixelTarget.value='pixels';});
 const selectedParent=computed(()=>single.value?.parentId?doc.value.nodes[single.value.parentId]:undefined);
 const flowSiblings=computed(()=>selectedParent.value?.children.filter(id=>doc.value.nodes[id]?.visible&&isFlowChild(doc.value.nodes,id))??[]);
 const selectedFlow=computed(()=>!!single.value&&isFlowChild(doc.value.nodes,single.value.id));
@@ -148,7 +152,28 @@ function renderPreview(doc:DesignDocument,width:number,height:number,scale:numbe
  return renderer.exportPNG(doc,preview.value.assets,{pageId:doc.pageIds[0],bounds:{x:0,y:0,width,height},scale});
 }
 function setPanelMode(mode:typeof panelMode.value){
- stage.value?.cancel();panelMode.value=mode;if(mode==='pixel'){tool.value='select';leftTab.value='layers';}
+ if(mode===panelMode.value)return;
+ stage.value?.cancel();effectPreview.value=undefined;panelMode.value=mode;if(mode==='pixel'){tool.value='select';leftTab.value='layers';}else pixelTarget.value='pixels';
+}
+function setPixelPanel(value:'paint'|'adjust'){
+ if(value===pixelPanel.value)return;
+ stage.value?.cancel();effectPreview.value=undefined;pixelPanel.value=value;
+}
+function previewEffects(effects:ImageEffects|null){
+ const n=single.value;effectPreview.value=effects&&n?.raster?{nodeId:n.id,effects}:undefined;
+}
+function applyEffects(effects:ImageEffects|null){const n=single.value;if(n?.raster)safe(()=>editor.setImageEffects(n.id,effects));effectPreview.value=undefined;}
+function createMask(inverted:boolean){const n=single.value;if(n?.raster)safe(()=>editor.createLayerMask(n.id,inverted));}
+function updateMask(patch:Partial<Pick<LayerMask,'enabled'|'inverted'|'density'>>){const n=single.value;if(n?.mask)safe(()=>editor.updateLayerMask(n.id,patch));}
+function removeMask(){const n=single.value;if(n?.mask){safe(()=>editor.removeLayerMask(n.id));pixelTarget.value='pixels';}}
+function editMask(){
+ if(!single.value?.mask?.enabled)return;stage.value?.cancel();pixelTarget.value='mask';pixelTool.value='brush';setPixelPanel('paint');
+}
+async function maskFromSelection(reveal:boolean){
+ const n=single.value,region=pixelSelection.value;if(!n?.raster||!region||busy.value)return;
+ stage.value?.cancel();busy.value=true;
+ try{await editor.maskFromSelection(n.id,JSON.parse(JSON.stringify(region)),reveal,editor.documentRevision);}
+ catch(error){fail(error);}finally{busy.value=false;}
 }
 function setPixelTool(value:PixelTool){stage.value?.cancel();pixelTool.value=value;}
 function createPixelLayer(width:number,height:number){
@@ -228,6 +253,7 @@ const menuItems=computed<MenuItem[]>(()=>{
 });
 async function copySelection(cut=false){
  if(panelMode.value==='pixel'){
+  if(pixelTarget.value==='mask'){notify(t('maskClipboardHint'));return;}
   const n=single.value,region=pixelSelection.value;if(!n?.raster||!region||busy.value)return;
   stage.value?.cancel();const snapshot=editor.document,revision=editor.documentRevision,pageId=editor.pageId;
   busy.value=true;
@@ -247,6 +273,7 @@ async function copySelection(cut=false){
  }catch(e){fail(e);}finally{busy.value=false;}
 }
 async function pasteSelection(inPlace=false,at?:Point,eventText?:string){
+ if(panelMode.value==='pixel'&&pixelTarget.value==='mask'){notify(t('maskClipboardHint'));return;}
  if(busy.value)return;stage.value?.cancel();const snapshot=editor.document,revision=editor.documentRevision,pageId=editor.pageId;busy.value=true;
  try{const text=eventText??await readClipboardText();if(!text){notify(t('clipboardEmpty'));return;}if(!text.startsWith(CLIPBOARD_PREFIX)){notify(t('clipboardInvalid'));return;}
   const fragment=await decodeSelectionClipboard(text);if(editor.document!==snapshot||editor.documentRevision!==revision||editor.pageId!==pageId||editor.inTransaction){notify(t('operationChanged'));return;}
@@ -439,7 +466,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
   </header>
   <section class="toolbar">
    <div class="workspace-label"><span class="workspace-dot"/>{{t(panelMode==='pixel'?'pixelMode':'design')}}</div><span class="toolbar-divider"/>
-   <div v-if="panelMode==='pixel'" class="tool-buttons"><button v-for="item in pixelTools" :key="item.id" class="tool-button" :class="{active:pixelTool===item.id}" :data-testid="'pixel-tool-'+item.id" :title="t('pixelTool_'+item.id)+' ('+item.key+')'" :aria-label="t('pixelTool_'+item.id)" @click="setPixelTool(item.id)"><component :is="item.icon" :size="18"/></button></div>
+   <div v-if="panelMode==='pixel'" class="tool-buttons"><button v-for="item in pixelTools" :key="item.id" class="tool-button" :class="{active:pixelTool===item.id}" :disabled="pixelTarget==='mask'&&item.id==='move'" :data-testid="'pixel-tool-'+item.id" :title="t('pixelTool_'+item.id)+' ('+item.key+')'" :aria-label="t('pixelTool_'+item.id)" @click="setPixelTool(item.id)"><component :is="item.icon" :size="18"/></button></div>
    <div v-else class="tool-buttons"><button v-for="item in tools" :key="item.id" class="tool-button" :class="{active:tool===item.id}" :data-testid="`tool-${item.id}`" :aria-label="t(item.id==='path'?'curve':item.id)" :title="t(item.id==='path'?'curve':item.id)+(item.key?` (${item.key})`:'')" @click="chooseTool(item.id)"><component :is="item.icon" :size="18"/></button></div>
    <span class="toolbar-divider"/><button class="tool-button" data-testid="import-image" :title="t('import')" :aria-label="t('import')" @click="importImage"><ImagePlus :size="18"/></button>
    <div class="toolbar-spacer"/><button class="subtle-button" data-testid="present-prototype" :title="t('prototypePlay')" :disabled="busy" @click="openPreview()" :aria-label="t('prototypePlay')"><Play :size="15"/><span class="present-label">{{t('prototypePlay')}}</span></button><button class="tool-button" data-testid="undo" :title="t('undo')" :aria-label="t('undo')" :disabled="!canUndo" @click="editor.undo()"><Undo2 :size="17"/></button><button class="tool-button" data-testid="redo" :title="t('redo')" :aria-label="t('redo')" :disabled="!canRedo" @click="editor.redo()"><Redo2 :size="17"/></button>
@@ -474,7 +501,8 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
 
    </aside>
    <div class="panel-resizer left-resizer" @pointerdown="panelResize($event,'left')"/>
-   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt||!!preview" :prototype-mode="panelMode==='prototype'" :pixel-mode="panelMode==='pixel'" :pixel-tool="pixelTool" :brush="brush" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @prototype-link="connectPrototype" @pixel-selection="pixelSelection=$event" @pixel-busy="busy=$event" @error="fail"/>
+   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt||!!preview" :prototype-mode="panelMode==='prototype'" :pixel-mode="panelMode==='pixel'" :pixel-tool="pixelTool" :brush="brush" :pixel-target="pixelTarget" :effect-preview="effectPreview" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @prototype-link="connectPrototype" @pixel-selection="pixelSelection=$event" @pixel-busy="busy=$event" @error="fail"/>
+    <div v-if="effectPreview" class="effects-preview-indicator" data-testid="effects-preview-indicator">{{t('effectsPreview')}}</div>
     <div class="canvas-bottom-tools"><button class="icon-button" :title="t('fit')" data-testid="fit-canvas" @click="stage?.fit()"><Scan :size="15"/></button><span class="zoom-divider"/><button class="icon-button" :aria-label="t('zoom')+' −'" @click="stage?.zoomTo(zoom/1.2)"><Minus :size="14"/></button><CommitInput :value="Math.round(zoom*100)+'%'" :aria-label="t('zoom')" @change="stage?.zoomTo(parseFloat(($event.target as HTMLInputElement).value)/100||1)"/><button class="icon-button" :aria-label="t('zoom')+' +'" @click="stage?.zoomTo(zoom*1.2)"><Plus :size="14"/></button></div>
    </section>
    <div class="panel-resizer right-resizer" @pointerdown="panelResize($event,'right')"/>
@@ -482,7 +510,18 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
     <div class="properties-heading inspector-modes"><button v-for="mode in (['design','prototype','inspect','pixel'] as const)" :key="mode" class="subtle-button" :class="{active:panelMode===mode}" :data-testid="'mode-'+mode" :aria-pressed="panelMode===mode" @click="setPanelMode(mode)">{{t(mode==='design'?'design':mode==='prototype'?'prototypeMode':mode==='pixel'?'pixelMode':'prototypeInspect')}}</button></div>
     <PrototypePanel v-if="panelMode==='prototype'" :doc="doc" :node="single" @start="id=>safe(()=>editor.setPrototypeStart(id))" @set="(id,trigger,settings)=>safe(()=>editor.setPrototypeInteraction(id,trigger,settings))" @remove="id=>safe(()=>editor.removePrototypeInteraction(id))" @go="goComponentNode" @preview="openPreview"/>
     <InspectPanel v-else-if="panelMode==='inspect'" :doc="doc" :node="single"/>
-    <RasterPanel v-else-if="panelMode==='pixel'" :node="single" :brush="brush" :tool="pixelTool" :selection="pixelSelection" :busy="busy" @create="createPixelLayer" @convert="convertPixelLayer" @brush="brush=$event" @tool="setPixelTool" @operation="pixelOperation"/>
+    <template v-else-if="panelMode==='pixel'">
+     <div class="pixel-subtabs" role="group" :aria-label="t('pixelMode')">
+      <button class="subtle-button" data-testid="pixel-panel-paint" :class="{active:pixelPanel==='paint'}" :aria-pressed="pixelPanel==='paint'" @click="setPixelPanel('paint')">{{t('pixelPaint')}}</button>
+      <button class="subtle-button" data-testid="pixel-panel-adjust" :class="{active:pixelPanel==='adjust'}" :aria-pressed="pixelPanel==='adjust'" @click="setPixelPanel('adjust')">{{t('imageAdjustments')}}</button>
+     </div>
+     <div v-if="single?.mask&&pixelPanel==='paint'" class="mask-target-select">
+      <button class="subtle-button" data-testid="edit-pixel-content" :class="{active:pixelTarget==='pixels'}" @click="pixelTarget='pixels'">{{t('pixelPaint')}}</button>
+      <button class="subtle-button" data-testid="edit-mask-content" :class="{active:pixelTarget==='mask'}" :disabled="!single.mask.enabled" @click="editMask">{{t('maskTitle')}}</button>
+     </div>
+     <RasterPanel v-if="pixelPanel==='paint'" :node="single" :brush="brush" :tool="pixelTool" :selection="pixelSelection" :busy="busy" :target="pixelTarget" @create="createPixelLayer" @convert="convertPixelLayer" @brush="brush=$event" @tool="setPixelTool" @operation="pixelOperation"/>
+     <ImageProcessingPanel v-else :node="single" :busy="busy" :selection="pixelSelection" :target="pixelTarget" @preview="previewEffects" @apply="applyEffects" @convert="convertPixelLayer" @create-mask="createMask" @update-mask="updateMask" @remove-mask="removeMask" @mask-selection="maskFromSelection" @edit-mask="editMask" @blend="update({blendMode:$event})"/>
+    </template>
     <template v-else>
     <div v-if="tool==='frame'" class="property-section"><h3>{{t('framePresets')}}</h3><select class="full-width" data-testid="frame-preset" :value="framePreset" @change="createFramePreset"><option value="" disabled>{{t('chooseFramePreset')}}</option><option v-for="preset in FRAME_PRESETS" :key="preset.id" :value="preset.id">{{t('preset_'+preset.id)}} · {{preset.width}} × {{preset.height}}</option></select><p class="hint compact">{{t('framePresetHint')}}</p></div>
     <div v-if="selection.length>1" class="property-section"><h3>{{t('autoLayout')}}</h3><div class="format-buttons"><button class="subtle-button" data-testid="wrap-layout-horizontal" @click="wrapLayout('horizontal')">↔ {{t('layoutHorizontal')}}</button><button class="subtle-button" data-testid="wrap-layout-vertical" @click="wrapLayout('vertical')">↕ {{t('layoutVertical')}}</button></div></div>
@@ -505,7 +544,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
      </div><label v-if="single.type==='frame'" class="check-field"><input type="checkbox" :checked="single.clip" @change="update({clip:($event.target as HTMLInputElement).checked})"/>{{t('clip')}}</label></div>
      <ComponentPanel :doc="doc" :node="single" @create="createMainComponent" @insert="insertComponent" @variant="setVariant" @switch="switchVariant" @go="goComponentNode" @reset="resetOverrides" @detach="id=>safe(()=>editor.detachInstance(id))" @remove="id=>safe(()=>editor.removeMainComponent(id))"/>
      <LayoutPanel :node="single" :parent="selectedParent" :flow-index="flowSiblings.indexOf(single.id)" :flow-count="flowSiblings.length" @change="update($event)" @reorder="safe(()=>editor.reorderLayoutChild(single!.id,$event))"/>
-     <div class="property-section"><h3>{{t('appearance')}}</h3><div class="appearance-row"><select :value="single.blendMode" :aria-label="t('blend')" @change="update({blendMode:($event.target as HTMLSelectElement).value as SceneNode['blendMode']})"><option value="normal">{{t('normal')}}</option><option value="multiply">{{t('multiply')}}</option><option value="screen">{{t('screen')}}</option></select><label class="number-field opacity-field"><CommitInput type="number" min="0" max="100" :value="Math.round(single.opacity*100)" :aria-label="t('opacity')" @change="update({opacity:Math.max(0,Math.min(100,numeric($event)))/100})"/><span>%</span></label></div></div>
+     <div class="property-section"><h3>{{t('appearance')}}</h3><div class="appearance-row"><select :value="single.blendMode" :aria-label="t('blend')" @change="update({blendMode:($event.target as HTMLSelectElement).value as SceneNode['blendMode']})"><option v-for="mode in blendModes" :key="mode" :value="mode">{{t('blend_'+mode)}}</option></select><label class="number-field opacity-field"><CommitInput type="number" min="0" max="100" :value="Math.round(single.opacity*100)" :aria-label="t('opacity')" @change="update({opacity:Math.max(0,Math.min(100,numeric($event)))/100})"/><span>%</span></label></div></div>
      <div v-if="!['image','raster','group'].includes(single.type)" class="property-section"><h3>{{t('fill')}}<button class="icon-button small" :title="t('clearFill')" @click="single.type==='text'?characterEdit({color:'transparent'}):update({fill:'transparent',fillGradient:undefined})"><Minus :size="13"/></button></h3><div class="color-field"><input type="color" :value="single.fill==='transparent'?'#ffffff':single.fill.slice(0,7)" :aria-label="t('fill')" data-testid="fill-picker" @change="fillInput($event,'fill')"/><CommitInput :value="single.type==='text'?(activeCharacter.color??single.fill):single.fill" :aria-label="t('fill')+' HEX'" data-testid="fill-hex" @change="fillInput($event,'fill')"/><span class="color-opacity">{{single.fill==='transparent'?'0%':'100%'}}</span></div></div>
      <div v-if="['frame','rectangle','ellipse','path'].includes(single.type)" class="property-section"><h3>{{t('fillType')}}</h3><GradientPanel :gradient="single.fillGradient" :fill="single.fill" :editing="tool==='gradient'" @change="update({fillGradient:$event});if(!$event&&tool==='gradient')chooseTool('select')" @edit="chooseTool(tool==='gradient'?'select':'gradient')"/></div>
      <div v-if="!['image','raster','group'].includes(single.type)" class="property-section"><h3>{{t('stroke')}}<button class="icon-button small" :title="t('clearStroke')" @click="update({stroke:'transparent',strokeWidth:0})"><Minus :size="13"/></button></h3><div class="color-field"><input type="color" :value="single.stroke==='transparent'?'#1b1b1b':single.stroke.slice(0,7)" :aria-label="t('stroke')" @change="update({stroke:($event.target as HTMLInputElement).value,strokeWidth:single!.strokeWidth||1})"/><CommitInput :value="single.stroke" :aria-label="t('stroke')+' HEX'" @change="fillInput($event,'stroke')"/><CommitInput type="number" class="stroke-width" min="0" :value="single.strokeWidth" :aria-label="t('strokeWidth')" @change="update({strokeWidth:Math.max(0,numeric($event))})"/></div></div>

@@ -1,3 +1,5 @@
+import { blendModes, validateImageEffects, validateLayerMask } from './image-processing';
+export * from './image-processing';
 import { validateRasterData } from './raster';
 export * from './raster';
 import { validatePrototype } from './prototype';
@@ -12,7 +14,7 @@ import { validateFrameLayout, validateLayoutItem, validateConstraints } from './
 export * from './layout';
 import { validateComponentMetadata, validateDesignSystem } from './design-system';
 export * from './design-system';
-export const CURRENT_SCHEMA_VERSION = 7;
+export const CURRENT_SCHEMA_VERSION = 8;
 export const MAX_GUIDES = 10000;
 export const identity = (): Matrix => [1, 0, 0, 1, 0, 0];
 export const newId = (): string => globalThis.crypto?.randomUUID?.() ?? `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
@@ -42,7 +44,7 @@ export function createNode(type:NodeKind,overrides:Partial<SceneNode>={}):SceneN
 }
 export function createDocument(name='Untitled'):DesignDocument {
   const p=createNode('page',{name:'Page 1',width:0,height:0});
-  return {schemaVersion:7,id:newId(),name,colorSpace:'srgb',pageIds:[p.id],nodes:{[p.id]:p},assets:{}};
+  return {schemaVersion:8,id:newId(),name,colorSpace:'srgb',pageIds:[p.id],nodes:{[p.id]:p},assets:{}};
 }
 export function createSampleDocument():DesignDocument {
   const d=createDocument('First canvas');const page=d.nodes[d.pageIds[0]];
@@ -172,7 +174,7 @@ function text(value:unknown,max=1024):value is string{return typeof value==='str
 function safeId(value:unknown):value is string{return typeof value==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(value)&&!['__proto__','prototype','constructor'].includes(value);}
 function num(value:unknown,min=-1e9,max=1e9):value is number{return typeof value==='number'&&Number.isFinite(value)&&value>=min&&value<=max;}
 function color(value:unknown):boolean{return typeof value==='string'&&(value==='transparent'||/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value));}
-function validateDocumentVersion(input:unknown,version:1|2|3|4|5|6|7):void {
+function validateDocumentVersion(input:unknown,version:1|2|3|4|5|6|7|8):void {
   assert(record(input),'Invalid document');assert(Object.keys(input).every(k=>['schemaVersion','id','name','colorSpace','pageIds','nodes','assets'].includes(k)||(version>=5&&k==='designSystem')||(version>=6&&k==='prototype')),'Unsupported document field');
   assert(input.schemaVersion===version,'Unsupported document version');assert(safeId(input.id)&&text(input.name),'Invalid document identity');assert(input.colorSpace==='srgb','Unsupported color space');
   assert(Array.isArray(input.pageIds)&&input.pageIds.length>0&&input.pageIds.length<=10000&&input.pageIds.every(safeId),'Invalid pages');assert(new Set(input.pageIds).size===input.pageIds.length,'Duplicate page');
@@ -180,7 +182,7 @@ function validateDocumentVersion(input:unknown,version:1|2|3|4|5|6|7):void {
   const nodes=input.nodes as unknown as Record<string,SceneNode>;const assets=input.assets as unknown as Record<string,AssetDescriptor>;
   const guideIds=new Set<string>();
   for(const [id,n] of Object.entries(nodes)){
-    assert(safeId(id)&&record(n)&&n.id===id,'Invalid node identity');assert(Object.keys(n).every(k=>nodeKeys.has(k)||(version>=2&&k==='guides')||(version>=3&&['fillGradient','characterStyle','paragraphFormat','textRuns','fillRule'].includes(k))||(version>=4&&['layout','layoutItem','constraints'].includes(k))||(version>=5&&['component','instanceOf','componentLink','bindings'].includes(k))||(version===7&&k==='raster')),'Unsupported node field');assert(kinds.has(n.type),'Unsupported node type');assert(text(n.name),'Invalid node name');
+    assert(safeId(id)&&record(n)&&n.id===id,'Invalid node identity');assert(Object.keys(n).every(k=>nodeKeys.has(k)||(version>=2&&k==='guides')||(version>=3&&['fillGradient','characterStyle','paragraphFormat','textRuns','fillRule'].includes(k))||(version>=4&&['layout','layoutItem','constraints'].includes(k))||(version>=5&&['component','instanceOf','componentLink','bindings'].includes(k))||(version>=7&&k==='raster')||(version===8&&['imageEffects','mask'].includes(k))),'Unsupported node field');assert(kinds.has(n.type),'Unsupported node type');assert(text(n.name),'Invalid node name');
     if(Object.hasOwn(n,'guides')){
       assert(version>=2&&n.type==='page','Guides are only supported on schema 2 pages');
       if(n.guides!==undefined){assert(Array.isArray(n.guides),'Invalid page guides');for(const guide of n.guides){
@@ -190,7 +192,7 @@ function validateDocumentVersion(input:unknown,version:1|2|3|4|5|6|7):void {
     }
     assert(n.parentId===null||safeId(n.parentId),'Invalid parent');assert(Array.isArray(n.children)&&n.children.every(safeId)&&new Set(n.children).size===n.children.length,'Invalid children');assert(containerKinds.has(n.type)||n.children.length===0,'Leaf node has children');
     assert(Array.isArray(n.transform)&&n.transform.length===6&&n.transform.every(v=>num(v)),'Invalid transform');assert(Math.abs(n.transform[0]*n.transform[3]-n.transform[1]*n.transform[2])>=1e-12,'Singular transform');
-    assert(num(n.width,0,1e6)&&num(n.height,0,1e6),'Invalid dimensions');assert(typeof n.visible==='boolean'&&typeof n.locked==='boolean','Invalid node flags');assert(num(n.opacity,0,1)&&['normal','multiply','screen'].includes(n.blendMode),'Invalid appearance');
+    assert(num(n.width,0,1e6)&&num(n.height,0,1e6),'Invalid dimensions');assert(typeof n.visible==='boolean'&&typeof n.locked==='boolean','Invalid node flags');assert(num(n.opacity,0,1)&&(version>=8?blendModes:['normal','multiply','screen']).includes(n.blendMode),'Invalid appearance');
     assert(color(n.fill)&&color(n.stroke)&&num(n.strokeWidth,0,10000),'Invalid paint');assert(n.cornerRadius===undefined||num(n.cornerRadius,0,1e6),'Invalid radius');assert(n.clip===undefined||typeof n.clip==='boolean','Invalid clipping');
     if(n.type==='text'){assert(text(n.text,1e6)&&num(n.fontSize,0.1,10000)&&text(n.fontFamily,256),'Invalid text');}
     if(version>=5)validateComponentMetadata(n);
@@ -206,8 +208,10 @@ function validateDocumentVersion(input:unknown,version:1|2|3|4|5|6|7):void {
     }
     if(n.fillRule!==undefined)assert(version>=3&&n.type==='path'&&['nonzero','evenodd'].includes(n.fillRule),'Invalid path fill rule');
     if(n.type==='path'){assert(text(n.pathData,1000000),'Invalid path');flattenPath(n.pathData!);}
-    if(n.raster!==undefined){assert(version===7&&n.type==='raster'&&n.assetId===undefined,'Invalid editable raster');validateRasterData(n.raster,assets);}
+    if(n.raster!==undefined){assert(version>=7&&n.type==='raster'&&n.assetId===undefined,'Invalid editable raster');validateRasterData(n.raster,assets);}
     else if(n.type==='image'||n.type==='raster')assert(safeId(n.assetId)&&Object.hasOwn(assets,n.assetId),'Missing image asset');
+    if(n.imageEffects!==undefined){assert(version===8&&!!n.raster,'Image effects require an editable raster');validateImageEffects(n.imageEffects);}
+    if(n.mask!==undefined){assert(version===8&&!!n.raster,'Layer mask requires an editable raster');validateLayerMask(n.mask,n.raster!,assets);}
     for(const child of n.children)assert(Object.hasOwn(nodes,child)&&nodes[child].parentId===id&&nodes[child].type!=='page','Inconsistent parent/child relationship');
     if(n.type==='page')assert(n.parentId===null&&input.pageIds.includes(id),'Invalid page root');else assert(n.parentId!==null&&Object.hasOwn(nodes,n.parentId)&&nodes[n.parentId].children.includes(id),'Orphan node');
   }
@@ -222,7 +226,7 @@ function validateDocumentVersion(input:unknown,version:1|2|3|4|5|6|7):void {
 }
 
 /** Strict current-schema validation. Migrations must be requested explicitly. */
-export function validateDocument(input:unknown):asserts input is DesignDocument {validateDocumentVersion(input,7);}
+export function validateDocument(input:unknown):asserts input is DesignDocument {validateDocumentVersion(input,8);}
 /** Strict M0 validation, including rejection of fields introduced in schema 2. */
 export function validateLegacyDocument(input:unknown):asserts input is LegacyDesignDocument {validateDocumentVersion(input,1);}
 /** Validate before migration and never mutate the caller's original document. */
@@ -230,10 +234,10 @@ export function migrateDocument(input:unknown):DesignDocument {
   assert(record(input),'Invalid document');
   if(input.schemaVersion===1){
     validateLegacyDocument(input);const result=structuredClone(input) as unknown as DesignDocument;
-    result.schemaVersion=7;for(const id of result.pageIds)result.nodes[id].guides=[];
+    result.schemaVersion=8;for(const id of result.pageIds)result.nodes[id].guides=[];
     validateDocument(result);return result;
   }
-  if(input.schemaVersion===2||input.schemaVersion===3||input.schemaVersion===4||input.schemaVersion===5||input.schemaVersion===6){validateDocumentVersion(input,input.schemaVersion);const result={...structuredClone(input),schemaVersion:7};validateDocument(result);return result;}
+  if(input.schemaVersion===2||input.schemaVersion===3||input.schemaVersion===4||input.schemaVersion===5||input.schemaVersion===6||input.schemaVersion===7){validateDocumentVersion(input,input.schemaVersion);const result={...structuredClone(input),schemaVersion:8};validateDocument(result);return result;}
   validateDocument(input);return structuredClone(input);
 }
 

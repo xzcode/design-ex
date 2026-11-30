@@ -319,7 +319,7 @@ def validate_recovery(data, output):
         document_bytes = archive.read("document.json")
         document = json.loads(document_bytes)
         assert hashlib.sha256(document_bytes).hexdigest() == manifest["documentSha256"]
-        assert document["schemaVersion"] == 7, "Recovery must persist current schema"
+        assert document["schemaVersion"] == 8, "Recovery must persist current schema"
         assert manifest["version"] == 1, "M1 retains the EXDESIGN container version"
         nodes = list(document["nodes"].values())
         counts = {kind: sum(node["type"] == kind for node in nodes) for kind in ("ellipse", "text", "raster")}
@@ -661,6 +661,37 @@ def exercise_m7(driver, output):
     return {"sparseLayerPersisted":True,"crossTileBrushPersisted":True,"strokeUndoRedo":True}
 
 
+def exercise_m8(driver, output):
+    data=latest_recovery(driver,lambda d: any(n.get("raster",{}).get("tiles") for n in d["nodes"].values()),require_m1=False)
+    original=archive_document(data)
+    layer=next(n for n in original["nodes"].values() if n.get("raster"))
+    id=layer["id"]
+    driver.click('[data-testid="pixel-panel-adjust"]')
+    driver.click('[data-testid="effect-invert"]')
+    driver.click('[data-testid="effects-apply"]')
+    adjusted=archive_document(latest_recovery(driver,lambda d: d["nodes"].get(id,{}).get("imageEffects",{}).get("invert") is True,require_m1=False))
+    assert adjusted["nodes"][id]["raster"]==layer["raster"]
+    driver.click('[data-testid="mask-reveal-all"]')
+    latest_recovery(driver,lambda d: d["nodes"].get(id,{}).get("mask",{}).get("enabled") is True,require_m1=False)
+    driver.click('[data-testid="mask-edit"]')
+    wait_until(lambda: driver.count('[data-testid="mask-paint-state"]')==1,"native mask target")
+    driver.frame_barrier()
+    rect=driver.script("const r=document.querySelector('.pixel-layer-outline').getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}")
+    x=round(rect["x"]+rect["w"]*250/320);y=round(rect["y"]+rect["h"]*.4)
+    driver.drag(x,y,round(rect["w"]*20/320),0)
+    masked=archive_document(latest_recovery(driver,lambda d: bool(d["nodes"].get(id,{}).get("mask",{}).get("data",{}).get("tiles")),require_m1=False))
+    assert masked["nodes"][id]["raster"]==layer["raster"]
+    assert masked["nodes"][id]["imageEffects"]==adjusted["nodes"][id]["imageEffects"]
+    driver.frame_barrier()
+    driver.screenshot(output/"native-m8-mask.png")
+    driver.click('[data-testid="undo"]')
+    latest_recovery(driver,lambda d: d["nodes"].get(id,{}).get("mask",{}).get("data",{}).get("tiles")=={},require_m1=False)
+    driver.click('[data-testid="redo"]')
+    latest_recovery(driver,lambda d: bool(d["nodes"].get(id,{}).get("mask",{}).get("data",{}).get("tiles")),require_m1=False)
+    assert driver.count('[role="alert"]')==0,driver.script("return document.body.innerText")
+    return {"effectsPersisted":True,"sourceTilesUnchanged":True,"maskPaintPersisted":True,"maskUndoRedo":True}
+
+
 def wait_ready(driver, recovery=False):
     wait_until(lambda: driver.count('[data-testid="canvas-viewport"]') == 1, "native application DOM", 60)
     wait_until(lambda: driver.count(".canvas-loading") == 0, "native CanvasKit startup", 60)
@@ -832,6 +863,7 @@ def main():
             report["m4"] = exercise_m4(driver, output)
             report["m5"] = exercise_m5(driver, output)
             report["m7"] = exercise_m7(driver, output)
+            report["m8"] = exercise_m8(driver, output)
             assert all(item["completed"] for item in report["frameBarriers"].values()), "Native requestAnimationFrame failed the bounded two-frame liveness check"
             assert report["presentation"]["editedCanvasChanged"], "Native canvas pixels stayed unchanged after text edit and redo; inspect fit/CPU diagnostic captures"
             report["claims"]["nativeLinuxWebKit"] = True
