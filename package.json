@@ -1,8 +1,8 @@
 {
   "name": "design-ex",
-  "version": "0.9.0-alpha.1",
+  "version": "0.10.0-alpha.1",
   "private": true,
-  "description": "Local-first graphics and UI design studio — M8 image processing",
+  "description": "Local-first graphics and UI design studio — M9 nondestructive photo editing",
   "type": "module",
   "license": "Apache-2.0",
   "packageManager": "pnpm@11.25.0",

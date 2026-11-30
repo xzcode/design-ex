@@ -10,10 +10,19 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 共用的文档、命令和渲染基础上加入日常矢量排版与组织能力，核心编辑无需账号、服务端
 或运行时 CDN。
 
-> **M8 预览版 · 0.9.0-alpha.1。** 详见 [M8 验收记录](docs/milestones/M8_ACCEPTANCE.md)。
+> **M9 预览版 · 0.10.0-alpha.1。** 详见 [M9 验收记录](docs/milestones/M9_ACCEPTANCE.md)。
+> [M8](docs/milestones/M8_ACCEPTANCE.md) 保留历史验收证据。
 > [M7](docs/milestones/M7_ACCEPTANCE.md)、[M6](docs/milestones/M6_ACCEPTANCE.md)、[M5](docs/milestones/M5_ACCEPTANCE.md)、[M4](docs/milestones/M4_ACCEPTANCE.md)、[M3](docs/milestones/M3_ACCEPTANCE.md)、
 > [M2](docs/milestones/M2_ACCEPTANCE.md)、[M1](docs/milestones/M1_ACCEPTANCE.md)
 > 与 [M0](docs/milestones/M0_ACCEPTANCE.md) 保留历史证据。
+
+## M9 新增能力
+
+- 独立照片调整图层：命名、隐藏、透明度、排序、实时预览和应用/取消，每层具备 M8 完整调整能力。
+- 嵌入式可编辑栅格源对象：保留原始像素，可恢复、释放及替换 PNG/JPEG 源图，保留场景变换、蒙版、效果与修复图层。
+- 仿制图章、取样修复画笔与独立稀疏修复图层，从原图及可见修复层合并取样。
+- 统一分块处理与预乘透明度混合，已提交效果支持 PNG、SVG 输出。文档结构 9 严格迁移 1–8。
+- 调整和修复仅作用于所属照片对象；不代表保留原始编码文件、嵌套矢量智能文档、全局背景调整、自动内容识别填充或 PSD 兼容。
 
 ## M8 新增能力
 
@@ -158,8 +167,8 @@ TypeScript 编辑器是唯一文档数据源；Vue 负责界面，Rust 负责原
 
 ## 后续阶段
 
-M3 加入富文本、渐变与 SVG 交换。M4 已加入自动布局，M5 已加入文档组件及设计系统、组件、
-原型、专业位图处理、格式兼容、游戏资源、插件/MCP 和多人协作。
+M3–M5 加入富文本、SVG、自动布局及设计系统；M6 加入原型；M7–M9 加入专业位图和照片编辑。
+后续推进格式兼容、游戏资源、插件/MCP 和多人协作。
 PSD、CMYK/高色深以及实时协作仍属于后续阶段。
 
 详见 [开发路线](docs/milestones/ROADMAP.md)、
@@ -171,5 +180,5 @@ PSD、CMYK/高色深以及实时协作仍属于后续阶段。
 ## 许可证与品牌
 
 项目采用 [Apache-2.0](LICENSE)，第三方依赖保留各自许可证，见
-[第三方声明](THIRD_PARTY_NOTICES.md)。当前打包图标只是中性开发占位，正式发布前
-需要导入已确认的 EX 品牌资源，不将占位图标视为新的系列设计。
+[第三方声明](THIRD_PARTY_NOTICES.md)。使用已确认的 EX Brand V1.0 固定品牌资源，校验信息见
+[assets/ex-brand/source.json](assets/ex-brand/source.json)。原生打包验收独立记录。

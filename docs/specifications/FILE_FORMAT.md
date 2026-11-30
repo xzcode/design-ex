@@ -203,3 +203,24 @@ Mask and source resources are validated and hashed independently.
 The schema admits 16 enumerated blend modes; older schemas retain their
 original three-mode validation. Schemas 1–7 migrate strictly to 8; earlier
 readers reject schema 8. Transient comparison/preview state is not serialized.
+
+## Schema 9: editable photo objects
+
+The ZIP manifest remains version 1. Editable raster nodes optionally carry
+photo: {adjustments, retouches, embeddedSource?}. Each adjustment entry has
+id, name, visible, opacity and effects (the complete schema-8 ImageEffects
+contract). Each repair entry has id, name, visible, opacity and data
+(RasterData). Embedded source is an optional matching RasterData grid. IDs
+are unique within the photo; layer arrays are ordered bottom to top.
+All grids must match the owning raster's pixel dimensions, and their tiles
+refer to validated canonical PNG descriptors and ZIP resources. They are
+included in asset traversal, verification, history, pruning, duplication and
+clipboard remapping. The existing total image and archive budgets apply.
+
+Bounded processing supports up to 24 photo sublayers and four independent
+spatial adjustment stages with combined halo <=148 px. Metadata is validated
+strictly and frozen. The rendered sequence is source + repairs, base effects,
+ordered adjustments, then mask, followed by scene opacity/blend. No preview,
+sample point or active tool is serialized. Earlier schemas 1–8 are validated
+under their own field rules before migration to 9. Schema 8 rejects photo
+metadata; older applications reject schema 9 rather than dropping sublayers.

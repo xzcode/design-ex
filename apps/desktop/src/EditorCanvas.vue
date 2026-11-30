@@ -14,7 +14,7 @@ const props = withDefaults(defineProps<{
  editor: Editor; revision: number; tool: Tool; theme: string; backend: 'auto' | 'gpu' | 'cpu'; busy: boolean;
  showRulers?: boolean; showGuides?: boolean; showGrid?: boolean; snapEnabled?: boolean;
  snapObjects?: boolean; snapGuides?: boolean; snapGrid?: boolean; guidesLocked?: boolean;
- polygonSides?: number; starPoints?: number; prototypeMode?:boolean; pixelMode?:boolean; pixelTool?:PixelTool; brush?:BrushSettings; pixelTarget?:'pixels'|'mask'; effectPreview?:EffectPreview;
+ polygonSides?: number; starPoints?: number; prototypeMode?:boolean; pixelMode?:boolean; pixelTool?:PixelTool; brush?:BrushSettings; pixelTarget?:'pixels'|'mask'|'retouch'; retouchId?:string; effectPreview?:EffectPreview;
 }>(), { showRulers: true, showGuides: true, showGrid: true, snapEnabled: true, snapObjects: true, snapGuides: true, snapGrid: false, guidesLocked: false, polygonSides: 6, starPoints: 5 });
 const emit = defineEmits<{ tool: [Tool]; zoom: [number]; status: [Record<string, unknown>]; drop: [File[]]; select: [string[]]; editText: [string]; contextmenu: [CanvasContextMenu]; prototypeLink:[source:string,target:string]; pixelSelection:[selection:PixelSelection|null]; pixelBusy:[busy:boolean]; error: [string] }>();
 const { t } = useI18n();
@@ -236,9 +236,9 @@ const pixelSelection=ref<PixelSelection|null>(null),pixelCursor=ref<Point|null>(
 const selectionPreview=ref<PixelSelection|null>(null);
 const cloneSource=ref<Point|null>(null),clonePicking=ref(false);
 function pickCloneSource(){cancelPixel();clonePicking.value=true;wrapper.value?.focus();}
-const cloneMarker=computed(()=>props.pixelTool==='clone'&&props.pixelTarget!=='mask'&&pixelNode.value&&cloneSource.value?pixelScreen(pixelNode.value,cloneSource.value):null);
+const cloneMarker=computed(()=>(props.pixelTool==='clone'||props.pixelTool==='heal')&&props.pixelTarget!=='mask'&&pixelNode.value&&cloneSource.value?pixelScreen(pixelNode.value,cloneSource.value):null);
 let rasterPreview:RasterPreview|undefined,rasterPending=false;
-type PixelGesture={id:string;pointerId:number;revision:number;start:Point;last:Point;kind:'paint'|'rectangle'|'ellipse'|'lasso'|'move';target?:'pixels'|'mask';draft?:RasterDraft;brush?:BrushSettings;cloneOffset?:Point;initialSelection?:PixelSelection|null;points?:Point[]};
+type PixelGesture={id:string;pointerId:number;revision:number;start:Point;last:Point;kind:'paint'|'rectangle'|'ellipse'|'lasso'|'move';target?:'pixels'|'mask'|'retouch';retouchId?:string;heal?:boolean;draft?:RasterDraft;brush?:BrushSettings;cloneOffset?:Point;initialSelection?:PixelSelection|null;points?:Point[]};
 let pixelGesture:PixelGesture|null=null;
 function setPixelSelection(s:PixelSelection|null){pixelSelection.value=s;emit('pixelSelection',s);}
 function pixelPoint(n:SceneNode,p:Point):Point{
@@ -256,11 +256,11 @@ function pixelShapePoints(n:SceneNode,s:PixelSelection):Point[]{
 const pixelOutline=computed(()=>pixelNode.value&&(selectionPreview.value??pixelSelection.value)?pixelShapePoints(pixelNode.value,(selectionPreview.value??pixelSelection.value)!):[]);
 const pixelLayerOutline=computed(()=>pixelNode.value?boundsCorners({x:0,y:0,width:pixelNode.value.raster!.pixelWidth,height:pixelNode.value.raster!.pixelHeight}).map(p=>pixelScreen(pixelNode.value!,p)):[]);
 const brushOutline=computed(()=>{
- const n=pixelNode.value,p=pixelCursor.value,b=props.brush;if(!n||!p||!b||!['brush','pencil','eraser','clone'].includes(props.pixelTool??'')||props.busy)return [];
+ const n=pixelNode.value,p=pixelCursor.value,b=props.brush;if(!n||!p||!b||!['brush','pencil','eraser','clone','heal'].includes(props.pixelTool??'')||props.busy)return [];
  return pixelShapePoints(n,{kind:'ellipse',x:p.x-b.size/2,y:p.y-b.size/2,width:b.size,height:b.size});
 });
 watch(()=>[doc.value.id,props.editor.pageId,pixelNode.value?.id,pixelNode.value?.raster?.pixelWidth,pixelNode.value?.raster?.pixelHeight,props.pixelMode].join(':'),()=>{cancelPixel();setPixelSelection(null);pixelCursor.value=null;cloneSource.value=null;clonePicking.value=false;});
-watch(()=>[props.pixelTool,props.pixelTarget],()=>{cancelPixel();pixelCursor.value=null;clonePicking.value=false;if(props.pixelTarget==='mask')cloneSource.value=null;});
+watch(()=>[props.pixelTool,props.pixelTarget,props.retouchId],()=>{cancelPixel();pixelCursor.value=null;clonePicking.value=false;cloneSource.value=null;});
 watch(()=>props.effectPreview,schedule);
 watch(()=>props.revision,()=>{if(pixelGesture&&pixelGesture.revision!==props.editor.documentRevision)cancelPixel();});
 function cancelPixel(){
@@ -277,24 +277,25 @@ function pixelDown(e:PointerEvent,p:Point):boolean{
  const local=pixelPoint(n,p),r=n.raster!;
  if(local.x<0||local.y<0||local.x>=r.pixelWidth||local.y>=r.pixelHeight)return true;
  const start=clampPixel(n,local);
- if(tool==='brush'||tool==='pencil'||tool==='eraser'||tool==='clone'){
-  if(tool==='clone'){
+ if(tool==='brush'||tool==='pencil'||tool==='eraser'||tool==='clone'||tool==='heal'){
+  if(tool==='clone'||tool==='heal'){
    if(props.pixelTarget==='mask')return true;
    if(e.altKey||clonePicking.value||!cloneSource.value){cloneSource.value={...start};clonePicking.value=false;return true;}
   }
   if(!props.brush)return true;
   const target=props.pixelTarget??'pixels';
   if(target==='mask'&&(!n.mask||!n.mask.enabled))return true;
-  const draft=props.editor.rasterDraft(n.id,target),brush:BrushSettings={...props.brush,mode:tool==='clone'?'brush':tool};
+  const retouchId=target==='retouch'?props.retouchId:undefined;
+  const draft=props.editor.rasterDraft(n.id,target,retouchId),brush:BrushSettings={...props.brush,mode:tool==='clone'||tool==='heal'?'brush':tool};
   if(target==='mask'){
    brush.color='#000000';
    const reveal=tool==='eraser',erase=n.mask!.inverted?!reveal:reveal;
    brush.mode=erase?'eraser':tool==='pencil'?'pencil':'brush';
   }
-  const cloneOffset=tool==='clone'&&cloneSource.value?{x:Math.floor(cloneSource.value.x)-Math.floor(start.x),y:Math.floor(cloneSource.value.y)-Math.floor(start.y)}:undefined;
-  draft.stroke(start,start,brush,pixelSelection.value,true,cloneOffset);
-  pixelGesture={id:n.id,pointerId:e.pointerId,revision:props.editor.documentRevision,start,last:start,kind:'paint',target,draft,brush,cloneOffset};
-  rasterPreview={nodeId:n.id,data:r,changed:draft.changed,target};schedule();
+  const cloneOffset=(tool==='clone'||tool==='heal')&&cloneSource.value?{x:Math.floor(cloneSource.value.x)-Math.floor(start.x),y:Math.floor(cloneSource.value.y)-Math.floor(start.y)}:undefined;
+  draft.stroke(start,start,brush,pixelSelection.value,true,cloneOffset,tool==='heal');
+  pixelGesture={id:n.id,pointerId:e.pointerId,revision:props.editor.documentRevision,start,last:start,kind:'paint',target,retouchId,draft,brush,cloneOffset,heal:tool==='heal'};
+  rasterPreview={nodeId:n.id,data:r,changed:draft.changed,target,retouchId};schedule();
  }else if(tool==='move'){
   if(props.pixelTarget==='mask')return true;
   if(!pixelSelection.value||!selectionContains(pixelSelection.value,start.x,start.y))return true;
@@ -312,7 +313,7 @@ function pixelMove(e:PointerEvent,p:Point):boolean{
  if(!n||n.id!==g.id||props.editor.documentRevision!==g.revision){cancelPixel();return true;}
  const raw=pixelPoint(n,p),current=g.kind==='paint'?raw:clampPixel(n,raw);
  try{
-  if(g.kind==='paint'){g.draft!.stroke(g.last,current,g.brush!,pixelSelection.value,false,g.cloneOffset);schedule();}
+  if(g.kind==='paint'){g.draft!.stroke(g.last,current,g.brush!,pixelSelection.value,false,g.cloneOffset,g.heal);schedule();}
   else if(g.kind==='lasso'){
    const points=g.points!;if(Math.hypot(current.x-g.last.x,current.y-g.last.y)>=.75&&points.length<2048)points.push(current);
    selectionPreview.value={kind:'lasso',points:[...points,current]};
@@ -322,9 +323,9 @@ function pixelMove(e:PointerEvent,p:Point):boolean{
  }catch(error){cancelPixel();emit('error',String(error));}
  return true;
 }
-async function commitPixels(id:string,draft:RasterDraft,revision:number,options:{kind?:'paint'|'copy'|'crop';offset?:Point;name?:string;target?:'pixels'|'mask'}={}){
+async function commitPixels(id:string,draft:RasterDraft,revision:number,options:{kind?:'paint'|'copy'|'crop';offset?:Point;name?:string;target?:'pixels'|'mask'|'retouch';retouchId?:string}={}){
  rasterPending=true;emit('pixelBusy',true);
- try{if(options.target==='mask')await props.editor.commitMaskDraft(id,draft,revision);else await props.editor.commitRasterDraft(id,draft,revision,options);return true;}
+ try{if(options.target==='mask')await props.editor.commitMaskDraft(id,draft,revision);else if(options.target==='retouch'&&options.retouchId)await props.editor.commitRetouchDraft(id,options.retouchId,draft,revision);else await props.editor.commitRasterDraft(id,draft,revision,options);return true;}
  catch(e){emit('error',String(e));return false;}
  finally{rasterPending=false;rasterPreview=undefined;emit('pixelBusy',false);schedule();}
 }
@@ -332,7 +333,7 @@ function pixelUp(e:PointerEvent,p:Point):boolean{
  const g=pixelGesture;if(!g||e.pointerId!==g.pointerId)return false;
  pixelMove(e,p);if(pixelGesture!==g)return true;
  pixelGesture=null;if(wrapper.value?.hasPointerCapture(e.pointerId))wrapper.value.releasePointerCapture(e.pointerId);
- if(g.kind==='paint'){void commitPixels(g.id,g.draft!,g.revision,{target:g.target});}
+ if(g.kind==='paint'){void commitPixels(g.id,g.draft!,g.revision,{target:g.target,retouchId:g.retouchId});}
  else if(g.kind==='move'){const dx=Math.round(g.last.x-g.start.x),dy=Math.round(g.last.y-g.start.y);selectionPreview.value=null;void pixelOperation('move',dx,dy);}
  else{const s=selectionPreview.value;selectionPreview.value=null;const n=pixelNode.value;if(n&&s){const b=selectionBounds(s,n.raster!);setPixelSelection(b.width&&b.height&&(s.kind!=='lasso'||s.points.length>=3)?s:null);}}
  return true;
@@ -344,15 +345,16 @@ async function pixelOperation(kind:'clear'|'copy'|'crop'|'select-all'|'deselect'
  const s=pixelSelection.value;if(!s)return;
  cancelPixel();
  try{
-  const target=props.pixelTarget??'pixels',draft=props.editor.rasterDraft(n.id,target),rev=props.editor.documentRevision;
+  const target=props.pixelTarget??'pixels',retouchId=target==='retouch'?props.retouchId:undefined,draft=props.editor.rasterDraft(n.id,target,retouchId),rev=props.editor.documentRevision;
   if(target==='mask'){
    if(kind==='clear'&&n.mask?.enabled){if(n.mask.inverted)draft.fillSelection(s);else draft.clearSelection(s);await commitPixels(n.id,draft,rev,{target});}
    return;
   }
-  if(kind==='clear'){draft.clearSelection(s);await commitPixels(n.id,draft,rev);}
-  if(kind==='move'){if(!dx&&!dy)return;draft.moveSelection(s,dx,dy);if(await commitPixels(n.id,draft,rev))setPixelSelection(translateSelection(s,dx,dy));}
+  if(kind==='clear'){draft.clearSelection(s);await commitPixels(n.id,draft,rev,{target,retouchId});}
+  if(kind==='move'){if(!dx&&!dy)return;draft.moveSelection(s,dx,dy);if(await commitPixels(n.id,draft,rev,{target,retouchId}))setPixelSelection(translateSelection(s,dx,dy));}
+  if(target==='retouch')return;
   if(kind==='copy'){const copy=draft.copySelection(s);if(await commitPixels(n.id,copy,rev,{kind:'copy',name:n.name+' '+t('duplicate')}))setPixelSelection(null);}
-  if(kind==='crop'){const b=selectionBounds(s,n.raster!);const cropped=draft.copySelection(s,true);if(await commitPixels(n.id,cropped,rev,{kind:'crop',offset:{x:b.x,y:b.y}}))setPixelSelection(null);}
+  if(kind==='crop'){if(n.photo&&s.kind!=='rectangle')throw Error('Photo objects require a rectangular crop');const b=selectionBounds(s,n.raster!);const cropped=draft.copySelection(s,true);if(await commitPixels(n.id,cropped,rev,{kind:'crop',offset:{x:b.x,y:b.y}}))setPixelSelection(null);}
  }catch(error){emit('error',String(error));}
 }
 function hasPixelGesture(){return !!pixelGesture;}

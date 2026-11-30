@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, markRaw, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { MousePointer2, MousePointerClick, AlignLeft, AlignCenter, AlignRight, AlignJustify, Frame, Square, Circle, Spline, PenTool, Type, Hand, ImagePlus, Undo2, Redo2, Download, FolderOpen, Save, Plus, ChevronDown, ChevronRight, Layers, Eye, EyeOff, LockKeyhole, LockKeyholeOpen, SlidersHorizontal, X, Minus, Maximize2, Scan, Copy, Trash2, Group, Ungroup, ArrowUp, ArrowDown, Keyboard, Image, FilePlus2, Check, Palette, Globe, Grid2X2, MoreHorizontal, Cpu, RotateCw, MoveRight, Triangle, Pentagon, Star, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, FlipHorizontal2, FlipVertical2, Search, Ruler, Component, Diamond, Library, Play, Brush, Pencil, Eraser, Lasso, Move, Stamp } from '@lucide/vue';
+import { MousePointer2, MousePointerClick, AlignLeft, AlignCenter, AlignRight, AlignJustify, Frame, Square, Circle, Spline, PenTool, Type, Hand, ImagePlus, Undo2, Redo2, Download, FolderOpen, Save, Plus, ChevronDown, ChevronRight, Layers, Eye, EyeOff, LockKeyhole, LockKeyholeOpen, SlidersHorizontal, X, Minus, Maximize2, Scan, Copy, Trash2, Group, Ungroup, ArrowUp, ArrowDown, Keyboard, Image, FilePlus2, Check, Palette, Globe, Grid2X2, MoreHorizontal, Cpu, RotateCw, MoveRight, Triangle, Pentagon, Star, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, FlipHorizontal2, FlipVertical2, Search, Ruler, Component, Diamond, Library, Play, Brush, Pencil, Eraser, Lasso, Move, Stamp, Bandage } from '@lucide/vue';
 import { Editor } from '@design-ex/editor-core';
 import { exportBounds } from '@design-ex/render-engine';
 import { createDocument, createSampleDocument, worldMatrix, invert, applyMatrix, multiply, nodeBounds, localBounds, unionBounds, topLevelSelection, effectiveState, pathKinds, editableContours, FONT_FAMILIES, FRAME_PRESETS, isFlowChild, instanceRoot, componentRoot, type CharacterStyle, type ParagraphFormat } from '@design-ex/document-model';
@@ -21,9 +21,10 @@ import PrototypePreview from './PrototypePreview.vue';
 import InspectPanel from './InspectPanel.vue';
 import RasterPanel from './RasterPanel.vue';
 import ImageProcessingPanel from './ImageProcessingPanel.vue';
+import PhotoPanel from './PhotoPanel.vue';
 import type { PixelTool } from './RasterPanel.vue';
 import { imageTiles } from './raster-import';
-import { createRasterData, TILE_SIZE, tileKey, tileDimensions, blendModes, type PixelTile, type BrushSettings, type PixelSelection, type ImageEffects, type LayerMask, type EffectPreview } from '@design-ex/document-model';
+import { createRasterData, TILE_SIZE, tileKey, tileDimensions, blendModes, validatePhotoObject, type AdjustmentLayer, type PixelTile, type BrushSettings, type PixelSelection, type ImageEffects, type LayerMask, type EffectPreview } from '@design-ex/document-model';
 import { defaultPrototypeFrame, playableScreen, type DesignDocument, type AssetStore } from '@design-ex/document-model';
 import { importSvg, exportSvg, MAX_SVG_BYTES } from './svg-exchange';
 import type { MenuItem } from './ActionMenu.vue';
@@ -32,7 +33,9 @@ import { initialLanguage, resolveLocale, languageOptions } from './i18n';
 import { native, openNativeDocument, importNativeImage, saveDocument, exportImage, loadRecovery, writeRecovery, clearRecovery, readPreference, writePreference, readClipboardText, writeClipboardText, importNativeSvg, exportSvgFile } from './platform';
 const {t,locale}=useI18n();
 const panelMode=ref<'design'|'prototype'|'inspect'|'pixel'>('design');
-const pixelPanel=ref<'paint'|'adjust'>('paint'),pixelTarget=ref<'pixels'|'mask'>('pixels'),effectPreview=ref<EffectPreview>();
+const pixelPanel=ref<'paint'|'adjust'|'photo'>('paint'),pixelTarget=ref<'pixels'|'mask'|'retouch'>('pixels'),effectPreview=ref<EffectPreview>();
+const adjustmentId=ref<string>(),retouchId=ref<string>(),photoInput=ref<HTMLInputElement>();
+let replacementTarget:{id:string;revision:number}|undefined;
 const pixelTool=ref<PixelTool>('brush'),pixelSelection=ref<PixelSelection|null>(null),brush=ref<BrushSettings>({color:'#3366cc',size:24,hardness:1,opacity:1,mode:'brush'});
 const preview=ref<{doc:DesignDocument;startId:string;assets:AssetStore}|null>(null);
 let previousFocus:HTMLElement|null=null;
@@ -61,13 +64,18 @@ const recoveryStatus=ref(false),recoveryCandidate=ref<Uint8Array|null>(null),rec
 let pendingAction:(()=>void|Promise<void>)|null=null,autosaveTimer:ReturnType<typeof setTimeout>|undefined,toastTimer:ReturnType<typeof setTimeout>|undefined,recoveryReady=false,recoveryEpoch=0,lastRevision=-1,recoveryQueue=Promise.resolve(),unlistenClose:(()=>void)|undefined;
 const fileInput=ref<HTMLInputElement>(),imageInput=ref<HTMLInputElement>(),svgInput=ref<HTMLInputElement>(),exportFormat=ref<'png'|'svg'>('png'),exportScale=ref(1),exportTarget=ref<'page'|'selection'>('page');
 const tools=[{id:'select',icon:MousePointer2,key:'V'},{id:'frame',icon:Frame,key:'F'},{id:'rectangle',icon:Square,key:'R'},{id:'ellipse',icon:Circle,key:'O'},{id:'line',icon:Minus,key:'L'},{id:'arrow',icon:MoveRight,key:'A'},{id:'triangle',icon:Triangle,key:''},{id:'polygon',icon:Pentagon,key:''},{id:'star',icon:Star,key:''},{id:'path',icon:Spline,key:''},{id:'pen',icon:PenTool,key:'P'},{id:'nodes',icon:MousePointerClick,key:'N'},{id:'text',icon:Type,key:'T'},{id:'hand',icon:Hand,key:'H'}] as const;
-const pixelTools=[{id:'select',icon:MousePointer2,key:'V'},{id:'brush',icon:Brush,key:'B'},{id:'pencil',icon:Pencil,key:'N'},{id:'eraser',icon:Eraser,key:'E'},{id:'clone',icon:Stamp,key:'S'},{id:'rectangle',icon:Square,key:'R'},{id:'ellipse',icon:Circle,key:'O'},{id:'lasso',icon:Lasso,key:'L'},{id:'move',icon:Move,key:'M'},{id:'hand',icon:Hand,key:'H'}] as const;
+const pixelTools=[{id:'select',icon:MousePointer2,key:'V'},{id:'brush',icon:Brush,key:'B'},{id:'pencil',icon:Pencil,key:'N'},{id:'eraser',icon:Eraser,key:'E'},{id:'clone',icon:Stamp,key:'S'},{id:'heal',icon:Bandage,key:'J'},{id:'rectangle',icon:Square,key:'R'},{id:'ellipse',icon:Circle,key:'O'},{id:'lasso',icon:Lasso,key:'L'},{id:'move',icon:Move,key:'M'},{id:'hand',icon:Hand,key:'H'}] as const;
 const textAlignIcons={left:AlignLeft,center:AlignCenter,right:AlignRight,justify:AlignJustify};
 const alignButtons=[{id:'left',label:'alignLeft',icon:AlignStartVertical},{id:'center',label:'alignCenter',icon:AlignCenterVertical},{id:'right',label:'alignRight',icon:AlignEndVertical},{id:'top',label:'alignTop',icon:AlignStartHorizontal},{id:'middle',label:'alignMiddle',icon:AlignCenterHorizontal},{id:'bottom',label:'alignBottom',icon:AlignEndHorizontal}] as const;
 const doc=computed(()=>{revision.value;return editor.document;}),selection=computed(()=>{revision.value;return editor.selection;}),dirty=computed(()=>{revision.value;return editor.isDirty;}),canUndo=computed(()=>{revision.value;return editor.canUndo;}),canRedo=computed(()=>{revision.value;return editor.canRedo;});
 const single=computed(()=>selection.value.length===1?doc.value.nodes[selection.value[0]]:null);
-watch(()=>single.value?.id,()=>{pixelTarget.value='pixels';effectPreview.value=undefined;});
-watch(()=>single.value?.mask?.enabled,v=>{if(!v)pixelTarget.value='pixels';});
+watch(()=>single.value?.id,()=>{pixelTarget.value='pixels';effectPreview.value=undefined;adjustmentId.value=undefined;retouchId.value=undefined;});
+const activeAdjustment=computed(()=>single.value?.photo?.adjustments.find(a=>a.id===adjustmentId.value));
+const activeRetouch=computed(()=>single.value?.photo?.retouches.find(a=>a.id===retouchId.value));
+const imagePanelNode=computed(()=>single.value&&activeAdjustment.value?{...single.value,imageEffects:activeAdjustment.value.effects}:single.value);
+watch(activeAdjustment,v=>{if(!v){adjustmentId.value=undefined;effectPreview.value=undefined;}});
+watch(activeRetouch,v=>{if(!v?.visible&&pixelTarget.value==='retouch'){pixelTarget.value='pixels';retouchId.value=undefined;}});
+watch(()=>single.value?.mask?.enabled,v=>{if(!v&&pixelTarget.value==='mask')pixelTarget.value='pixels';});
 const selectedParent=computed(()=>single.value?.parentId?doc.value.nodes[single.value.parentId]:undefined);
 const flowSiblings=computed(()=>selectedParent.value?.children.filter(id=>doc.value.nodes[id]?.visible&&isFlowChild(doc.value.nodes,id))??[]);
 const selectedFlow=computed(()=>!!single.value&&isFlowChild(doc.value.nodes,single.value.id));
@@ -155,14 +163,48 @@ function setPanelMode(mode:typeof panelMode.value){
  if(mode===panelMode.value)return;
  stage.value?.cancel();effectPreview.value=undefined;panelMode.value=mode;if(mode==='pixel'){tool.value='select';leftTab.value='layers';}else pixelTarget.value='pixels';
 }
-function setPixelPanel(value:'paint'|'adjust'){
+function setPixelPanel(value:'paint'|'adjust'|'photo'){
  if(value===pixelPanel.value)return;
  stage.value?.cancel();effectPreview.value=undefined;pixelPanel.value=value;
 }
 function previewEffects(effects:ImageEffects|null){
- const n=single.value;effectPreview.value=effects&&n?.raster?{nodeId:n.id,effects}:undefined;
+ const n=single.value,a=activeAdjustment.value;
+ if(!effects||!n?.raster){effectPreview.value=undefined;return;}
+ try{
+  if(a&&n.photo)validatePhotoObject({...n.photo,adjustments:n.photo.adjustments.map(l=>l.id===a.id?{...l,effects}:l)},n.raster,editor.document.assets);
+  effectPreview.value={nodeId:n.id,effects,...(a?{adjustmentId:a.id}:{})};
+ }catch{effectPreview.value=undefined;}
 }
-function applyEffects(effects:ImageEffects|null){const n=single.value;if(n?.raster)safe(()=>editor.setImageEffects(n.id,effects));effectPreview.value=undefined;}
+function applyEffects(effects:ImageEffects|null){const n=single.value,a=activeAdjustment.value;if(n?.raster)safe(()=>{if(a&&effects)editor.updatePhotoLayer(n.id,a.id,{effects});else if(!a)editor.setImageEffects(n.id,effects);});effectPreview.value=undefined;}
+function editAdjustment(id?:string){stage.value?.cancel();effectPreview.value=undefined;adjustmentId.value=id;setPixelPanel('adjust');}
+function editRetouch(id:string){const n=single.value;if(!n?.photo?.retouches.some(r=>r.id===id&&r.visible))return;stage.value?.cancel();retouchId.value=id;pixelTarget.value='retouch';pixelTool.value='clone';setPixelPanel('paint');}
+function addPhotoLayer(kind:'adjustment'|'retouch'){const n=single.value;if(!n?.raster||busy.value)return;safe(()=>{if(kind==='adjustment'){const id=editor.addAdjustmentLayer(n.id,t('photoAdjustment')+' '+((n.photo?.adjustments.length??0)+1));adjustmentId.value=id;}else{const id=editor.addRetouchLayer(n.id,t('photoRetouch')+' '+((n.photo?.retouches.length??0)+1));retouchId.value=id;}});}
+function updatePhotoLayer(id:string,patch:Partial<Pick<AdjustmentLayer,'name'|'visible'|'opacity'>>){const n=single.value;if(n?.raster)safe(()=>editor.updatePhotoLayer(n.id,id,patch));}
+function reorderPhotoLayer(id:string,direction:-1|1){const n=single.value;if(n?.raster)safe(()=>editor.reorderPhotoLayer(n.id,id,direction));}
+function removePhotoLayer(id:string){const n=single.value;if(n?.raster)safe(()=>editor.removePhotoLayer(n.id,id));}
+async function replaceEmbeddedBytes(bytes:Uint8Array,target:{id:string;revision:number}){
+ const n=editor.document.nodes[target.id];if(!n?.raster||editor.documentRevision!==target.revision||single.value?.id!==target.id)throw Error(t('operationChanged'));
+ const mime=bytes[0]===137?'image/png':'image/jpeg';inspectImage(bytes,mime);
+ const base=createRasterData(n.raster.pixelWidth,n.raster.pixelHeight);
+ await editor.replacePhotoSource(n.id,base,imageTiles(bytes,mime,base,true),target.revision);
+}
+async function photoSource(action:'embed'|'edit'|'restore'|'replace'|'release'|'convert'){
+ const n=single.value;if(busy.value||!n)return;
+ if(action==='convert'){await convertPixelLayer();return;}
+ if(!n.raster)return;stage.value?.cancel();
+ if(action==='edit'){pixelTarget.value='pixels';retouchId.value=undefined;pixelTool.value='brush';setPixelPanel('paint');return;}
+ if(action==='embed'){safe(()=>editor.embedPhotoSource(n.id));return;}
+ if(action==='restore'){safe(()=>editor.restorePhotoSource(n.id));return;}
+ if(action==='release'){safe(()=>editor.releasePhotoSource(n.id));return;}
+ const target={id:n.id,revision:editor.documentRevision};
+ if(native){busy.value=true;try{const file=await importNativeImage();if(file)await replaceEmbeddedBytes(file.bytes,target);}catch(e){fail(e);}finally{busy.value=false;}}
+ else{replacementTarget=target;photoInput.value?.click();}
+}
+async function onPhotoFile(e:Event){
+ const input=e.target as HTMLInputElement,file=input.files?.[0],target=replacementTarget;input.value='';replacementTarget=undefined;
+ if(!file||!target||busy.value)return;
+ busy.value=true;try{if(file.size>128*1024*1024)throw Error('Image exceeds 128 MiB');await replaceEmbeddedBytes(new Uint8Array(await file.arrayBuffer()),target);}catch(e){fail(e);}finally{busy.value=false;}
+}
 function createMask(inverted:boolean){const n=single.value;if(n?.raster)safe(()=>editor.createLayerMask(n.id,inverted));}
 function updateMask(patch:Partial<Pick<LayerMask,'enabled'|'inverted'|'density'>>){const n=single.value;if(n?.mask)safe(()=>editor.updateLayerMask(n.id,patch));}
 function removeMask(){const n=single.value;if(n?.mask){safe(()=>editor.removeLayerMask(n.id));pixelTarget.value='pixels';}}
@@ -175,7 +217,7 @@ async function maskFromSelection(reveal:boolean){
  try{await editor.maskFromSelection(n.id,JSON.parse(JSON.stringify(region)),reveal,editor.documentRevision);}
  catch(error){fail(error);}finally{busy.value=false;}
 }
-function setPixelTool(value:PixelTool){if(pixelTarget.value==='mask'&&(value==='clone'||value==='move'))return;stage.value?.cancel();pixelTool.value=value;}
+function setPixelTool(value:PixelTool){if(pixelTarget.value==='mask'&&(value==='clone'||value==='heal'||value==='move'))return;stage.value?.cancel();pixelTool.value=value;}
 function createPixelLayer(width:number,height:number){
  if(busy.value)return;
  safe(()=>{const p=stage.value?.center()??{x:400,y:300};const parent=editor.document.nodes[editor.pageId],local=applyMatrix(invert(worldMatrix(editor.document,parent.id)),p);
@@ -253,7 +295,7 @@ const menuItems=computed<MenuItem[]>(()=>{
 });
 async function copySelection(cut=false){
  if(panelMode.value==='pixel'){
-  if(pixelTarget.value==='mask'){notify(t('maskClipboardHint'));return;}
+  if(pixelTarget.value!=='pixels'){notify(t('photoClipboardHint'));return;}
   const n=single.value,region=pixelSelection.value;if(!n?.raster||!region||busy.value)return;
   stage.value?.cancel();const snapshot=editor.document,revision=editor.documentRevision,pageId=editor.pageId;
   busy.value=true;
@@ -273,7 +315,7 @@ async function copySelection(cut=false){
  }catch(e){fail(e);}finally{busy.value=false;}
 }
 async function pasteSelection(inPlace=false,at?:Point,eventText?:string){
- if(panelMode.value==='pixel'&&pixelTarget.value==='mask'){notify(t('maskClipboardHint'));return;}
+ if(panelMode.value==='pixel'&&pixelTarget.value!=='pixels'){notify(t('photoClipboardHint'));return;}
  if(busy.value)return;stage.value?.cancel();const snapshot=editor.document,revision=editor.documentRevision,pageId=editor.pageId;busy.value=true;
  try{const text=eventText??await readClipboardText();if(!text){notify(t('clipboardEmpty'));return;}if(!text.startsWith(CLIPBOARD_PREFIX)){notify(t('clipboardInvalid'));return;}
   const fragment=await decodeSelectionClipboard(text);if(editor.document!==snapshot||editor.documentRevision!==revision||editor.pageId!==pageId||editor.inTransaction){notify(t('operationChanged'));return;}
@@ -466,7 +508,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
   </header>
   <section class="toolbar">
    <div class="workspace-label"><span class="workspace-dot"/>{{t(panelMode==='pixel'?'pixelMode':'design')}}</div><span class="toolbar-divider"/>
-   <div v-if="panelMode==='pixel'" class="tool-buttons"><button v-for="item in pixelTools" :key="item.id" class="tool-button" :class="{active:pixelTool===item.id}" :disabled="pixelTarget==='mask'&&(item.id==='move'||item.id==='clone')" :data-testid="'pixel-tool-'+item.id" :title="t('pixelTool_'+item.id)+' ('+item.key+')'" :aria-label="t('pixelTool_'+item.id)" @click="setPixelTool(item.id)"><component :is="item.icon" :size="18"/></button></div>
+   <div v-if="panelMode==='pixel'" class="tool-buttons"><button v-for="item in pixelTools" :key="item.id" class="tool-button" :class="{active:pixelTool===item.id}" :disabled="pixelTarget==='mask'&&(item.id==='move'||item.id==='clone'||item.id==='heal')" :data-testid="'pixel-tool-'+item.id" :title="t('pixelTool_'+item.id)+' ('+item.key+')'" :aria-label="t('pixelTool_'+item.id)" @click="setPixelTool(item.id)"><component :is="item.icon" :size="18"/></button></div>
    <div v-else class="tool-buttons"><button v-for="item in tools" :key="item.id" class="tool-button" :class="{active:tool===item.id}" :data-testid="`tool-${item.id}`" :aria-label="t(item.id==='path'?'curve':item.id)" :title="t(item.id==='path'?'curve':item.id)+(item.key?` (${item.key})`:'')" @click="chooseTool(item.id)"><component :is="item.icon" :size="18"/></button></div>
    <span class="toolbar-divider"/><button class="tool-button" data-testid="import-image" :title="t('import')" :aria-label="t('import')" @click="importImage"><ImagePlus :size="18"/></button>
    <div class="toolbar-spacer"/><button class="subtle-button" data-testid="present-prototype" :title="t('prototypePlay')" :disabled="busy" @click="openPreview()" :aria-label="t('prototypePlay')"><Play :size="15"/><span class="present-label">{{t('prototypePlay')}}</span></button><button class="tool-button" data-testid="undo" :title="t('undo')" :aria-label="t('undo')" :disabled="!canUndo" @click="editor.undo()"><Undo2 :size="17"/></button><button class="tool-button" data-testid="redo" :title="t('redo')" :aria-label="t('redo')" :disabled="!canRedo" @click="editor.redo()"><Redo2 :size="17"/></button>
@@ -501,7 +543,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
 
    </aside>
    <div class="panel-resizer left-resizer" @pointerdown="panelResize($event,'left')"/>
-   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt||!!preview" :prototype-mode="panelMode==='prototype'" :pixel-mode="panelMode==='pixel'" :pixel-tool="pixelTool" :brush="brush" :pixel-target="pixelTarget" :effect-preview="effectPreview" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @prototype-link="connectPrototype" @pixel-selection="pixelSelection=$event" @pixel-busy="busy=$event" @error="fail"/>
+   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt||!!preview" :prototype-mode="panelMode==='prototype'" :pixel-mode="panelMode==='pixel'" :pixel-tool="pixelTool" :brush="brush" :pixel-target="pixelTarget" :retouch-id="retouchId" :effect-preview="effectPreview" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @prototype-link="connectPrototype" @pixel-selection="pixelSelection=$event" @pixel-busy="busy=$event" @error="fail"/>
     <div v-if="effectPreview" class="effects-preview-indicator" data-testid="effects-preview-indicator">{{t('effectsPreview')}}</div>
     <div class="canvas-bottom-tools"><button class="icon-button" :title="t('fit')" data-testid="fit-canvas" @click="stage?.fit()"><Scan :size="15"/></button><span class="zoom-divider"/><button class="icon-button" :aria-label="t('zoom')+' −'" @click="stage?.zoomTo(zoom/1.2)"><Minus :size="14"/></button><CommitInput :value="Math.round(zoom*100)+'%'" :aria-label="t('zoom')" @change="stage?.zoomTo(parseFloat(($event.target as HTMLInputElement).value)/100||1)"/><button class="icon-button" :aria-label="t('zoom')+' +'" @click="stage?.zoomTo(zoom*1.2)"><Plus :size="14"/></button></div>
    </section>
@@ -513,14 +555,16 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
     <template v-else-if="panelMode==='pixel'">
      <div class="pixel-subtabs" role="group" :aria-label="t('pixelMode')">
       <button class="subtle-button" data-testid="pixel-panel-paint" :class="{active:pixelPanel==='paint'}" :aria-pressed="pixelPanel==='paint'" @click="setPixelPanel('paint')">{{t('pixelPaint')}}</button>
+      <button class="subtle-button" data-testid="pixel-panel-photo" :class="{active:pixelPanel==='photo'}" :aria-pressed="pixelPanel==='photo'" @click="setPixelPanel('photo')">{{t('photoStack')}}</button>
       <button class="subtle-button" data-testid="pixel-panel-adjust" :class="{active:pixelPanel==='adjust'}" :aria-pressed="pixelPanel==='adjust'" @click="setPixelPanel('adjust')">{{t('imageAdjustments')}}</button>
      </div>
-     <div v-if="single?.mask&&pixelPanel==='paint'" class="mask-target-select">
+     <div v-if="(single?.mask||pixelTarget==='retouch')&&pixelPanel==='paint'" class="mask-target-select">
       <button class="subtle-button" data-testid="edit-pixel-content" :class="{active:pixelTarget==='pixels'}" @click="pixelTarget='pixels'">{{t('pixelPaint')}}</button>
-      <button class="subtle-button" data-testid="edit-mask-content" :class="{active:pixelTarget==='mask'}" :disabled="!single.mask.enabled" @click="editMask">{{t('maskTitle')}}</button>
+      <button class="subtle-button" data-testid="edit-mask-content" :class="{active:pixelTarget==='mask'}" v-if="single?.mask" :disabled="!single.mask.enabled" @click="editMask">{{t('maskTitle')}}</button>
      </div>
-     <RasterPanel v-if="pixelPanel==='paint'" :node="single" :brush="brush" :tool="pixelTool" :selection="pixelSelection" :busy="busy" :target="pixelTarget" @create="createPixelLayer" @convert="convertPixelLayer" @brush="brush=$event" @tool="setPixelTool" @source="stage?.pickCloneSource()" @operation="pixelOperation"/>
-     <ImageProcessingPanel v-else :node="single" :busy="busy" :selection="pixelSelection" :target="pixelTarget" @preview="previewEffects" @apply="applyEffects" @convert="convertPixelLayer" @create-mask="createMask" @update-mask="updateMask" @remove-mask="removeMask" @mask-selection="maskFromSelection" @edit-mask="editMask" @blend="update({blendMode:$event})"/>
+     <PhotoPanel v-if="pixelPanel==='photo'" :node="single" :busy="busy" :adjustment-id="adjustmentId" :retouch-id="retouchId" @add="addPhotoLayer" @edit-adjustment="editAdjustment" @edit-retouch="editRetouch" @update="updatePhotoLayer" @reorder="reorderPhotoLayer" @remove="removePhotoLayer" @source="photoSource"/>
+     <RasterPanel v-else-if="pixelPanel==='paint'" :node="single" :brush="brush" :tool="pixelTool" :selection="pixelSelection" :busy="busy" :target="pixelTarget" :retouch-name="activeRetouch?.name" @create="createPixelLayer" @convert="convertPixelLayer" @brush="brush=$event" @tool="setPixelTool" @source="stage?.pickCloneSource()" @operation="pixelOperation"/>
+     <ImageProcessingPanel v-else :key="adjustmentId??'base'" :node="imagePanelNode" :adjustment-name="activeAdjustment?.name" @back="setPixelPanel('photo')" :busy="busy" :selection="pixelSelection" :target="pixelTarget" @preview="previewEffects" @apply="applyEffects" @convert="convertPixelLayer" @create-mask="createMask" @update-mask="updateMask" @remove-mask="removeMask" @mask-selection="maskFromSelection" @edit-mask="editMask" @blend="update({blendMode:$event})"/>
     </template>
     <template v-else>
     <div v-if="tool==='frame'" class="property-section"><h3>{{t('framePresets')}}</h3><select class="full-width" data-testid="frame-preset" :value="framePreset" @change="createFramePreset"><option value="" disabled>{{t('chooseFramePreset')}}</option><option v-for="preset in FRAME_PRESETS" :key="preset.id" :value="preset.id">{{t('preset_'+preset.id)}} · {{preset.width}} × {{preset.height}}</option></select><p class="hint compact">{{t('framePresetHint')}}</p></div>
@@ -587,6 +631,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
   <div v-if="recoveryPrompt" class="modal-backdrop"><section class="modal confirm-modal"><h2>{{t('recovery')}}</h2><p>{{t('recoveryDetail')}}</p><div class="modal-actions"><button class="subtle-button" data-testid="discard-recovery" @click="resolveRecovery(false)">{{t('discard')}}</button><button class="primary-button" data-testid="resume-recovery" @click="resolveRecovery(true)">{{t('resume')}}</button></div></section></div>
   <input ref="fileInput" type="file" accept=".exdesign" class="hidden-input" data-testid="document-file-input" @change="onFile"/>
   <input ref="svgInput" type="file" accept=".svg,image/svg+xml" class="hidden-input" data-testid="svg-file-input" @change="onSvg"/>
+  <input ref="photoInput" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" class="hidden-input" data-testid="photo-file-input" @change="onPhotoFile"/>
   <input ref="imageInput" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" multiple class="hidden-input" data-testid="image-file-input" @change="onImage"/>
  <Teleport to="body"><PrototypePreview v-if="preview" :doc="preview.doc" :start-id="preview.startId" :render="renderPreview" @close="closePreview"/></Teleport>
  </main>

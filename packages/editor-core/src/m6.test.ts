@@ -14,7 +14,7 @@ describe('M6 authored prototype and read-only runtime',()=>{
   expect(Object.isFrozen(snapshot.prototype!.interactions[0])).toBe(true);expect(e.isDirty).toBe(true);expect(snapshot.prototype?.startFrameId).toBe(a);
   e.undo();expect(e.document.prototype?.interactions).toEqual([]);e.undo();expect(e.document.prototype).toBeUndefined();expect(e.isDirty).toBe(false);e.redo();e.redo();expect(e.document).toEqual(snapshot);
   const decoded=await decodeDocument(await encodeDocument(e.document,e.assets));expect(decoded.document).toEqual(snapshot);expect(decoded.document.prototype?.interactions[0].id).toBe(id);
-  const legacy={...createDocument(),schemaVersion:5};expect(migrateDocument(legacy).schemaVersion).toBe(8);expect(()=>migrateDocument({...legacy,prototype:snapshot.prototype})).toThrow(/Unsupported document field/);
+  const legacy={...createDocument(),schemaVersion:5};expect(migrateDocument(legacy).schemaVersion).toBe(9);expect(()=>migrateDocument({...legacy,prototype:snapshot.prototype})).toThrow(/Unsupported document field/);
  });
  it('click and back navigate without altering document, dirty state or selection',()=>{
   const {e,a,b,child,last}=scene();e.setPrototypeStart(a);const link=e.setPrototypeInteraction(child,'click',navigate(b)),returnLink=e.setPrototypeInteraction(last,'click',back);

@@ -1,4 +1,4 @@
-import { TILE_SIZE, tileCoordinates, tileDimensions, imageEffectsActive, maskActive, processImageTile, processedTileKeys, type RasterData, type PixelTile } from '@design-ex/document-model';
+import { TILE_SIZE, tileCoordinates, tileDimensions, imageEffectsActive, maskActive, processImageTile, processedTileKeys, createPhotoPipeline, type RasterData, type PixelTile } from '@design-ex/document-model';
 import { createDocument,createNode,validateDocument,parseEditablePath,pathPatch,mapContours,editableContours,serializePath,multiply,identity,styledSegments,validColor,validateGradient,type SceneNode,type Matrix,type AssetStore,type DesignDocument,type FillGradient,type CharacterStyle,type ParagraphFormat,type TextRun } from '@design-ex/document-model';
 import { sha256,validateImageBytes,decodeTilePNG,encodeTilePNG } from '@design-ex/file-format';
 import { exportBounds } from '@design-ex/render-engine';
@@ -183,12 +183,13 @@ export function exportSvg(doc:DesignDocument,assets:AssetStore,pageId:string,nod
   if(n.type==='ellipse')return '<ellipse'+attrs+' cx="'+n.width/2+'" cy="'+n.height/2+'" rx="'+n.width/2+'" ry="'+n.height/2+'"'+paint(n)+'/>';
   if(n.type==='path')return '<path'+attrs+' data-ex-path="'+esc(JSON.stringify({width:n.width,height:n.height,pathData:n.pathData}))+'" fill-rule="'+(n.fillRule??'nonzero')+'" d="'+esc(serializePath(editableContours(n)))+'"'+paint(n)+'/>';
   if(n.type==='raster'&&n.raster){
-   const r=n.raster,sx=n.width/r.pixelWidth,sy=n.height/r.pixelHeight,processed=imageEffectsActive(n.imageEffects)||maskActive(n.mask);
+   const r=n.raster,sx=n.width/r.pixelWidth,sy=n.height/r.pixelHeight,processed=!!n.photo||imageEffectsActive(n.imageEffects)||maskActive(n.mask);
    const cache=new Map<string,PixelTile>(),read=(data:RasterData,key:string)=>{const id=data.tiles[key];if(!id)return;const old=cache.get(id);if(old)return old;const a=doc.assets[id],bytes=assets.get(id);if(!a||!bytes)throw Error('Missing SVG raster tile');const tile=decodeTilePNG(bytes,a.width,a.height);if(cache.size>=32)cache.delete(cache.keys().next().value!);cache.set(id,tile);return tile;};
+   const pipeline=n.photo?createPhotoPipeline(n,read):undefined;
    let output='',bytesTotal=0;
-   for(const key of processedTileKeys(r,n.imageEffects)){
+   for(const key of pipeline?.keys??processedTileKeys(r,n.imageEffects)){
     const [x,y]=tileCoordinates(key),d=tileDimensions(r,key);let bytes:Uint8Array|undefined;
-    if(processed){const tile=processImageTile(r,key,k=>read(r,k),n.imageEffects,n.mask,k=>n.mask?read(n.mask.data,k):undefined);let visible=false;for(let i=3;i<tile.data.length;i+=4)if(tile.data[i]){visible=true;break;}if(!visible)continue;bytes=encodeTilePNG(tile);}
+    if(processed){const tile=pipeline?pipeline.read(key):processImageTile(r,key,k=>read(r,k),n.imageEffects,n.mask,k=>n.mask?read(n.mask.data,k):undefined);if(!tile)continue;let visible=false;for(let i=3;i<tile.data.length;i+=4)if(tile.data[i]){visible=true;break;}if(!visible)continue;bytes=encodeTilePNG(tile);}
     else bytes=assets.get(r.tiles[key]);
     if(!bytes)throw Error('Missing SVG raster tile');bytesTotal+=bytes.length;if(bytesTotal>MAX_SVG_BYTES*.7)throw Error('SVG raster export exceeds memory budget; export PNG instead');
     output+='<image x="'+x*TILE_SIZE*sx+'" y="'+y*TILE_SIZE*sy+'" width="'+d.width*sx+'" height="'+d.height*sy+'" preserveAspectRatio="none" href="data:image/png;base64,'+encodeBase64(bytes)+'"/>';

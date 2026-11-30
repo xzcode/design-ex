@@ -319,7 +319,7 @@ def validate_recovery(data, output):
         document_bytes = archive.read("document.json")
         document = json.loads(document_bytes)
         assert hashlib.sha256(document_bytes).hexdigest() == manifest["documentSha256"]
-        assert document["schemaVersion"] == 8, "Recovery must persist current schema"
+        assert document["schemaVersion"] == 9, "Recovery must persist current schema"
         assert manifest["version"] == 1, "M1 retains the EXDESIGN container version"
         nodes = list(document["nodes"].values())
         counts = {kind: sum(node["type"] == kind for node in nodes) for kind in ("ellipse", "text", "raster")}
@@ -692,6 +692,48 @@ def exercise_m8(driver, output):
     return {"effectsPersisted":True,"sourceTilesUnchanged":True,"maskPaintPersisted":True,"maskUndoRedo":True}
 
 
+def exercise_m9(driver, output):
+    original=archive_document(latest_recovery(driver,lambda d: any(n.get("raster",{}).get("tiles") for n in d["nodes"].values()),require_m1=False))
+    layer=next(n for n in original["nodes"].values() if n.get("raster"))
+    id=layer["id"]
+    driver.click('[data-testid="pixel-panel-photo"]')
+    driver.click('[data-testid="photo-embed-source"]')
+    latest_recovery(driver,lambda d: d["nodes"][id].get("photo",{}).get("embeddedSource")==layer["raster"],require_m1=False)
+    driver.click('[data-testid="photo-add-adjustment"]')
+    driver.click('[data-testid="photo-adjustment"] [data-testid="photo-edit-layer"]')
+    driver.click('[data-testid="effect-invert"]')
+    driver.click('[data-testid="effects-apply"]')
+    latest_recovery(driver,lambda d: any(a["effects"]["invert"] for a in d["nodes"][id].get("photo",{}).get("adjustments",[])),require_m1=False)
+    driver.click('[data-testid="photo-back"]')
+    driver.click('[data-testid="photo-add-retouch"]')
+    driver.click('[data-testid="photo-retouch"] [data-testid="photo-edit-layer"]')
+    wait_until(lambda: driver.count('[data-testid="retouch-paint-state"]')==1,"native repair layer target")
+    driver.click('[data-testid="pixel-tool-brush"]')
+    driver.frame_barrier()
+    rect=driver.script("const r=document.querySelector('.pixel-layer-outline').getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}")
+    x=round(rect["x"]+rect["w"]*.25);y=round(rect["y"]+rect["h"]*.6)
+    driver.drag(x,y,round(rect["w"]*.15),0)
+    def painted(d):
+        return any(r["data"]["tiles"] for r in d["nodes"][id].get("photo",{}).get("retouches",[]))
+    data=latest_recovery(driver,painted,require_m1=False)
+    result=archive_document(data)["nodes"][id]
+    assert result["raster"]==layer["raster"]
+    assert result["photo"]["embeddedSource"]==layer["raster"]
+    assert result["mask"]==layer["mask"]
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        document=archive_document(data)
+        for rid in result["photo"]["retouches"][0]["data"]["tiles"].values():
+            resource=archive.read("assets/images/"+rid+".png")
+            assert hashlib.sha256(resource).hexdigest()==document["assets"][rid]["sha256"]
+    driver.frame_barrier()
+    driver.screenshot(output/"native-m9-photo.png")
+    driver.click('[data-testid="undo"]')
+    latest_recovery(driver,lambda d: not painted(d),require_m1=False)
+    driver.click('[data-testid="redo"]')
+    latest_recovery(driver,painted,require_m1=False)
+    assert driver.count('[role="alert"]')==0,driver.script("return document.body.innerText")
+    return {"embeddedSourcePersisted":True,"adjustmentLayerPersisted":True,"repairLayerPersisted":True,"sourceAndMaskUnchanged":True,"repairUndoRedo":True}
+
 def wait_ready(driver, recovery=False):
     wait_until(lambda: driver.count('[data-testid="canvas-viewport"]') == 1, "native application DOM", 60)
     wait_until(lambda: driver.count(".canvas-loading") == 0, "native CanvasKit startup", 60)
@@ -864,6 +906,7 @@ def main():
             report["m5"] = exercise_m5(driver, output)
             report["m7"] = exercise_m7(driver, output)
             report["m8"] = exercise_m8(driver, output)
+            report["m9"] = exercise_m9(driver, output)
             assert all(item["completed"] for item in report["frameBarriers"].values()), "Native requestAnimationFrame failed the bounded two-frame liveness check"
             assert report["presentation"]["editedCanvasChanged"], "Native canvas pixels stayed unchanged after text edit and redo; inspect fit/CPU diagnostic captures"
             report["claims"]["nativeLinuxWebKit"] = True

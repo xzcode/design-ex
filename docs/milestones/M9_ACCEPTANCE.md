@@ -1,18 +1,31 @@
-# M9 acceptance — partial implementation (M9.1)
+# M9 acceptance — 0.10.0-alpha.1
 
-Date: 2026-11-30. M8 base aa1ad85.
+Date: 2026-11-30. Functional scope: [M9 contract](M9_PLAN.md).
 
-- All 130 unit tests (21 files) passed. Added cross-tile overlapping clone
-  samples, immutable source, exact undo/redo and archive roundtrip; added
-  source alpha, selection, sparse and out-of-bounds behavior, and invalid
-  offset checks. The initial opacity assertion confused repeated brush dabs
-  with a single sample; isolated the single-dab analytic check.
+## Executed portable evidence
+
+- 138 unit tests in 22 files passed, including M9 clone stamp tests plus eight
+  new tests for photo commands, strict schema migration, immutable source
+  snapshots, replacement, retouch, healing, crop, clipboard, sparse spatial
+  processing, opacity, masks, layer ordering and actual Skia output.
 - TypeScript and offline production Vite build passed.
-- One targeted Chromium/Playwright E2E test passed (16.3 seconds):
-  actual UI source picking, visible marker, pixel readback of a painted
-  stroke, unchanged document during source picking, exact undo/redo,
-  and no-op sampling from transparency.
-- Native execution, hardware performance, full portable CI and prior M8
-  release gates remain separate. M9 independent adjustment layers,
-  embedded editable sources, and automatic healing are not implemented.
-- App remains 0.9.0-alpha.1 / schema 8. No master merge or public release.
+- Three M9 Chromium/Playwright E2E tests passed: clone tool, live adjustment
+  preview and committed ordered pixels, visibility/opacity, independent
+  repair and healing tools, embedded source restore and resized replacement,
+  undo/redo, EXDESIGN save/reopen and processed SVG pixel verification.
+- Targeted M7/M8/M9 regression: all 10 tests passed (1.6 minutes), including
+  8192² sparse output and neighboring tile blur. No prior acceptance evidence
+  relabelled as a fresh native runtime result.
+- Updated native Linux smoke script with independent source, adjustment and
+  repair recovery assertions. Python syntax checked; native execution is
+  separate from the browser/Skia portable tests.
+
+## Remaining verification gates
+
+Tokyo development host has no Cargo/Rust toolchain. Native cross-platform
+build/runtime (including the new native smoke), full portable CI, physical
+GPU/manual platform checks, dense multistage filtering performance, clean
+installation, signing/notarization and Dock Quit are not claimed as passed.
+The approved pinned EX Brand V1.0 commit is retained. No master merge or
+public Release. M9 delivers the bounded raster-photo contract, not global
+adjustment nodes, nested vector/PSD smart objects or automatic inpainting.

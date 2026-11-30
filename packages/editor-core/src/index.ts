@@ -1,7 +1,7 @@
 import { RasterDraft, alphaEmpty } from './raster-edit';
 export * from './raster-edit';
-import { createRasterData, nodeAssetIds, nodeTileAssetIds, tileDimensions, selectionBounds, validateImageEffects, validateLayerMask } from '@design-ex/document-model';
-import type { RasterData, PixelTile, PixelSelection, ImageEffects, LayerMask } from '@design-ex/document-model';
+import { createRasterData, nodeAssetIds, nodeTileAssetIds, tileDimensions, selectionBounds, validateImageEffects, validateLayerMask, validatePhotoObject, freezePhoto, emptyPhoto, mapPhotoGrids, compositePhotoTile, defaultImageEffects } from '@design-ex/document-model';
+import type { RasterData, PixelTile, PixelSelection, ImageEffects, LayerMask, PhotoObject, AdjustmentLayer, RetouchLayer } from '@design-ex/document-model';
 import { encodeTilePNG, decodeTilePNG, sha256 as hashBytes } from '@design-ex/file-format';
 import { validatePrototype, prunePrototype, screenFrame, containingScreen, duplicatePrototypeLinks } from '@design-ex/document-model';
 import type { PrototypeGraph, PrototypeInteraction } from '@design-ex/document-model';
@@ -25,7 +25,7 @@ interface Transaction { label:string;before:DesignDocument;selection:string[];pa
 function diff<T>(a:Record<string,T>,b:Record<string,T>):Change<T>[] {
   const result:Change<T>[]=[];for(const id of new Set([...Object.keys(a),...Object.keys(b)]))if(a[id]!==b[id])result.push({id,before:a[id],after:b[id]});return result;
 }
-function freezeNode(n:SceneNode):SceneNode{Object.freeze(n.children);Object.freeze(n.transform);if(n.guides){for(const guide of n.guides)Object.freeze(guide);Object.freeze(n.guides);}if(n.fillGradient){Object.freeze(n.fillGradient.start);Object.freeze(n.fillGradient.end);for(const stop of n.fillGradient.stops)Object.freeze(stop);Object.freeze(n.fillGradient.stops);Object.freeze(n.fillGradient);}if(n.characterStyle)Object.freeze(n.characterStyle);if(n.paragraphFormat)Object.freeze(n.paragraphFormat);if(n.textRuns){for(const run of n.textRuns){Object.freeze(run.style);Object.freeze(run);}Object.freeze(n.textRuns);}if(n.layout){Object.freeze(n.layout.padding);Object.freeze(n.layout);}if(n.layoutItem)Object.freeze(n.layoutItem);if(n.constraints)Object.freeze(n.constraints);if(n.component)Object.freeze(n.component);if(n.componentLink){Object.freeze(n.componentLink.overrides);Object.freeze(n.componentLink);}if(n.bindings)Object.freeze(n.bindings);if(n.raster){Object.freeze(n.raster.tiles);Object.freeze(n.raster);}if(n.mask){Object.freeze(n.mask.data.tiles);Object.freeze(n.mask.data);Object.freeze(n.mask);}if(n.imageEffects){Object.freeze(n.imageEffects.levels);for(const p of n.imageEffects.curve)Object.freeze(p);Object.freeze(n.imageEffects.curve);Object.freeze(n.imageEffects);}return Object.freeze(n);}
+function freezeNode(n:SceneNode):SceneNode{Object.freeze(n.children);Object.freeze(n.transform);if(n.guides){for(const guide of n.guides)Object.freeze(guide);Object.freeze(n.guides);}if(n.fillGradient){Object.freeze(n.fillGradient.start);Object.freeze(n.fillGradient.end);for(const stop of n.fillGradient.stops)Object.freeze(stop);Object.freeze(n.fillGradient.stops);Object.freeze(n.fillGradient);}if(n.characterStyle)Object.freeze(n.characterStyle);if(n.paragraphFormat)Object.freeze(n.paragraphFormat);if(n.textRuns){for(const run of n.textRuns){Object.freeze(run.style);Object.freeze(run);}Object.freeze(n.textRuns);}if(n.layout){Object.freeze(n.layout.padding);Object.freeze(n.layout);}if(n.layoutItem)Object.freeze(n.layoutItem);if(n.constraints)Object.freeze(n.constraints);if(n.component)Object.freeze(n.component);if(n.componentLink){Object.freeze(n.componentLink.overrides);Object.freeze(n.componentLink);}if(n.bindings)Object.freeze(n.bindings);if(n.raster){Object.freeze(n.raster.tiles);Object.freeze(n.raster);}if(n.mask){Object.freeze(n.mask.data.tiles);Object.freeze(n.mask.data);Object.freeze(n.mask);}if(n.imageEffects){Object.freeze(n.imageEffects.levels);for(const p of n.imageEffects.curve)Object.freeze(p);Object.freeze(n.imageEffects.curve);Object.freeze(n.imageEffects);}if(n.photo)freezePhoto(n.photo);return Object.freeze(n);}
 function freezeDocument(d:DesignDocument):DesignDocument{
   for(const n of Object.values(d.nodes))if(!Object.isFrozen(n))freezeNode(n);
   for(const a of Object.values(d.assets))Object.freeze(a);
@@ -38,7 +38,7 @@ function validPatch(n:SceneNode,doc:DesignDocument):void {
   // Validate the changed node in a tiny isolated graph: hot pointer updates stay O(1).
   const p=createNode('page',{id:'validation-page',name:'Validation',children:n.type==='page'?[]:[n.id]});
   validateComponentMetadata(n);const isolated={...detachMetadata(n),parentId:n.type==='page'?null:p.id,children:[]};
-  validateDocument({schemaVersion:8,id:'validation-document',name:'Validation',colorSpace:'srgb',pageIds:n.type==='page'?[n.id]:[p.id],nodes:n.type==='page'?{[n.id]:isolated}:{[p.id]:p,[n.id]:isolated},assets:Object.fromEntries(nodeAssetIds(n).map(id=>[id,doc.assets[id]]))});
+  validateDocument({schemaVersion:9,id:'validation-document',name:'Validation',colorSpace:'srgb',pageIds:n.type==='page'?[n.id]:[p.id],nodes:n.type==='page'?{[n.id]:isolated}:{[p.id]:p,[n.id]:isolated},assets:Object.fromEntries(nodeAssetIds(n).map(id=>[id,doc.assets[id]]))});
 }
 function validPoint(point:Point):void {if(!point||![point.x,point.y].every(Number.isFinite))throw new Error('Invalid point');}
 function validMatrix(matrix:Matrix):void {if(!Array.isArray(matrix)||matrix.length!==6||!matrix.every(Number.isFinite))throw new Error('Invalid transform');invert(matrix);}
@@ -238,7 +238,7 @@ export class Editor {
   }
   update(id:string,patch:Partial<SceneNode>):void {
     const node=this._document.nodes[id];if(!node)throw new Error('Unknown node');
-    for(const key of ['id','type','parentId','children','component','instanceOf','componentLink','bindings','raster','mask','imageEffects'])if(Object.hasOwn(patch,key))throw new Error(`Use structural commands to change ${key}`);
+    for(const key of ['id','type','parentId','children','component','instanceOf','componentLink','bindings','raster','mask','imageEffects','photo'])if(Object.hasOwn(patch,key))throw new Error(`Use structural commands to change ${key}`);
     const selfUnlock=Object.keys(patch).length===1&&patch.locked===false;
     if(effectiveState(this._document,id).locked&&!selfUnlock)throw new Error('Object is locked');
     if(node.parentId&&effectiveState(this._document,node.parentId).locked)throw new Error('Parent is locked');
@@ -558,7 +558,7 @@ export class Editor {
     const x=(at?at.x-bounds.x-bounds.width/2:0)+offset.x,y=(at?at.y-bounds.y-bounds.height/2:0)+offset.y;
     const translation:Matrix=[1,0,0,1,x,y],parentInverse=invert(worldMatrix(this._document,parentId));
     for(const id of sourceIds){const node=detachMetadata(clones(source.nodes[id]));node.id=mapping.get(id)!;node.children=node.children.map(child=>mapping.get(child)!);node.parentId=roots.has(id)?parentId:mapping.get(node.parentId!)!;
-      if(roots.has(id))node.transform=multiply(parentInverse,multiply(translation,worldMatrix(source,id)));if(node.assetId)node.assetId=assetIds.get(node.assetId)!;if(node.raster)node.raster={...node.raster,tiles:Object.fromEntries(Object.entries(node.raster.tiles).map(([key,id])=>[key,assetIds.get(id)!]))};if(node.mask)node.mask={...node.mask,data:{...node.mask.data,tiles:Object.fromEntries(Object.entries(node.mask.data.tiles).map(([key,id])=>[key,assetIds.get(id)!]))}};nodes[node.id]=node;
+      if(roots.has(id))node.transform=multiply(parentInverse,multiply(translation,worldMatrix(source,id)));if(node.assetId)node.assetId=assetIds.get(node.assetId)!;if(node.raster)node.raster={...node.raster,tiles:Object.fromEntries(Object.entries(node.raster.tiles).map(([key,id])=>[key,assetIds.get(id)!]))};if(node.mask)node.mask={...node.mask,data:{...node.mask.data,tiles:Object.fromEntries(Object.entries(node.mask.data.tiles).map(([key,id])=>[key,assetIds.get(id)!]))}};if(node.photo)node.photo=mapPhotoGrids(node.photo,r=>({...r,tiles:Object.fromEntries(Object.entries(r.tiles).map(([key,id])=>[key,assetIds.get(id)!]))}));nodes[node.id]=node;
     }
     const created=rootIds.map(id=>mapping.get(id)!);nodes[parentId]={...parent,children:[...parent.children,...created]};
     const next={...this._document,nodes,assets:descriptors};validateDocument(next);
@@ -593,10 +593,96 @@ export class Editor {
     const node=this._document.nodes[id];if(!node||node.type!=='raster'||!node.raster||this.rootPage(id)!==this.pageId||effectiveState(this._document,id).locked||!effectiveState(this._document,id).visible)throw Error('Select an unlocked editable pixel layer');
     return node;
   }
-  rasterDraft(id:string,target:'pixels'|'mask'='pixels'):RasterDraft{
-    const n=this.editableRaster(id),base=target==='mask'?n.mask?.data:n.raster!,snapshot=this._document.assets;
-    if(!base)throw Error('Create a layer mask first');
-    return new RasterDraft(base,key=>{const assetId=base.tiles[key];if(!assetId)return;const a=snapshot[assetId],bytes=this.assets.get(assetId);if(!a||!bytes)throw Error('Missing raster tile');return decodeTilePNG(bytes,a.width,a.height);});
+  private photoReader(snapshot=this._document.assets){
+    // A small bounded LRU for repeated sampling across brush dabs.
+    const cache=new Map<string,PixelTile>();
+    return (grid:RasterData,key:string):PixelTile|undefined=>{
+      const assetId=grid.tiles[key];if(!assetId)return;
+      const old=cache.get(assetId);if(old){cache.delete(assetId);cache.set(assetId,old);return old;}
+      const a=snapshot[assetId],bytes=this.assets.get(assetId);if(!a||!bytes)throw Error('Missing raster tile');
+      const tile=decodeTilePNG(bytes,a.width,a.height);if(cache.size>=32)cache.delete(cache.keys().next().value!);cache.set(assetId,tile);return tile;
+    };
+  }
+  rasterDraft(id:string,target:'pixels'|'mask'|'retouch'='pixels',retouchId?:string):RasterDraft{
+    const n=this.editableRaster(id),layer=n.photo?.retouches.find(r=>r.id===retouchId);
+    const base=target==='mask'?n.mask?.data:target==='retouch'?layer?.data:n.raster!;
+    if(!base||target==='retouch'&&!layer?.visible)throw Error('Select a visible repair layer or create a mask first');
+    const read=this.photoReader(),own=(key:string)=>read(base,key);
+    return new RasterDraft(base,own,target==='retouch'?key=>compositePhotoTile(n,key,read):own);
+  }
+  private changePhoto(id:string,label:string,mutate:(p:PhotoObject)=>PhotoObject):void{
+    const n=this.editableRaster(id),photo=mutate(clones(n.photo??emptyPhoto()));
+    validatePhotoObject(photo,n.raster!,this._document.assets);
+    if(JSON.stringify(photo)===JSON.stringify(n.photo))return;
+    const next={...n,photo:photo as PhotoObject|undefined};if(!photo.adjustments.length&&!photo.retouches.length&&!photo.embeddedSource)delete next.photo;
+    this.change(label,d=>({...d,nodes:{...d.nodes,[id]:next}}));
+  }
+  addAdjustmentLayer(id:string,name='Adjustment'):string{
+    const layerId=newId();
+    this.changePhoto(id,'Add adjustment layer',p=>({...p,adjustments:[...p.adjustments,{id:layerId,name,visible:true,opacity:1,effects:defaultImageEffects()}]}));return layerId;
+  }
+  addRetouchLayer(id:string,name='Retouch'):string{
+    const n=this.editableRaster(id),layerId=newId();
+    this.changePhoto(id,'Add repair layer',p=>({...p,retouches:[...p.retouches,{id:layerId,name,visible:true,opacity:1,data:createRasterData(n.raster!.pixelWidth,n.raster!.pixelHeight)}]}));return layerId;
+  }
+  updatePhotoLayer(id:string,layerId:string,patch:Partial<Pick<AdjustmentLayer,'name'|'visible'|'opacity'|'effects'>>):void{
+    if(Object.keys(patch).some(k=>!['name','visible','opacity','effects'].includes(k)))throw Error('Invalid photo layer update');
+    this.changePhoto(id,'Update photo layer',p=>{
+      const a=p.adjustments.findIndex(l=>l.id===layerId),r=p.retouches.findIndex(l=>l.id===layerId);
+      if(a>=0)p.adjustments[a]={...p.adjustments[a],...clones(patch)};
+      else if(r>=0&&!Object.hasOwn(patch,'effects'))p.retouches[r]={...p.retouches[r],...clones(patch)};
+      else throw Error('Unknown or incompatible photo layer');return p;
+    });
+  }
+  reorderPhotoLayer(id:string,layerId:string,direction:-1|1):void{
+    if(direction!==-1&&direction!==1)throw Error('Invalid layer movement');
+    this.changePhoto(id,'Reorder photo layer',p=>{
+      const layers:(AdjustmentLayer|RetouchLayer)[]=p.adjustments.some(l=>l.id===layerId)?p.adjustments:p.retouches;
+      const i=layers.findIndex(l=>l.id===layerId),j=i+direction;if(i<0)throw Error('Unknown photo layer');
+      if(j>=0&&j<layers.length)[layers[i],layers[j]]=[layers[j],layers[i]];return p;
+    });
+  }
+  removePhotoLayer(id:string,layerId:string):void{
+    this.changePhoto(id,'Remove photo layer',p=>{
+      if(![...p.adjustments,...p.retouches].some(l=>l.id===layerId))throw Error('Unknown photo layer');
+      return {...p,adjustments:p.adjustments.filter(l=>l.id!==layerId),retouches:p.retouches.filter(l=>l.id!==layerId)};
+    });
+  }
+  embedPhotoSource(id:string):void{
+    const n=this.editableRaster(id);
+    if(n.photo?.embeddedSource)return;
+    this.changePhoto(id,'Embed editable source',p=>({...p,embeddedSource:clones(n.raster!)}));
+  }
+  restorePhotoSource(id:string):void{
+    const n=this.editableRaster(id),source=n.photo?.embeddedSource;
+    if(!source)throw Error('No embedded source');
+    if(JSON.stringify(source)===JSON.stringify(n.raster))return;
+    this.change('Restore embedded source',d=>({...d,nodes:{...d.nodes,[id]:{...n,raster:clones(source)}}}));
+  }
+  releasePhotoSource(id:string):void{
+    const n=this.editableRaster(id);if(!n.photo?.embeddedSource)return;
+    this.changePhoto(id,'Release embedded source',p=>{delete p.embeddedSource;return p;});
+  }
+  async replacePhotoSource(id:string,base:RasterData,tiles:Iterable<[string,PixelTile]>|AsyncIterable<[string,PixelTile]>,revision:number):Promise<void>{
+    const n=this.editableRaster(id),before=this._document;
+    if(!n.photo?.embeddedSource||revision!==this.documentRevision||this.transaction||base.pixelWidth!==n.raster!.pixelWidth||base.pixelHeight!==n.raster!.pixelHeight||Object.keys(base.tiles).length)throw Error('Invalid embedded source replacement');
+    const result=await this.encodeRasterTiles(base,tiles);
+    if(before!==this._document||revision!==this.documentRevision||this.transaction||this.rootPage(id)!==this.pageId)throw Error('Document changed during source replacement');
+    const node={...n,raster:result.raster,photo:{...n.photo,embeddedSource:clones(result.raster)}};
+    const next={...before,nodes:{...before.nodes,[id]:node},assets:{...before.assets,...result.descriptors}};
+    validateDocument(next);this.checkRasterBudget(next,result.writes);this.beginTransaction('Replace embedded source');
+    try{for(const [key,bytes] of result.writes)this.assets.set(key,bytes);this.change('Replace source',()=>next);this.commitTransaction();}catch(error){this.cancelTransaction();throw error;}
+  }
+  async commitRetouchDraft(id:string,layerId:string,draft:RasterDraft,revision:number):Promise<void>{
+    const n=this.editableRaster(id),before=this._document,layer=n.photo?.retouches.find(r=>r.id===layerId);
+    if(!layer?.visible||draft.base!==layer.data||revision!==this.documentRevision||this.transaction)throw Error('Repair layer changed during edit');
+    const result=await this.encodeRasterDraft(draft);
+    if(before!==this._document||revision!==this.documentRevision||this.transaction||this.rootPage(id)!==this.pageId)throw Error('Document changed during repair');
+    if(JSON.stringify(result.raster)===JSON.stringify(layer.data))return;
+    const photo={...n.photo!,retouches:n.photo!.retouches.map(r=>r.id===layerId?{...r,data:result.raster}:r)};
+    const next={...before,nodes:{...before.nodes,[id]:{...n,photo}},assets:{...before.assets,...result.descriptors}};
+    validateDocument(next);this.checkRasterBudget(next,result.writes);this.beginTransaction('Paint repair layer');
+    try{for(const [key,bytes] of result.writes)this.assets.set(key,bytes);this.change('Paint repair layer',()=>next);this.commitTransaction();}catch(error){this.cancelTransaction();throw error;}
   }
   /** Non-destructive layer effects are one undoable property change. */
   setImageEffects(id:string,effects:ImageEffects|null):void{
@@ -671,7 +757,18 @@ export class Editor {
     if(kind==='copy'&&(n.componentLink||instanceRoot(before.nodes,id)))throw Error('Detach the instance before copying pixels to a layer');
     if(kind==='crop'&&(isFlowChild(before.nodes,id)||n.componentLink||componentRoot(before.nodes,id)))throw Error('Crop an independent, non-flow pixel layer');
     const result=await this.encodeRasterDraft(draft);
-    let croppedMask:LayerMask|undefined;
+    let croppedMask:LayerMask|undefined,croppedPhoto:PhotoObject|undefined;
+    if(kind==='crop'&&n.photo){
+      const p=options.offset??{x:0,y:0};
+      if(!Number.isInteger(p.x)||!Number.isInteger(p.y)||p.x<0||p.y<0||p.x+result.raster.pixelWidth>n.raster!.pixelWidth||p.y+result.raster.pixelHeight>n.raster!.pixelHeight)throw Error('Invalid source crop');
+      const read=this.photoReader(before.assets),region={kind:'rectangle' as const,x:p.x,y:p.y,width:result.raster.pixelWidth,height:result.raster.pixelHeight};
+      const crop=async(grid:RasterData)=>{
+        const data=await this.encodeRasterDraft(new RasterDraft(grid,key=>read(grid,key)).copySelection(region,true));
+        Object.assign(result.descriptors,data.descriptors);for(const [key,bytes] of data.writes)result.writes.set(key,bytes);return data.raster;
+      };
+      const retouches:RetouchLayer[]=[];for(const r of n.photo.retouches)retouches.push({...r,data:await crop(r.data)});
+      croppedPhoto={...n.photo,retouches,...(n.photo.embeddedSource?{embeddedSource:await crop(n.photo.embeddedSource)}:{})};
+    }
     if(kind==='crop'&&n.mask){
       const p=options.offset??{x:0,y:0};
       if(!Number.isInteger(p.x)||!Number.isInteger(p.y)||p.x<0||p.y<0||p.x+result.raster.pixelWidth>n.raster!.pixelWidth||p.y+result.raster.pixelHeight>n.raster!.pixelHeight)throw Error('Invalid mask crop');
@@ -681,12 +778,12 @@ export class Editor {
     if(before!==this._document||revision!==this.documentRevision||this.transaction||this.rootPage(id)!==this.pageId)throw Error('Document changed during pixel edit');
     const descriptors={...before.assets,...result.descriptors},nodes={...before.nodes};let selected=id;
     if(kind==='copy'){
-      this.assertNodeCapacity(1);const parent=nodes[n.parentId!],copy=createNode('raster',{...detachMetadata(clones(n)),id:newId(),name:options.name??(n.name.slice(0,1018)+' copy'),raster:result.raster});selected=copy.id;
+      this.assertNodeCapacity(1);const parent=nodes[n.parentId!],copy=createNode('raster',{...detachMetadata(clones(n)),id:newId(),name:options.name??(n.name.slice(0,1018)+' copy'),raster:result.raster});delete copy.photo;selected=copy.id;
       const children=[...parent.children];children.splice(children.indexOf(id)+1,0,selected);nodes[parent.id]={...parent,children};nodes[selected]=copy;
     }else{
       const updated={...n,raster:result.raster};
       if(kind==='crop'){
-        if(croppedMask)updated.mask=croppedMask;
+        if(croppedMask)updated.mask=croppedMask;if(croppedPhoto)updated.photo=croppedPhoto;
         const offset=options.offset??{x:0,y:0};validPoint(offset);
         const sx=n.width/n.raster!.pixelWidth,sy=n.height/n.raster!.pixelHeight;
         updated.transform=multiply(n.transform,[1,0,0,1,offset.x*sx,offset.y*sy]);updated.width=result.raster.pixelWidth*sx;updated.height=result.raster.pixelHeight*sy;

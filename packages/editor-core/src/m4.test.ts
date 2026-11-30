@@ -84,7 +84,7 @@ describe('M4 responsive constraints and persistence',()=>{
   e.update(f,{width:400});expect(node(e,g).width).toBe(370);expect(node(e,inner).width).toBe(346);expect(pos(e,abs)).toEqual([110,10]);
  });
  it('strictly migrates schema 3 and saves layout metadata and resolved geometry',async()=>{
-  const old=structuredClone(createDocument()) as any;old.schemaVersion=3;expect(migrateDocument(old).schemaVersion).toBe(8);expect(old.schemaVersion).toBe(3);
+  const old=structuredClone(createDocument()) as any;old.schemaVersion=3;expect(migrateDocument(old).schemaVersion).toBe(9);expect(old.schemaVersion).toBe(3);
   old.nodes[old.pageIds[0]].layout=horizontal();expect(()=>migrateDocument(old)).toThrow(/Unsupported node field/);
   const e=new Editor(),f=e.create('frame',{width:300,height:140,layout:horizontal()}),a=e.create('rectangle',{parentId:f,layoutItem:{...fixed(),width:'fill',maxWidth:200}});
   const original=e.document,decoded=await decodeDocument(await encodeDocument(original,e.assets));expect(decoded.document).toEqual(original);const fresh=new Editor(decoded.document);fresh.update(f,{width:180});expect(node(fresh,a).width).toBe(150);

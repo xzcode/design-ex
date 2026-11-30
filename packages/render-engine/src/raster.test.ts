@@ -129,3 +129,19 @@ describe('M8 real Skia processed raster and compositing',()=>{
   expect(renderer.diagnostics.processedTileBytes).toBeGreaterThan(0);
  });
 });
+
+describe('M9 photo pipeline in real Skia',()=>{
+ it('composites photo layers, invalidates cached results and omits hidden repairs on export',async()=>{
+  const {Editor}=await import('@design-ex/editor-core'),{defaultImageEffects}=await import('@design-ex/document-model');
+  const e=new Editor(),id=e.createRasterLayer(8,8,{at:{x:0,y:0}}),d=e.rasterDraft(id);
+  d.setTile('0,0',{width:8,height:8,data:Uint8Array.from({length:256},(_,i)=>[51,102,204,255][i%4])});await e.commitRasterDraft(id,d,e.documentRevision);
+  const r=e.addRetouchLayer(id),draft=e.rasterDraft(id,'retouch',r);
+  draft.stroke({x:1.5,y:1.5},{x:1.5,y:1.5},{color:'#ff0000',mode:'pencil',size:1,hardness:1,opacity:1});await e.commitRetouchDraft(id,r,draft,e.documentRevision);
+  const a=e.addAdjustmentLayer(id);e.updatePhotoLayer(id,a,{effects:{...defaultImageEffects(),invert:true}});
+  const read=(x:number,y:number)=>[...renderer.exportRGBA(e.document,e.assets,{bounds:{x,y,width:1,height:1}})];
+  expect(read(1,1)).toEqual([0,255,255,255]);expect(read(2,2)).toEqual([204,153,51,255]);
+  e.updatePhotoLayer(id,r,{visible:false});expect(read(1,1)).toEqual([204,153,51,255]);
+  e.updatePhotoLayer(id,a,{opacity:.5});expect(read(1,1)).toEqual([128,128,128,255]);
+  e.undo();expect(read(1,1)).toEqual([204,153,51,255]);
+ });
+});

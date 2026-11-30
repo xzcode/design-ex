@@ -1,5 +1,5 @@
 import { decodeTilePNG } from '@design-ex/file-format';
-import { TILE_SIZE, tileCoordinates, tileDimensions, imageEffectsActive, maskActive, processImageTile, processedTileKeys, processedTileSignature, imageEffectHalo, tileKey } from '@design-ex/document-model';
+import { TILE_SIZE, tileCoordinates, tileDimensions, imageEffectsActive, maskActive, processImageTile, processedTileKeys, processedTileSignature, imageEffectHalo, tileKey, createPhotoPipeline } from '@design-ex/document-model';
 import CanvasKitInit, {
   type CanvasKit, type Canvas, type Surface, type GrDirectContext,
   type Image, type Path, type Paragraph, type FontMgr, type Paint, type Shader, type TextStyle,
@@ -372,7 +372,38 @@ export class Renderer {
     const kit=this.kit,image=kit.MakeImage({width:tile.width,height:tile.height,colorType:kit.ColorType.RGBA_8888,alphaType:kit.AlphaType.Unpremul,colorSpace:kit.ColorSpace.SRGB},tile.data,tile.width*4);
     if(!image)throw Error('Unable to allocate preview tile');return image;
   }
+  private photoVersions=new WeakMap<SceneNode,number>();
+  private photoVersion=0;
+  private drawPhotoTiles(canvas:Canvas,node:SceneNode,context:DrawContext,world:Matrix,paint:Paint):void{
+    const data=node.raster!,preview=context.rasterPreview?.nodeId===node.id?context.rasterPreview:undefined;
+    const effect=context.effectPreview?.nodeId===node.id?context.effectPreview:undefined;
+    const pipeline=createPhotoPipeline(node,(grid,key)=>this.readPixelTile(grid,key,context),preview,effect);
+    const sx=node.width/data.pixelWidth,sy=node.height/data.pixelHeight,kit=this.kit;
+    let version=this.photoVersions.get(node);if(version===undefined){version=++this.photoVersion;this.photoVersions.set(node,version);}
+    const transient=!!preview||!!effect;paint.setAntiAlias(false);
+    for(const key of pipeline.keys){
+      const [tx,ty]=tileCoordinates(key),d=tileDimensions(data,key),x=tx*TILE_SIZE*sx,y=ty*TILE_SIZE*sy,w=d.width*sx,h=d.height*sy;
+      if(context.visibleBounds&&!intersects(transformedBounds({...node,width:w,height:h,strokeWidth:0},multiply(world,[1,0,0,1,x,y])),context.visibleBounds))continue;
+      const cacheId=node.id+':'+key,signature='photo:'+version,old=this.processedImages.get(cacheId);
+      let image:Image|undefined;
+      try{
+        if(!transient&&old?.key===signature){this.processedImages.delete(cacheId);this.processedImages.set(cacheId,old);image=old.value;}
+        else{
+          if(!transient&&old){old.value.delete();this.processedBytes-=old.bytes??0;this.processedImages.delete(cacheId);}
+          const tile=pipeline.read(key);if(!tile)continue;
+          image=this.makeTileImage(tile);
+          if(!transient){
+            const size=tile.data.byteLength;
+            while(this.processedBytes+size>48*1024*1024&&this.processedImages.size){const first=this.processedImages.keys().next().value!,entry=this.processedImages.get(first)!;entry.value.delete();this.processedImages.delete(first);this.processedBytes-=entry.bytes??0;}
+            this.processedImages.set(cacheId,{key:signature,value:image,bytes:size});this.processedBytes+=size;
+          }
+        }
+        canvas.drawImageRectOptions(image,kit.XYWHRect(0,0,image.width(),image.height()),kit.XYWHRect(x,y,w,h),kit.FilterMode.Nearest,kit.MipmapMode.None,paint);
+      }finally{if(transient)image?.delete();}
+    }
+  }
   private drawTiles(canvas:Canvas,node:SceneNode,context:DrawContext,world:Matrix,paint:Paint):void{
+    if(node.photo){this.drawPhotoTiles(canvas,node,context,world,paint);return;}
     const data=node.raster!,preview=context.rasterPreview?.nodeId===node.id?context.rasterPreview:undefined,
       pixelPreview=preview?.target!=='mask'?preview?.changed:undefined,maskPreview=preview?.target==='mask'?preview.changed:undefined,
       effects=context.effectPreview?.nodeId===node.id?context.effectPreview.effects:node.imageEffects,

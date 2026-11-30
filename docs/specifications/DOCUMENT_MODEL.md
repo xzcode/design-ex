@@ -107,3 +107,13 @@ fixture `tests/fixtures/m0-native-recovery.exdesign` is an unchanged real M0
 native recovery archive; its adjacent provenance file records the original
 runtime commit, artifact and SHA-256. Migration tests also verify exact original
 PNG bytes and a schema 2 save/reopen round trip.
+
+## Current schema 9 extension
+
+The schema-2 sections above describe the historical baseline. Current schema
+and migration rules are specified in FILE_FORMAT.md and milestone plans.
+Schema 9 adds photo metadata to an editable raster with independent ordered
+adjustment and retouch layers and an optional embedded source pixel grid.
+The editor owns all mutations; each grid shares the immutable content-addressed
+asset contract. The renderer derives processed pixels without mutating
+the document or storing previews. See milestones/M9_PLAN.md for semantics.

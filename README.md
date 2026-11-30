@@ -11,10 +11,25 @@ Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
 to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M8 preview · 0.9.0-alpha.1.** See [M8 acceptance](docs/milestones/M8_ACCEPTANCE.md).
+> **M9 preview · 0.10.0-alpha.1.** See [M9 acceptance](docs/milestones/M9_ACCEPTANCE.md).
+> Earlier [M8](docs/milestones/M8_ACCEPTANCE.md) evidence is also available.
 > Earlier [M7](docs/milestones/M7_ACCEPTANCE.md), [M6](docs/milestones/M6_ACCEPTANCE.md), [M5](docs/milestones/M5_ACCEPTANCE.md), [M4](docs/milestones/M4_ACCEPTANCE.md), [M3](docs/milestones/M3_ACCEPTANCE.md),
 > [M2](docs/milestones/M2_ACCEPTANCE.md), [M1](docs/milestones/M1_ACCEPTANCE.md)
 > and [M0](docs/milestones/M0_ACCEPTANCE.md) evidence remains available.
+
+## What M9 adds
+
+- Photo stack with independent, named adjustment layers: visibility, opacity,
+  reordering, live preview, commit/cancel and full M8 effect controls per layer.
+- Embedded editable raster sources with restore, release and PNG/JPEG source
+  replacement while preserving scene placement, effects, masks and repair layers.
+- Clone stamp and sampled healing brush, with separate sparse repair layers
+  and merged sampling of source pixels and visible repairs.
+- Shared tiled processing for committed PNG, SVG and preview, premultiplied
+  opacity mixing, and schema 9 strict migration of schemas 1–8.
+- Photo layers are scoped to the owning raster object. Original encoded-file
+  retention, vector/nested smart documents, global backdrop adjustments,
+  automatic content-aware filling and PSD interoperability are not implied.
 
 ## What M8 adds
 
@@ -189,9 +204,8 @@ through native IPC.
 ## Scope and next steps
 
 M2 delivered pen/node editing and boolean operations; M3 adds rich typography,
-gradients and SVG interchange. M4 adds responsive layout and M5 adds document-local design systems. Later
-milestones add prototypes, professional raster operations,
-interchange, game-asset workflows, plugins/MCP and collaboration. PSD support,
+gradients and SVG interchange. M4 adds responsive layout and M5 adds document-local design systems. M6 adds prototypes; M7–M9 add professional raster and photo editing. Later
+milestones add interchange, game-asset workflows, plugins/MCP and collaboration. PSD support,
 CMYK/high-bit-depth editing and real-time collaboration remain future work.
 
 See [roadmap](docs/milestones/ROADMAP.md),
@@ -203,6 +217,5 @@ See [roadmap](docs/milestones/ROADMAP.md),
 ## License and branding
 
 [Apache-2.0](LICENSE). Dependencies retain their own licenses; see
-[third-party notices](THIRD_PARTY_NOTICES.md). Packaging currently uses a neutral
-development icon. The approved EX brand asset must replace it before public
-release; no new EX logo is implied by this preview.
+[third-party notices](THIRD_PARTY_NOTICES.md). Packaging uses the approved pinned EX Brand V1.0 assets recorded in
+[assets/ex-brand/source.json](assets/ex-brand/source.json). Native package validation remains separate.

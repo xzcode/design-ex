@@ -2,8 +2,8 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { createRasterData, selectionBounds, type SceneNode, type PixelSelection, type BrushSettings } from '@design-ex/document-model';
-export type PixelTool='brush'|'pencil'|'eraser'|'clone'|'rectangle'|'ellipse'|'lasso'|'move'|'hand'|'select';
-const props=defineProps<{node:SceneNode|null;brush:BrushSettings;tool:PixelTool;selection:PixelSelection|null;busy:boolean;target?:'pixels'|'mask'}>();
+export type PixelTool='brush'|'pencil'|'eraser'|'clone'|'heal'|'rectangle'|'ellipse'|'lasso'|'move'|'hand'|'select';
+const props=defineProps<{node:SceneNode|null;brush:BrushSettings;tool:PixelTool;selection:PixelSelection|null;busy:boolean;target?:'pixels'|'mask'|'retouch';retouchName?:string}>();
 const emit=defineEmits<{create:[w:number,h:number];convert:[];brush:[value:BrushSettings];tool:[value:PixelTool];source:[];operation:[kind:'clear'|'copy'|'crop'|'select-all'|'deselect'|'move',dx?:number,dy?:number]}>();
 const {t}=useI18n();
 const width=ref(1024),height=ref(768),dx=ref(0),dy=ref(0);
@@ -31,13 +31,14 @@ function number(e:Event){return (e.target as HTMLInputElement).valueAsNumber;}
  <div v-if="raster" class="property-section pixel-panel">
   <h3>{{t('pixelBrushSettings')}}</h3>
   <p v-if="target==='mask'" class="mask-paint-state" data-testid="mask-paint-state">{{t('maskPaintHint')}}</p>
-  <label v-if="target!=='mask'&&tool!=='clone'" class="pixel-field pixel-color"><span>{{t('pixelColor')}}</span><input type="color" :value="brush.color" data-testid="pixel-color" @input="update({color:($event.target as HTMLInputElement).value})"/><code>{{brush.color.toUpperCase()}}</code></label>
+  <p v-if="target==='retouch'" class="mask-paint-state" data-testid="retouch-paint-state">{{t('photoRetouch')}}: {{retouchName}}</p>
+  <label v-if="target!=='mask'&&tool!=='clone'&&tool!=='heal'" class="pixel-field pixel-color"><span>{{t('pixelColor')}}</span><input type="color" :value="brush.color" data-testid="pixel-color" @input="update({color:($event.target as HTMLInputElement).value})"/><code>{{brush.color.toUpperCase()}}</code></label>
   <label class="pixel-field"><span>{{t('pixelSize')}} (px)</span><div class="pixel-slider"><input type="range" min="1" max="512" :value="brush.size" @input="update({size:number($event)})"/><input type="number" min="1" max="512" :value="brush.size" data-testid="pixel-brush-size" @change="update({size:Math.max(1,Math.min(512,number($event)||1))})"/></div></label>
   <label class="pixel-field"><span>{{t('pixelHardness')}} (%)</span><div class="pixel-slider"><input type="range" min="0" max="100" :value="Math.round(brush.hardness*100)" :disabled="tool==='pencil'" @input="update({hardness:number($event)/100})"/><input type="number" min="0" max="100" :disabled="tool==='pencil'" :value="Math.round(brush.hardness*100)" data-testid="pixel-hardness" @change="update({hardness:Math.max(0,Math.min(100,number($event)||0))/100})"/></div></label>
   <label class="pixel-field"><span>{{t('opacity')}} (%)</span><div class="pixel-slider"><input type="range" min="0" max="100" :value="Math.round(brush.opacity*100)" @input="update({opacity:number($event)/100})"/><input type="number" min="0" max="100" :value="Math.round(brush.opacity*100)" data-testid="pixel-opacity" @change="update({opacity:Math.max(0,Math.min(100,number($event)||0))/100})"/></div></label>
-  <template v-if="tool==='clone'">
+  <template v-if="tool==='clone'||tool==='heal'">
    <button class="subtle-button full-width" data-testid="clone-set-source" :disabled="busy||target==='mask'" @click="emit('source')">{{t('cloneSetSource')}}</button>
-   <p class="hint compact">{{t('cloneHint')}}</p>
+   <p class="hint compact">{{t(tool==='heal'?'photoHealHint':target==='retouch'?'photoSampleHint':'cloneHint')}}</p>
   </template>
   <p v-else class="hint compact">{{t('pixelBrushHint')}}</p>
  </div>
@@ -45,11 +46,12 @@ function number(e:Event){return (e.target as HTMLInputElement).valueAsNumber;}
   <h3>{{t('pixelSelection')}}</h3>
   <div class="pixel-stat"><span>{{t('pixelSelection')}}</span><code data-testid="pixel-selection-size">{{bounds?bounds.width+' × '+bounds.height:t('pixelNoSelection')}}</code></div>
   <div class="pixel-pair"><button class="subtle-button" data-testid="pixel-select-all" @click="emit('operation','select-all')">{{t('pixelSelectAll')}}</button><button class="subtle-button" data-testid="pixel-deselect" :disabled="!selection" @click="emit('operation','deselect')">{{t('pixelDeselect')}}</button></div>
-  <div class="pixel-pair"><button class="subtle-button" data-testid="pixel-clear" :disabled="!selection||busy" @click="emit('operation','clear')">{{t(target==='mask'?'maskRevealSelection':'pixelClear')}}</button><button class="subtle-button" data-testid="pixel-copy" :disabled="target==='mask'||!selection||busy" @click="emit('operation','copy')">{{t('pixelCopyLayer')}}</button></div>
-  <button class="subtle-button full-width" data-testid="pixel-crop" :disabled="target==='mask'||!bounds?.width||!bounds?.height||busy" @click="emit('operation','crop')">{{t('pixelCrop')}}</button>
+  <div class="pixel-pair"><button class="subtle-button" data-testid="pixel-clear" :disabled="!selection||busy" @click="emit('operation','clear')">{{t(target==='mask'?'maskRevealSelection':'pixelClear')}}</button><button class="subtle-button" data-testid="pixel-copy" :disabled="target!=='pixels'||!selection||busy" @click="emit('operation','copy')">{{t('pixelCopyLayer')}}</button></div>
+  <button class="subtle-button full-width" data-testid="pixel-crop" :disabled="target!=='pixels'||!!node?.photo&&selection?.kind!=='rectangle'||!bounds?.width||!bounds?.height||busy" @click="emit('operation','crop')">{{t('pixelCrop')}}</button>
   <label class="pixel-field"><span>{{t('pixelMove')}} (px)</span><div class="pixel-pair"><input v-model.number="dx" type="number" data-testid="pixel-move-x" aria-label="X"/><input v-model.number="dy" type="number" data-testid="pixel-move-y" aria-label="Y"/></div></label>
   <button class="subtle-button full-width" data-testid="pixel-move-apply" :disabled="target==='mask'||!selection||busy||!Number.isInteger(dx)||!Number.isInteger(dy)||(!dx&&!dy)" @click="emit('operation','move',dx,dy)">{{t('pixelMove')}}</button>
   <p class="hint compact">{{t('pixelSelectionHint')}}</p>
+  <p v-if="node?.photo" class="hint compact">{{t('photoSelectionHint')}}</p>
  </div>
 </template>
 <style scoped>

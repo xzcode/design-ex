@@ -1,18 +1,23 @@
 # Design EX handoff
 
-## Current development: M9.1
+Milestone: M9 nondestructive photo editing. Branch: milestone/m9-photo-editing.
+Version: 0.10.0-alpha.1. Date: 2026-11-30.
+See [M9 contract](milestones/M9_PLAN.md) and [M9 acceptance](milestones/M9_ACCEPTANCE.md).
+M8 evidence remains historical; no master merge or public release.
 
-Branch milestone/m9-photo-editing, based on M8 aa1ad85. Clone stamp is
-implemented with source picking, immutable tiled sampling, preview and
-undoable commit. See [M9 plan](milestones/M9_PLAN.md) and
-[M9 partial acceptance](milestones/M9_ACCEPTANCE.md). Independent adjustment
-layers and embedded editable source objects are next. App version and
-schema are unchanged until the entire M9 contract is implemented.
+## M9 contract
 
-Milestone: M8 image processing. Branch: milestone/m8-image-processing.
-Version: 0.9.0-alpha.1. Date: 2026-11-30.
-Based on M7 98c1e6d. Separate review; no merge/release of earlier milestones.
-See [M8 contract](milestones/M8_PLAN.md) and [M8 acceptance](milestones/M8_ACCEPTANCE.md).
+Schema 9 adds optional photo metadata to an editable raster node. Independent
+named repair layers use matching sparse grids; independent adjustment layers
+carry full M8 effect parameters, visibility and opacity. Rendering composites
+raw pixels and repairs, evaluates base effects and ordered adjustments, then
+applies the owner mask and outer scene blend/opacity. Source snapshots are
+embedded matching grids; editing, restoring and replacing the source preserve
+outer scene geometry and the other photo layers. Clone/heal sample the
+immutable pre-stroke raw composite when painting a repair layer. The editor
+remains the single history authority. All grids participate in reference
+validation, remapping, pruning, history, archive and scene clipboard.
+See M9 plan for scoped-layer, memory and source-object limitations.
 
 ## M8 contract
 
@@ -108,7 +113,7 @@ contract for keyboard behavior, style policy and rejection rules.
 
 ## Architecture
 
-TypeScript owns document schema 8 and all command/history state. Vue presents
+TypeScript owns document schema 9 and all command/history state. Vue presents
 that editor; CanvasKit reads it. Rust manages native dialogs, exact-path grants,
 conflict-aware atomic saves and recovery. The EXDESIGN ZIP container remains
 version 1. Files and clipboard fragments share strict archive/resource validation.
@@ -161,7 +166,7 @@ Core editing needs no account, server or runtime CDN.
 Validate the original document-byte hash before parsing/migrating schema 1.
 Validate the original graph before adding guide defaults and verify every
 original resource before replacing live state. New saves use
-schema 8; M0–M7 reject these documents rather than silently dropping new data. The
+schema 9; M0–M8 reject these documents rather than silently dropping new data. The
 container version stays 1. Transport details are in
 [the file format](specifications/FILE_FORMAT.md) and
 [decision 0004](decisions/0004-m1-guides-and-clipboard.md).
@@ -195,7 +200,7 @@ Discard destroys the window. macOS app-menu Quit/Cmd+Q route through that reques
 Direct Cocoa Dock Quit and OS termination remain outside the prompt path; a
 debounced recovery snapshot does not guarantee the final in-flight edit. Manual
 quit-menu interaction, native system-file dialogs, clean installation,
-signing/notarization and approved EX artwork remain open release gates.
+signing/notarization and platform installation with the approved EX artwork remain open release gates.
 
 The M0 30-minute renderer soak and 1K/10K measurements remain historical evidence.
 They have not been relabelled as an M1 stability or hardware-performance result.
@@ -213,17 +218,17 @@ cargo fmt --all -- --check
 pnpm desktop:dev
 ```
 
-The Desktop build workflow runs on M0/M1/M2/M3/M4/M5/M6/M7/M8 feature-branch pushes or manual dispatch.
+The Desktop build workflow runs on M0/M1/M2/M3/M4/M5/M6/M7/M8/M9 feature-branch pushes or manual dispatch.
 It creates Windows x64 EXE/MSI, macOS ARM64/Intel DMG and Linux x64 DEB/AppImage
 artifacts, plus native Linux and Mac ARM64 evidence. No public release is created.
-MSI numeric version `0.9.0.1` maps to application version `0.9.0-alpha.1`.
+MSI numeric version `0.10.0.1` maps to application version `0.10.0-alpha.1`.
 Keep exact JS/Rust clipboard-manager versions aligned at 2.5.0 and preserve the
 existing Tauri 2.12 framework line; the clipboard capability grants only text read
 and text write.
 
 ## Next phase
 
-M9: independent adjustment layers, embedded editable source objects, repair
-tools and more flexible non-destructive processing. Extend M8's per-layer
-effects/mask engine while retaining exact persistence and bounded memory.
-Do not claim Photoshop PSD compatibility until the interchange milestone.
+M10: interoperability and color. Establish the explicit PSD/PDF/ORA
+read/edit/write capability matrix, unsupported-feature reporting, bounded
+imports and color profile semantics. Do not claim Photoshop PSD compatibility
+before verified representative files and safe loss reporting.

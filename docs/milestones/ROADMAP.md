@@ -80,3 +80,10 @@ RGBA tiles, pixel workspace, selection operations and 8K verification.
 
 See [M8 plan](M8_PLAN.md) and [M8 acceptance](M8_ACCEPTANCE.md) for per-layer
 adjustments, sparse masks, neighboring-tile filters and expanded compositing.
+
+## M9 work streams
+
+See [M9 plan](M9_PLAN.md) and [M9 acceptance](M9_ACCEPTANCE.md) for the photo
+stack, embedded raster source objects, sampled healing, repair layers,
+schema 9 and the portable/native acceptance boundary. M10 follows with
+explicit interchange and color-profile semantics.

@@ -6,7 +6,7 @@ export interface PixelTile { width:number;height:number;data:Uint8Array }
 type SelectionRect={x:number;y:number;width:number;height:number};
 export type PixelSelection=({kind:'rectangle'}&SelectionRect)|({kind:'ellipse'}&SelectionRect)|{kind:'lasso';points:Point[]};
 export interface BrushSettings { color:string;size:number;hardness:number;opacity:number;mode:'brush'|'pencil'|'eraser' }
-export interface RasterPreview { nodeId:string;data:RasterData;changed:ReadonlyMap<string,PixelTile>; target?:'pixels'|'mask' }
+export interface RasterPreview { nodeId:string;data:RasterData;changed:ReadonlyMap<string,PixelTile>; target?:'pixels'|'mask'|'retouch';retouchId?:string }
 export const tileKey=(x:number,y:number)=>x+','+y;
 export function tileCoordinates(key:string):[number,number]{const [x,y]=key.split(',').map(Number);return [x,y];}
 export function tileDimensions(r:RasterData,key:string){
@@ -17,7 +17,7 @@ export function createRasterData(pixelWidth:number,pixelHeight:number):RasterDat
  return {pixelWidth,pixelHeight,tiles:{}};
 }
 export function nodeAssetIds(n:SceneNode):string[]{return [...(n.assetId?[n.assetId]:[]),...nodeTileAssetIds(n)];}
-export function nodeTileAssetIds(n:SceneNode):string[]{return [...Object.values(n.raster?.tiles??{}),...Object.values(n.mask?.data.tiles??{})];}
+export function nodeTileAssetIds(n:SceneNode):string[]{return [...Object.values(n.raster?.tiles??{}),...Object.values(n.mask?.data.tiles??{}),...Object.values(n.photo?.embeddedSource?.tiles??{}),...(n.photo?.retouches??[]).flatMap(r=>Object.values(r.data.tiles))];}
 export function validateRasterData(input:unknown,assets:Record<string,AssetDescriptor>):asserts input is RasterData{
  const fail=()=>{throw Error('Invalid raster tile grid');};
  if(!input||typeof input!=='object'||Array.isArray(input))fail();

@@ -2,9 +2,9 @@
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { defaultImageEffects, validateImageEffects, blendModes, type SceneNode, type ImageEffects, type ImageLevels, type LayerMask, type BlendMode, type PixelSelection } from '@design-ex/document-model';
-const props=defineProps<{node:SceneNode|null;busy:boolean;selection:PixelSelection|null;target:'pixels'|'mask'}>();
+const props=defineProps<{node:SceneNode|null;busy:boolean;selection:PixelSelection|null;target:'pixels'|'mask'|'retouch';adjustmentName?:string}>();
 const emit=defineEmits<{
- preview:[effects:ImageEffects|null];apply:[effects:ImageEffects|null];convert:[];
+ back:[];preview:[effects:ImageEffects|null];apply:[effects:ImageEffects|null];convert:[];
  createMask:[inverted:boolean];updateMask:[patch:Partial<Pick<LayerMask,'enabled'|'inverted'|'density'>>];removeMask:[];
  maskSelection:[reveal:boolean];editMask:[];blend:[mode:BlendMode]
 }>();
@@ -80,7 +80,8 @@ onBeforeUnmount(()=>emit('preview',null));
   <p v-if="!raster" class="hint">{{t('imageConvertHint')}}</p>
   <button v-if="!raster&&node?.assetId&&(node.type==='image'||node.type==='raster')" class="primary-button full-width" data-testid="adjust-convert" :disabled="busy" @click="emit('convert')">{{t('pixelConvert')}}</button>
   <template v-if="raster">
-   <strong class="processing-layer">{{node?.name}}</strong>
+   <strong class="processing-layer">{{adjustmentName??node?.name}}</strong>
+   <button v-if="adjustmentName" class="subtle-button" data-testid="photo-back" @click="emit('back')">{{t('photoStack')}}</button>
    <label class="processing-check"><input type="checkbox" :checked="draft.enabled" data-testid="effects-enabled" @change="setFlag('enabled',($event.target as HTMLInputElement).checked)"/>{{t('effectsEnabled')}}</label>
    <label class="processing-check"><input type="checkbox" v-model="showOriginal" data-testid="effects-original"/>{{t('effectsOriginal')}}</label>
    <div class="processing-actions">
@@ -89,11 +90,11 @@ onBeforeUnmount(()=>emit('preview',null));
     <button class="primary-button" data-testid="effects-apply" :disabled="busy||!valid||!dirty" @click="apply">{{t('effectsApply')}}</button>
    </div>
    <p class="hint compact" data-testid="effects-state">{{t(dirty?'effectsUnapplied':'effectsSaved')}}</p>
-   <label class="processing-field"><span>{{t('blend')}}</span><select data-testid="adjust-blend" :value="node?.blendMode" @change="emit('blend',($event.target as HTMLSelectElement).value as BlendMode)"><option v-for="mode in blendModes" :key="mode" :value="mode">{{t('blend_'+mode)}}</option></select></label>
+   <label v-if="!adjustmentName" class="processing-field"><span>{{t('blend')}}</span><select data-testid="adjust-blend" :value="node?.blendMode" @change="emit('blend',($event.target as HTMLSelectElement).value as BlendMode)"><option v-for="mode in blendModes" :key="mode" :value="mode">{{t('blend_'+mode)}}</option></select></label>
   </template>
  </div>
  <template v-if="raster">
-  <div class="property-section processing-panel">
+  <div v-if="!adjustmentName" class="property-section processing-panel">
    <h3>{{t('maskTitle')}}</h3>
    <template v-if="mask">
     <label class="processing-check"><input type="checkbox" data-testid="mask-enabled" :checked="mask.enabled" @change="emit('updateMask',{enabled:($event.target as HTMLInputElement).checked})"/>{{t('effectsEnabled')}}</label>

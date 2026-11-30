@@ -1,7 +1,8 @@
-/** Serializable Design EX schema v8. Document coordinates are logical CSS pixels. */
+/** Serializable Design EX schema v9. Document coordinates are logical CSS pixels. */
 import type { ImageEffects, LayerMask, BlendMode } from './image-processing';
 export type { BlendMode } from './image-processing';
 import type { RasterData } from './raster';
+import type { PhotoObject } from './photo';
 import type { PrototypeGraph } from './prototype';
 import type { ComponentDefinition, ComponentLink, StyleBindings, DesignSystem } from './design-system';
 import type { FrameLayout, LayoutItem, FrameConstraints } from './layout';
@@ -53,6 +54,7 @@ export interface SceneNode {
   raster?: RasterData;
   imageEffects?: ImageEffects;
   mask?: LayerMask;
+  photo?: PhotoObject;
   /** Legal only on page nodes. Omitted means no guides; new pages store an empty array. */
   guides?: Guide[];
 }
@@ -66,7 +68,7 @@ export interface AssetDescriptor {
   sha256: string;
 }
 export interface DesignDocument {
-  schemaVersion: 8;
+  schemaVersion: 9;
   id: string;
   name: string;
   colorSpace: 'srgb';

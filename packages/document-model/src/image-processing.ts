@@ -13,7 +13,7 @@ export interface ImageEffects {
 }
 /** Sparse alpha stores hidden coverage. Missing samples have coverage zero. */
 export interface LayerMask { enabled:boolean;inverted:boolean;density:number;data:RasterData }
-export interface EffectPreview { nodeId:string;effects:ImageEffects }
+export interface EffectPreview { nodeId:string;effects:ImageEffects;adjustmentId?:string }
 export const defaultImageEffects=():ImageEffects=>({
  enabled:true,brightness:0,contrast:0,exposure:0,hue:0,saturation:0,red:0,green:0,blue:0,
  levels:{black:0,white:255,gamma:1,outputBlack:0,outputWhite:255},curve:[{x:0,y:0},{x:1,y:1}],

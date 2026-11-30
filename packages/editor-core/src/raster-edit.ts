@@ -19,7 +19,7 @@ function over(data:Uint8Array,i:number,r:number,g:number,b:number,a:number){
 export class RasterDraft {
  readonly changed=new Map<string,PixelTile>();
  private bytes=0;
- constructor(readonly base:RasterData,private readonly reader:TileReader=()=>undefined){}
+ constructor(readonly base:RasterData,private readonly reader:TileReader=()=>undefined,private readonly sampleReader:TileReader=reader){}
  get byteLength(){return this.bytes;}
  original(key:string):PixelTile|undefined{return this.reader(key);}
  setTile(key:string,tile:PixelTile):void{
@@ -44,7 +44,7 @@ export class RasterDraft {
   if(erase){tile.data[index+3]=Math.round(tile.data[index+3]*(1-alpha));if(!tile.data[index+3])tile.data.fill(0,index,index+4);}
   else over(tile.data,index,rgba[i],rgba[i+1],rgba[i+2],alpha);
  }
- stroke(from:Point,to:Point,brush:BrushSettings,selection:PixelSelection|null=null,includeStart=true,cloneOffset?:Point):void{
+ stroke(from:Point,to:Point,brush:BrushSettings,selection:PixelSelection|null=null,includeStart=true,cloneOffset?:Point,heal=false):void{
   assertPoint(from);assertPoint(to);const rgb=parseBrush(brush);if(!brush.opacity)return;
   // Clone samples the immutable pre-stroke grid, never the draft; overlapping
   // strokes cannot feed newly written pixels back into themselves.
@@ -54,7 +54,7 @@ export class RasterDraft {
   const sample=(x:number,y:number)=>{
    if(x<0||y<0||x>=this.base.pixelWidth||y>=this.base.pixelHeight)return;
    const tx=Math.floor(x/TILE_SIZE),ty=Math.floor(y/TILE_SIZE),key=tileKey(tx,ty);
-   if(!sourceCache.has(key)){if(sourceCache.size>=8)sourceCache.delete(sourceCache.keys().next().value!);sourceCache.set(key,this.original(key));}
+   if(!sourceCache.has(key)){if(sourceCache.size>=8)sourceCache.delete(sourceCache.keys().next().value!);sourceCache.set(key,this.sampleReader(key));}
    const t=sourceCache.get(key);if(!t)return;
    const i=((y-ty*TILE_SIZE)*t.width+x-tx*TILE_SIZE)*4;
    return {data:t.data,i};
@@ -69,13 +69,29 @@ export class RasterDraft {
    if(distance===0&&j>0)break;
    let cx=a.x+(b.x-a.x)*j/steps,cy=a.y+(b.y-a.y)*j/steps;
    if(brush.mode==='pencil'){cx=Math.floor(cx)+.5;cy=Math.floor(cy)+.5;}
+   const correction=[0,0,0];
+   if(heal&&cloneOffset){
+    // Sample-based healing: transfer local low-frequency color while preserving
+    // source detail. Transparent destinations fall back to ordinary cloning.
+    const centerX=Math.floor(cx),centerY=Math.floor(cy),reach=Math.max(2,Math.round(radius));
+    let weight=0;
+    for(const [dx,dy] of [[-reach,0],[reach,0],[0,-reach],[0,reach],[-reach,-reach],[reach,-reach],[-reach,reach],[reach,reach]]){
+      const d=sample(centerX+dx,centerY+dy),s=sample(centerX+dx+cloneOffset.x,centerY+dy+cloneOffset.y);
+      if(!d||!s)continue;const w=Math.min(d.data[d.i+3],s.data[s.i+3])/255;if(!w)continue;
+      for(let c=0;c<3;c++)correction[c]+=(d.data[d.i+c]-s.data[s.i+c])*w;weight+=w;
+    }
+    if(weight)for(let c=0;c<3;c++)correction[c]/=weight;
+   }
    const left=Math.max(0,Math.floor(cx-radius)),top=Math.max(0,Math.floor(cy-radius)),right=Math.min(this.base.pixelWidth,Math.ceil(cx+radius)),bottom=Math.min(this.base.pixelHeight,Math.ceil(cy+radius));
    for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
     const d=Math.hypot(x+.5-cx,y+.5-cy);if(d>radius+.5||!selectionContains(selection,x+.5,y+.5))continue;
     const falloff=hard===1?(brush.mode==='pencil'?+(d<=radius):clamp(radius+.5-d,0,1)):clamp((radius-d)/Math.max(.0001,radius*(1-hard)),0,1);
     if(cloneOffset){
      const src=sample(x+cloneOffset.x,y+cloneOffset.y);
-     if(src&&src.data[src.i+3])this.write(x,y,src.data,src.i,brush.opacity*falloff*src.data[src.i+3]/255);
+     if(src&&src.data[src.i+3]){
+      const color=heal?correction.map((v,c)=>clamp(src.data[src.i+c]+v,0,255)):src.data;
+      this.write(x,y,color,heal?0:src.i,brush.opacity*falloff*src.data[src.i+3]/255);
+     }
     }else this.write(x,y,rgb,0,brush.opacity*falloff,brush.mode==='eraser');
    }
   }
