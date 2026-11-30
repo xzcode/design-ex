@@ -61,12 +61,12 @@ test('bad file and cancelled close preserve the current document',async({page})=
 
 test('workbench screenshots use the editable example and all four themes',async({page})=>{
  await ready(page);await sample(page);await page.getByTestId('layer-rectangle').click();
- await mkdir('docs/screenshots',{recursive:true});
+ await mkdir('test-results/browser',{recursive:true});
  for(const theme of ['gray','black','white','soft']){
   await page.getByTestId('settings').click();await page.getByTestId(`theme-${theme}`).click();await page.locator('.popover-dismiss').click({position:{x:400,y:300}});await page.waitForTimeout(150);
-  await page.screenshot({path:`docs/screenshots/m1-workbench-${theme}.png`});
+  await page.screenshot({path:`test-results/browser/m2-workbench-${theme}.png`});
  }
- await page.getByTestId('settings').click();await page.getByTestId('language-select').selectOption('zh-CN');await page.locator('.popover-dismiss').click({position:{x:400,y:300}});await page.screenshot({path:'docs/screenshots/m1-workbench-zh-CN.png'});
+ await page.getByTestId('settings').click();await page.getByTestId('language-select').selectOption('zh-CN');await page.locator('.popover-dismiss').click({position:{x:400,y:300}});await page.screenshot({path:'test-results/browser/m2-workbench-zh-CN.png'});
 });
 
 test('second-page rasterization preserves pixels and can be undone back to a vector',async({page})=>{

@@ -210,3 +210,5 @@ export function migrateDocument(input:unknown):DesignDocument {
   }
   validateDocument(input);return structuredClone(input);
 }
+
+export * from './editable-path';

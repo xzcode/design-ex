@@ -1,6 +1,6 @@
-import { applyMatrix, boundsCorners, boundsFromPoints, createDocument, createNode, descendants, effectiveState, identity, invert, localBounds, MAX_GUIDES, multiply, newId, nodeBounds, topLevelSelection, unionBounds, validateDocument, worldMatrix } from '@design-ex/document-model';
+import { applyMatrix, boundsCorners, boundsFromPoints, createDocument, createNode, descendants, effectiveState, identity, invert, localBounds, MAX_GUIDES, multiply, newId, nodeBounds, topLevelSelection, unionBounds, validateDocument, worldMatrix, editableContours, pathPatch, pathKinds } from '@design-ex/document-model';
 import { FILE_LIMITS, validateImageBytes, verifyAsset } from '@design-ex/file-format';
-import type { AssetDescriptor, AssetStore, Bounds, DesignDocument, Guide, Matrix, NodeKind, Point, SceneNode } from '@design-ex/document-model';
+import type { AssetDescriptor, AssetStore, Bounds, DesignDocument, Guide, Matrix, NodeKind, Point, SceneNode, Contour } from '@design-ex/document-model';
 
 export interface TransformSelectionOptions { nodeIds?:string[]; initialTransforms?:Record<string,Matrix> }
 export interface PasteDocumentOptions { parentId?:string; offset?:Point; at?:Point }
@@ -204,6 +204,30 @@ export class Editor {
     if(JSON.stringify(node)===JSON.stringify(next))return;
     if(Object.hasOwn(patch,'guides'))this.assertGuideCollection(id,next.guides);
     this.change('Update object',d=>({...d,nodes:{...d.nodes,[id]:next}}));
+  }
+  /** Convert one editable primitive without changing its layer identity or paint. */
+  convertToPath(id:string):void {
+    const n=this._document.nodes[id];if(!n||!this.editableRoots([id]).includes(id)||!pathKinds.has(n.type))throw Error('Select an editable vector shape');
+    if(n.type==='path')return;
+    const next={...n,...pathPatch(editableContours(n),n.transform),type:'path' as const};delete next.cornerRadius;validPatch(next,this._document);
+    this.change('Convert to path',d=>({...d,nodes:{...d.nodes,[id]:next}}));
+  }
+  editPath(id:string,contours:Contour[],basis?:Matrix):void {
+    const n=this._document.nodes[id];if(!n||n.type!=='path'||!this.editableRoots([id]).includes(id))throw Error('Select an editable path');
+    this.update(id,pathPatch(contours,basis??n.transform));
+  }
+  /** Replaces adjacent siblings atomically; bottom is the minuend, top supplies paint. */
+  replaceVectorSelection(contours:Contour[],name:string):string {
+    const d=this._document,ids=this.inSceneOrder(this.editableRoots());
+    if(ids.length<2||ids.some(id=>!pathKinds.has(d.nodes[id].type)))throw Error('Select at least two vector shapes');
+    if(ids.some(id=>{const contours=editableContours(d.nodes[id]);return !contours.length||contours.some(c=>!c.closed||c.anchors.length<2);}))throw Error('Boolean operations require closed paths');
+    const parentId=d.nodes[ids[0]].parentId!,parent=d.nodes[parentId];
+    if(ids.some(id=>d.nodes[id].parentId!==parentId))throw Error('Boolean shapes must share a parent');
+    const first=parent.children.indexOf(ids[0]);if(ids.some((id,i)=>parent.children[first+i]!==id))throw Error('Select adjacent layers for boolean operations');
+    if(!contours.length||contours.some(c=>!c.closed||c.anchors.length<2))throw Error('Boolean result is empty or invalid');
+    const top=d.nodes[ids.at(-1)!],node=createNode('path',{...pathPatch(contours),parentId,name,fill:top.fill,stroke:top.stroke,strokeWidth:top.strokeWidth,opacity:top.opacity,blendMode:top.blendMode});
+    validPatch(node,d);const nodes={...d.nodes};for(const id of ids)delete nodes[id];const children=[...parent.children];children.splice(first,ids.length,node.id);nodes[parentId]={...parent,children};nodes[node.id]=node;
+    this.change('Boolean operation',()=>({...d,nodes}),()=>this.setView(this.pageId,[node.id]));return node.id;
   }
   private updateTransforms(label:string,transforms:Map<string,Matrix>):void {
     const changed:Record<string,SceneNode>={};

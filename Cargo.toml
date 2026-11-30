@@ -4,7 +4,7 @@ default-members = ["crates/native-services"]
 resolver = "2"
 
 [workspace.package]
-version = "0.2.0-alpha.1"
+version = "0.3.0-alpha.1"
 edition = "2021"
 rust-version = "1.90"
 license = "Apache-2.0"

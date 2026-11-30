@@ -443,6 +443,57 @@ def exercise_m1(driver, output):
                   "pageDuplicateUndoRedo": True, "schemaVersion": document["schemaVersion"], "pages": len(pages)}
 
 
+def exercise_m2(driver, output):
+    """Real WebKit canvas and inspector actions against a fresh native document."""
+    driver.draw("rectangle", 90, 110, 220, 170)
+    driver.draw("ellipse", 155, 155, 80, 70)
+    source = archive_document(latest_recovery(driver, lambda d: len(d["nodes"][d["pageIds"][0]]["children"]) == 2))
+    driver.edit_action("selectAll")
+    driver.click('[data-testid="boolean-subtract"]')
+    wait_until(lambda: driver.count('[data-testid="layer-path"]') == 1 and driver.count('[data-testid="layer-rectangle"]') == 0 and driver.count('[data-testid="layer-ellipse"]') == 0,
+               "native subtract result")
+    def boolean_result(d):
+        children = d["nodes"][d["pageIds"][0]]["children"]
+        return len(children) == 1 and d["nodes"][children[0]]["type"] == "path"
+    data = latest_recovery(driver, boolean_result)
+    doc = archive_document(data)
+    path_id = doc["nodes"][doc["pageIds"][0]]["children"][0]
+    original_path = doc["nodes"][path_id]["pathData"]
+    assert original_path.count("M") == 2, "Subtract must retain the hole contour"
+    assert path_id not in source["nodes"], "Boolean result must have fresh identity"
+    driver.click('[data-testid="edit-vector-nodes"]')
+    wait_until(lambda: driver.count('[data-testid="anchor-0-0"]') == 1, "native path node mode")
+    anchor = driver.script("const r=document.querySelector('[data-testid=anchor-0-0]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}")
+    driver.drag(round(anchor["x"]), round(anchor["y"]), 13, 21)
+    changed = archive_document(latest_recovery(driver, lambda d: boolean_result(d) and d["nodes"][path_id]["pathData"] != original_path))
+    assert changed["nodes"][path_id]["pathData"] != original_path
+    driver.click('[data-testid="undo"]')
+    latest_recovery(driver, lambda d: boolean_result(d) and d["nodes"][path_id]["pathData"] == original_path)
+    driver.frame_barrier()
+    driver.screenshot(output / "native-m2-node-edit.png")
+    driver.click('[data-testid="tool-pen"]')
+    rect = driver.call("GET", f'/element/{driver.element("[data-testid=canvas-viewport]")}/rect')
+    x, y = round(rect["x"]), round(rect["y"])
+    driver.drag(x+350, y+120, 0, 0)
+    driver.drag(x+415, y+190, 24, -25)
+    driver.drag(x+490, y+145, 0, 0)
+    wait_until(lambda: driver.count('[data-testid="pen-anchor"]') == 3, "native pen draft")
+    driver.click('[data-testid="finish-pen"]')
+    wait_until(lambda: driver.count('[data-testid="layer-path"]') == 2, "native cubic pen completion")
+    def pen_result(d):
+        children = d["nodes"][d["pageIds"][0]]["children"]
+        return len(children) == 2 and any(n["type"] == "path" and n["id"] != path_id and "C" in n["pathData"] and not n["pathData"].endswith("Z") for n in d["nodes"].values())
+    pen_data = latest_recovery(driver, pen_result)
+    assert pen_result(archive_document(pen_data)), "Pen cubic geometry was not persisted"
+    driver.frame_barrier()
+    driver.screenshot(output / "native-m2-pen.png")
+    driver.click('[data-testid="undo"]')
+    latest_recovery(driver, boolean_result)
+    assert driver.count('[role="alert"]') == 0, driver.script("return document.body.innerText")
+    return {"booleanHolePersisted": True, "nodeDragPersisted": True,
+            "nodeDragUndo": True, "cubicPenPersisted": True, "penUndo": True}
+
+
 def wait_ready(driver, recovery=False):
     wait_until(lambda: driver.count('[data-testid="canvas-viewport"]') == 1, "native application DOM", 60)
     wait_until(lambda: driver.count(".canvas-loading") == 0, "native CanvasKit startup", 60)
@@ -609,6 +660,7 @@ def main():
             assert driver.invoke("recovery_load") is None
             report["closeLifecycle"]["nextProcessStartedEmpty"] = True
             driver.screenshot(output / "native-after-discard.png")
+            report["m2"] = exercise_m2(driver, output)
             assert all(item["completed"] for item in report["frameBarriers"].values()), "Native requestAnimationFrame failed the bounded two-frame liveness check"
             assert report["presentation"]["editedCanvasChanged"], "Native canvas pixels stayed unchanged after text edit and redo; inspect fit/CPU diagnostic captures"
             report["claims"]["nativeLinuxWebKit"] = True

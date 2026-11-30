@@ -1,7 +1,7 @@
 name: Desktop build
 on:
   push:
-    branches: ['milestone/m0-foundation', 'milestone/m1-vector']
+    branches: ['milestone/m0-foundation', 'milestone/m1-vector', 'milestone/m2-paths']
   workflow_dispatch:
 permissions:
   contents: read

@@ -3,6 +3,8 @@ import CanvasKitInit, {
   type Image, type Path, type Paragraph, type FontMgr, type Paint,
 } from 'canvaskit-wasm/full';
 import type { AssetStore, Bounds, DesignDocument, Matrix, SceneNode, Viewport } from '@design-ex/document-model';
+import { combineVectorPaths } from './path-boolean';
+import type { BooleanOperation } from '@design-ex/document-model';
 import { IDENTITY, exportBounds, intersects, multiply, selectionAncestors, skiaMatrix, transformedBounds } from './geometry';
 export { exportBounds } from './geometry';
 
@@ -150,6 +152,7 @@ export class Renderer {
   }
 
   /** Accurate filled-path hit testing after the model has transformed the pointer to local space. */
+  combinePaths(nodes:SceneNode[],operation:BooleanOperation){return combineVectorPaths(this.kit,nodes,operation);}
   containsPath(node: SceneNode, x: number, y: number): boolean {
     if (node.type!=='path' || !node.pathData || node.width<=0 || node.height<=0) return false;
     return this.getPath(node)?.contains(x,y) ?? false;

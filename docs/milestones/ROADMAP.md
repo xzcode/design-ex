@@ -42,3 +42,8 @@ editing or M3 typography/SVG scope.
 Features move to the next stage when they need more specification; an incomplete
 cross-platform runtime gate remains visible on M0 rather than being renamed
 “done” because a portable test passed.
+
+## M2 work streams
+
+See [M2 plan](M2_PLAN.md) and [M2 acceptance](M2_ACCEPTANCE.md) for the
+implemented pen, node and boolean contracts, test evidence and limits.

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Design EX",
-  "version": "0.2.0-alpha.1",
+  "version": "0.3.0-alpha.1",
   "identifier": "com.ex-zone.design-ex",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -40,7 +40,7 @@
     ],
     "windows": {
       "wix": {
-        "version": "0.2.0.1"
+        "version": "0.3.0.1"
       }
     }
   }

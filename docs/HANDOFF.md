@@ -1,10 +1,21 @@
 # Design EX handoff
 
-Milestone: M1 everyday vector editor. Branch: `milestone/m1-vector`.
-Version: `0.2.0-alpha.1`. Date: 2026-11-30 (Asia/Taipei).
-The M1 branch is based on `milestone/m0-foundation`; its review remains separate
-from merging or releasing M0. See [M1 acceptance](milestones/M1_ACCEPTANCE.md)
-for the exact tested revision and current CI/native evidence.
+Milestone: M2 professional paths. Branch: milestone/m2-paths.
+Version: 0.3.0-alpha.1. Date: 2026-11-30 (Asia/Taipei).
+Based on milestone/m1-vector; review remains separate from merging/releasing M1.
+See [M2 contract](milestones/M2_PLAN.md), [M2 acceptance](milestones/M2_ACCEPTANCE.md)
+and historical [M1 acceptance](milestones/M1_ACCEPTANCE.md).
+
+## M2 contract
+
+The transient editable contour model lives in document-model/editable-path.ts;
+the persistent representation remains normalized SVG path data, schema 2.
+Editor commands perform conversion, anchor editing and atomic boolean replacement.
+CanvasKit PathOps operate in the common parent coordinate system; winding holes
+remain editable. Pen drafts and node handles are workbench overlays, not document
+nodes. M2 has single-anchor editing and destructive same-parent adjacent closed
+vector booleans; arcs/ellipse conversion uses cubic approximations. See the M2
+contract for keyboard behavior, style policy and rejection rules.
 
 ## Architecture
 
@@ -18,7 +29,7 @@ Core editing needs no account, server or runtime CDN.
 
 - New shape tools serialize normalized path nodes; polygon/star counts are creation
   settings. The curve tool is explicitly a preset. Professional pen/node editing
-  and booleans remain M2.
+  and booleans are implemented in M2.
 - Multi-selection resize/rotation uses original world transforms and top-level
   selected roots. A gesture is one undo; Escape restores geometry and selection.
   Alt-drag duplicates at the first actual movement and joins that transaction.
@@ -113,18 +124,16 @@ cargo fmt --all -- --check
 pnpm desktop:dev
 ```
 
-The Desktop build workflow runs on M0/M1 feature-branch pushes or manual dispatch.
+The Desktop build workflow runs on M0/M1/M2 feature-branch pushes or manual dispatch.
 It creates Windows x64 EXE/MSI, macOS ARM64/Intel DMG and Linux x64 DEB/AppImage
 artifacts, plus native Linux and Mac ARM64 evidence. No public release is created.
-MSI numeric version `0.2.0.1` maps to application version `0.2.0-alpha.1`.
+MSI numeric version `0.3.0.1` maps to application version `0.3.0-alpha.1`.
 Keep exact JS/Rust clipboard-manager versions aligned at 2.5.0 and preserve the
 existing Tauri 2.12 framework line; the clipboard capability grants only text read
 and text write.
 
 ## Next phase
 
-M2 should specify the editable path representation, node/control-point selection,
-pen interaction and boolean-operation invariants before implementation. Keep M0/M1
-manual platform gates visible while progressing authorized milestones. Do not add
-PSD, professional raster painting, components or collaboration without their own
-phase contract.
+M3: rich text/paragraph behavior, gradients and SVG exchange. Preserve the M2
+path geometry and history contracts. Keep the historical M0/M1 platform gates
+visible. Do not advance PSD, painting or collaboration without their phase contract.
