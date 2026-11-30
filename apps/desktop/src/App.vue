@@ -15,6 +15,11 @@ const {t,locale}=useI18n();
 const editor=markRaw(new Editor(createDocument(t('untitled'))));
 const revision=ref(0),stage=ref<InstanceType<typeof EditorCanvas>>(),tool=ref<Tool>('select'),zoom=ref(1);
 const theme=ref(readPreference('theme','gray')),language=ref(initialLanguage),backend=ref<'auto'|'gpu'|'cpu'>(['auto','gpu','cpu'].includes(readPreference('backend','auto'))?readPreference('backend','auto') as 'auto'|'gpu'|'cpu':'auto');
+// The macOS native WebView initializes WebGL but its first canvas presentation
+// remains unverified. M0 automatic mode therefore uses software rendering;
+// an explicit GPU preference remains available for target-machine validation.
+const automaticBackend:'auto'|'cpu'=native&&/^Mac/i.test(navigator.platform)?'cpu':'auto';
+const resolvedBackend=computed(()=>backend.value==='auto'?automaticBackend:backend.value);
 if(!['black','gray','white','soft'].includes(theme.value))theme.value='gray';
 const leftWidth=ref(Math.max(185,Math.min(400,Number(readPreference('leftWidth','236'))||236)));
 const rightWidth=ref(Math.max(240,Math.min(420,Number(readPreference('rightWidth','278'))||278)));
@@ -195,7 +200,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
     <div v-else class="assets-panel"><button class="subtle-button full-width" @click="importImage"><Plus :size="15"/>{{t('import')}}</button><p class="hint">{{t('assetHint')}}</p><div v-if="!assetList.length" class="empty-small">{{t('noAssets')}}</div><button v-for="asset in assetList" :key="asset.id" class="asset-card" @click="insertImage(editor.assets.get(asset.id)!,asset.name)"><img :src="asset.url" :alt="asset.name"/><span>{{asset.name}}</span><small>{{asset.width}} × {{asset.height}}</small></button></div>
    </aside>
    <div class="panel-resizer left-resizer" @pointerdown="panelResize($event,'left')"/>
-   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="backend" :busy="busy||recoveryPrompt||confirmPrompt" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped"/>
+   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped"/>
     <div class="canvas-bottom-tools"><button class="icon-button" :title="t('fit')" data-testid="fit-canvas" @click="stage?.fit()"><Scan :size="15"/></button><span class="zoom-divider"/><button class="icon-button" :aria-label="t('zoom')+' −'" @click="stage?.zoomTo(zoom/1.2)"><Minus :size="14"/></button><input :value="Math.round(zoom*100)+'%'" :aria-label="t('zoom')" @change="stage?.zoomTo(parseFloat(($event.target as HTMLInputElement).value)/100||1)"/><button class="icon-button" :aria-label="t('zoom')+' +'" @click="stage?.zoomTo(zoom*1.2)"><Plus :size="14"/></button></div>
    </section>
    <div class="panel-resizer right-resizer" @pointerdown="panelResize($event,'right')"/>

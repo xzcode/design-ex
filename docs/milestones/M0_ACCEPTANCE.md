@@ -29,9 +29,10 @@ and recovering a prior session. Renderer/export output is checked with pixels.
 | Rust formatting | `cargo fmt --all -- --check` | Passed |
 | Vue/TypeScript | `pnpm typecheck` | Passed |
 | Production assets | `pnpm build` | Passed; offline WASM/fonts bundled |
-| Main browser workflow | 8 UI cases, rerun together with the 4 renderer/image cases | Passed |
+| Main browser workflow | 8 UI cases, rerun together with the 6 renderer/image/presentation cases | Passed |
 | Rendering/browser context lifecycle | 2 actual Chromium cases | Passed; SwiftShader WebGL |
 | 4K/8K mixed image/vector scenes | 2 browser cases, each CPU + WebGL | Passed |
+| Displayed GPU pixels and idle behavior | 2 browser regressions for text edit/undo/redo and bounded final-frame scheduling | Passed; no idle render loop |
 | Production desktop CSP | Real built bundle served with native CSP | Passed; no CSP violations, runtime external requests or test hooks |
 | Four themes/panel persistence | Browser interactions and screenshots | Passed |
 | 13 language catalogs | 159 keys each; missing/unknown/placeholder errors = 0 | Passed coverage; human linguistic review remains separate |
@@ -41,9 +42,9 @@ and recovering a prior session. Renderer/export output is checked with pixels.
 
 The portable test count is **32** across five files. The Rust count is **5**;
 running these on several OSes does not create additional unique tests. On source
-`67f34c05df9f17b078d79dea4d4b4bab51b01d74`, [CI run
-46352024187](https://github.com/xzcode/design-ex/actions/runs/46352024187)
-passed all **12** browser cases together, the additional **1** production-CSP
+`c141c747ae678febbd44604d88f822d4ef77eac2`, [CI run
+46354579332](https://github.com/xzcode/design-ex/actions/runs/46354579332)
+passed all **14** browser cases together, the additional **1** production-CSP
 case, portable tests, type checking, production build and Rust checks.
 
 ## Performance and image evidence

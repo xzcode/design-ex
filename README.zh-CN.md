@@ -26,6 +26,12 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M0 
 
 功能实现与验证结果分别记录；不能用浏览器测试通过代替原生桌面运行验收。
 
+## 工作台预览
+
+![中文界面的可编辑 M0 工作台](docs/screenshots/m0-workbench-zh-CN.png)
+
+这是运行中的编辑器与示例文档。可从“文件 → 打开示例”开始试用。
+
 ## 开发运行
 
 使用 Node 24（最低 22.12）、`package.json` 固定的 pnpm 版本。桌面开发还需要

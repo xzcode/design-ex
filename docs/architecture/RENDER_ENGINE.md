@@ -89,6 +89,29 @@ reference. A lost WebGL context prevents default destruction, releases affected
 resources, switches to software, and redraws the last document; restoration attempts
 GPU reconstruction. Dispose removes event handlers and any software overlay.
 
+## UI presentation scheduling
+
+`EditorCanvas.vue` coalesces invalidations into one pending animation-frame callback.
+Each invalidation advances a generation counter. After drawing the latest generation
+on a GPU surface, the UI submits one matching frame on the next animation frame and
+then stops if no newer change arrived. Continuous gestures still draw at most once
+per animation frame, followed by one final submission; an isolated GPU edit costs
+two draws. Software surfaces use a single draw. Surface-ready notifications also
+invalidate the view, and unmount cancels the pending callback.
+
+This bounded final submission fixes the stale presentation observed in the native
+Linux WebKitGTK smoke test: document state and animation frames advanced, but the
+GPU canvas displayed the previous edit or viewport. At commit `c141c747`, actual
+canvas pixels changed after text editing/undo/redo and the fit-view artwork matched
+the current 150% selection geometry without switching to software. Browser tests
+also check presented pixels, invalidation coalescing and zero additional idle draws.
+See [native validation](../milestones/M0_NATIVE_VALIDATION.json) and
+[renderer validation](../milestones/M0_RENDERER_VALIDATION.json) for evidence and
+platform limits. This result does not establish macOS presentation correctness or
+physical GPU performance; those remain separate validation gates. The change is in
+the UI scheduler and leaves the renderer/model sources used by the 30-minute engine
+soak unchanged.
+
 ## Validation
 
 Geometry tests cover matrix layout, rotated stroke bounds, inherited clip bounds and

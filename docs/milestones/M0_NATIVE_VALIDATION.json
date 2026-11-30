@@ -1,83 +1,217 @@
 {
   "milestone": "M0",
   "applicationVersion": "0.1.0-alpha.1",
-  "status": "Native runtime verification is in progress",
+  "status": "Packaging and Linux native editing/recovery passed. macOS ARM launch/UI passed; macOS canvas presentation remains unverified.",
   "packagingEvidence": {
-    "sourceCommit": "ad8e4d1161b386bb46909d01abb01cb8f8a407ab",
-    "workflowRun": 46350772678,
-    "workflowUrl": "https://github.com/xzcode/design-ex/actions/runs/46350772678",
+    "sourceCommit": "c141c747ae678febbd44604d88f822d4ef77eac2",
+    "workflowRun": 46354579286,
+    "workflowUrl": "https://github.com/xzcode/design-ex/actions/runs/46354579286",
+    "workflowConclusion": "success",
     "platforms": [
       {
         "target": "x86_64-pc-windows-msvc",
-        "jobId": 141623536878,
-        "nativeServicesTests": "passed",
+        "jobId": 141635581731,
+        "nativeServicesTests": "4 applicable cases passed; Unix-only symlink case excluded",
         "releaseCompilation": "passed",
-        "packages": ["NSIS EXE", "MSI"],
+        "packages": [
+          "NSIS EXE",
+          "MSI"
+        ],
         "packaging": "passed",
-        "artifactId": 15346710582,
+        "artifactId": 15347641830,
         "nativeRuntime": "not exercised",
         "note": "MSI numeric version 0.1.0.1 maps to application 0.1.0-alpha.1."
       },
       {
         "target": "aarch64-apple-darwin",
-        "jobId": 141623536659,
-        "nativeServicesTests": "passed",
+        "jobId": 141635582011,
+        "nativeServicesTests": "5 cases passed",
         "releaseCompilation": "passed",
-        "packages": ["DMG"],
+        "packages": [
+          "APP",
+          "DMG"
+        ],
         "packaging": "passed",
-        "artifactId": 15345719116,
-        "nativeRuntime": "not exercised",
-        "note": "Launch harness found no .app because dmg-only bundling cleans it. Follow-up workflow requests app,dmg."
+        "artifactId": 15348126179,
+        "nativeRuntime": "bounded launch and workbench UI passed; canvas presentation unverified"
       },
       {
         "target": "x86_64-apple-darwin",
-        "jobId": 141623536384,
-        "nativeServicesTests": "passed on the runner architecture",
+        "jobId": 141635581942,
+        "nativeServicesTests": "5 cases passed on the ARM runner architecture",
         "releaseCompilation": "passed",
-        "packages": ["DMG"],
+        "packages": [
+          "DMG"
+        ],
         "packaging": "passed",
-        "artifactId": 15346216608,
+        "artifactId": 15347492632,
         "nativeRuntime": "not exercised"
       },
       {
         "target": "x86_64-unknown-linux-gnu",
-        "jobId": 141623536679,
-        "nativeServicesTests": "passed",
+        "jobId": 141635582010,
+        "nativeServicesTests": "5 cases passed",
         "releaseCompilation": "passed",
-        "packages": ["DEB", "AppImage"],
+        "packages": [
+          "DEB",
+          "AppImage"
+        ],
         "packaging": "passed",
-        "artifactId": 15345799177,
-        "nativeRuntime": "initial startup observed; complete smoke not passed",
-        "note": "Production app launched in WebKitGTK. Input-driver sequence failed during editing assertions; corrected harness awaits rerun."
+        "artifactId": 15347657683,
+        "nativeRuntime": "native WebKit editing, GPU surface presentation, raster export, recovery and window-close lifecycle passed"
       }
     ]
   },
   "runtimeEvidence": {
     "linux": {
-      "sourceCommit": "ad8e4d1161b386bb46909d01abb01cb8f8a407ab",
-      "workflowRun": 46350772678,
-      "evidenceArtifactId": 15346715493,
+      "sourceCommit": "c141c747ae678febbd44604d88f822d4ef77eac2",
+      "workflowRun": 46354579286,
+      "evidenceArtifactId": 15348520471,
+      "rawReport": "M0_NATIVE_LINUX.json",
+      "screenshot": "../screenshots/m0-native-linux.png",
+      "status": "passed",
+      "durationSeconds": 14.314,
       "engine": "WebKitGTK 2.52.6 / Wry 0.57.4",
       "origin": "tauri://localhost",
       "productionTestHookAbsent": true,
-      "canvasCssPixels": [924, 819],
-      "fullEditingRecoverySmoke": "pending successful rerun"
+      "canvasCssPixels": [
+        924,
+        819
+      ],
+      "softwareRenderingRequested": true,
+      "hardwareGPUVerified": false,
+      "presentation": {
+        "editedCanvasChanged": true,
+        "beforeTextPixelSha256": "2e2f24f5ad6616c0c84b308fa6c94ae19825b409d5b90074d6e59b0f0081da9d",
+        "afterTextPixelSha256": "d21ff514ef144d088b9afa4e74bd2fbe02e0774f7b168cf27a2a90cbbaf1e9ec",
+        "fitAlignmentVisuallyInspected": true
+      },
+      "nativeIpc": {
+        "saveLoadExact": true,
+        "invalidWriteRejected": true,
+        "validRecoveryPreserved": true,
+        "clearConfirmed": true
+      },
+      "recovery": {
+        "bytes": 2059,
+        "sha256": "e9a1b978822b36b54ce0789cc7a89de6448b869bfddd9163deb3b040c4b48cd1",
+        "nodes": {
+          "ellipse": 1,
+          "text": 1,
+          "raster": 1
+        },
+        "pngAssets": [
+          {
+            "bytes": 710,
+            "width": 180,
+            "height": 120,
+            "orangePixels": 21568,
+            "pixelSha256": "a3a5ce9499b40f836306e1b0f0adabc0dec7d398317ccf62816fc08daf02eabf"
+          }
+        ],
+        "actualDiskFileMatched": true,
+        "newProcessRestorePassed": true
+      },
+      "closeLifecycle": {
+        "cancelRetainedDocument": true,
+        "cancelRetainedRecovery": true,
+        "discardClosedWindow": true,
+        "discardRemovedRecoveryFile": true,
+        "nextProcessStartedEmpty": true
+      },
+      "nativeFileDialogs": "not exercised"
     },
     "macosArm64": {
-      "sourceCommit": "ad8e4d1161b386bb46909d01abb01cb8f8a407ab",
-      "workflowRun": 46350772678,
-      "evidenceArtifactId": 15346053370,
-      "runner": "macOS 26.7.2 arm64",
-      "launchAttempted": false,
-      "failure": "The dmg-only build removed the intermediate .app bundle before the launch harness."
+      "sourceCommit": "c141c747ae678febbd44604d88f822d4ef77eac2",
+      "workflowRun": 46354579286,
+      "evidenceArtifactId": 15348255898,
+      "rawReport": "M0_NATIVE_MACOS_ARM64.json",
+      "screenshot": "../screenshots/m0-native-macos-arm64.png",
+      "runner": "macOS-26.7.2-arm64-arm-64bit-Mach-O",
+      "launchAttempted": true,
+      "processObserved": true,
+      "aliveAfterObservation": true,
+      "observationSeconds": 20.26,
+      "screenshotCaptured": true,
+      "visualInspection": {
+        "screenPixels": [
+          1024,
+          768
+        ],
+        "windowFitsWorkArea": true,
+        "workbenchUiVisible": true,
+        "loadingOrErrorOverlayVisible": false,
+        "backendBadge": "Skia · GPU surface",
+        "gridVisible": false,
+        "upperCanvasSample": {
+          "box": [
+            260,
+            150,
+            710,
+            280
+          ],
+          "pixels": 58500,
+          "uniqueRgbColors": [
+            [
+              32,
+              34,
+              38
+            ]
+          ]
+        }
+      },
+      "canvasCorrectness": "unverified; initial native screenshot has no visible grid despite GPU-surface status",
+      "vectorEditingAndDialogs": "not exercised",
+      "hardwareGPUVerified": false,
+      "quitMenuInteraction": "custom Cmd+Q route compiled and app launched; direct menu interaction not exercised"
     }
+  },
+  "macosArm64Installer": {
+    "sourceCommit": "c141c747ae678febbd44604d88f822d4ef77eac2",
+    "workflowRun": 46354579286,
+    "artifactId": 15348126179,
+    "artifactUrl": "https://github.com/xzcode/design-ex/actions/runs/46354579286/artifacts/15348126179",
+    "sourceEntry": "dmg/Design EX_0.1.0-alpha.1_aarch64.dmg",
+    "bytes": 19411271,
+    "sha256": "d07b09ffa17b4b3c0f897626217cb28bcdea8fce5965c6183218b8a5dc377341",
+    "artifactZipSha256": "e1b50c5ad256c7bc236d34b38fc4ccbaf72c54b957687ec87bd5515caaf9be50"
+  },
+  "signingAndDistribution": {
+    "developerIdSigning": "No signing identity or credentials configured in the checked Tauri config/workflow.",
+    "notarization": "No notarization credentials or step configured; no notarization performed by this workflow.",
+    "windowsSigning": "No signing certificate configured in the checked Tauri config/workflow.",
+    "adHocSignature": "Not inspected; do not equate absence of Developer ID signing with absence of every signature.",
+    "publicReleaseCreated": false,
+    "artifactRetentionDays": 14
   },
   "limitations": [
     "Installer creation does not prove installation on a clean user machine.",
-    "Compilation does not prove native WebView behavior.",
-    "Rust persistence unit cases do not prove file-dialog interaction.",
-    "Native startup alone does not prove editing, saving, recovery or hardware GPU performance.",
-    "Artifacts are unsigned preview builds retained by GitHub Actions for 14 days; no public release was created.",
-    "Windows and Intel macOS native application interaction remain pending."
+    "The macOS screenshot proves startup, fitting the monitor work area and workbench UI; it does not prove correct vector canvas presentation.",
+    "Native file dialogs, Windows WebView2 interaction and Intel macOS runtime remain manual gates.",
+    "The custom macOS app-menu Quit/Cmd+Q route requests the existing window-close flow. Cocoa Dock Quit remains a direct termination path with a known unsaved-prompt coverage gap; forced OS termination also relies on recovery rather than a prompt.",
+    "Linux requested software rendering. A WebGL renderer string is not hardware attestation; no physical GPU performance claim is made.",
+    "The 30-minute stability report applies to the portable renderer, not a 30-minute native macOS/Windows/Linux soak."
+  ],
+  "resolvedIssues": [
+    {
+      "run": 46349747833,
+      "issue": "MSI rejected alpha.1 semantic prerelease identifier",
+      "resolution": "Explicit numeric WiX version 0.1.0.1."
+    },
+    {
+      "run": 46350772678,
+      "issue": "DMG-only bundling removed APP needed by launch smoke",
+      "resolution": "ARM workflow builds app,dmg."
+    },
+    {
+      "run": 46352024132,
+      "issue": "Initial native macOS window exceeded 1024x768 display",
+      "resolution": "Startup size and minimum fit current monitor work area in physical pixels with scale conversion."
+    },
+    {
+      "run": 46353335121,
+      "issue": "Linux native GPU surface presented edits one frame late",
+      "resolution": "Bounded additional presentation frame; pixel change, fit alignment, undo/redo and recovery verified in final native run."
+    }
   ]
 }
