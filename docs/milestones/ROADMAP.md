@@ -68,3 +68,9 @@ components, variants, local design variables and shared typography.
 
 See [M6 plan](M6_PLAN.md) and [M6 acceptance](M6_ACCEPTANCE.md) for the prototype
 graph, on-canvas connections, presentation, inspection and verification limits.
+
+
+## M7 work streams
+
+See [M7 plan](M7_PLAN.md) and [M7 acceptance](M7_ACCEPTANCE.md) for sparse
+RGBA tiles, pixel workspace, selection operations and 8K verification.

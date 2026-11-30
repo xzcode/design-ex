@@ -1,9 +1,24 @@
 # Design EX handoff
 
-Milestone: M6 interactive prototypes. Branch: milestone/m6-prototype.
-Version: 0.7.0-alpha.1. Date: 2026-11-30.
-Based on M5 d9932218. Separate review; no merge/release of earlier milestones.
-See [M6 contract](milestones/M6_PLAN.md) and [M6 acceptance](milestones/M6_ACCEPTANCE.md).
+Milestone: M7 sparse pixel editing. Branch: milestone/m7-raster.
+Version: 0.8.0-alpha.1. Date: 2026-11-30.
+Based on M6 052870a. Separate review; no merge/release of earlier milestones.
+See [M7 contract](milestones/M7_PLAN.md) and [M7 acceptance](milestones/M7_ACCEPTANCE.md).
+
+## M7 contract
+
+Schema 7 stores optional raster grid metadata on raster nodes. Tiles are 256px
+straight-RGBA, content-addressed lossless PNG resources; missing tiles are
+transparent. Legacy raster nodes retain their assetId until converted. All
+asset reference traversal (validation, pruning, clipboard, duplication and
+component asset override groups) includes tile references. Drafts contain only
+changed tiles; renderer previews them without mutation. Pointer-up encodes and
+publishes one history entry after revision checks. The pixel workspace has
+brush/pencil/eraser, rectangular/elliptical/lasso masks, move, clear, copy, crop,
+and clipboard selection transport. Rasterization exports bounded RGBA tiles
+from Skia; image conversion decodes the source once and streams tile regions.
+M7 tests reproduced a correct 8192 px thumbnail and sparse transparent
+layer/painted edge. Native acceptance remains independently tracked.
 
 ## M6 contract
 
@@ -68,7 +83,7 @@ contract for keyboard behavior, style policy and rejection rules.
 
 ## Architecture
 
-TypeScript owns document schema 5 and all command/history state. Vue presents
+TypeScript owns document schema 7 and all command/history state. Vue presents
 that editor; CanvasKit reads it. Rust manages native dialogs, exact-path grants,
 conflict-aware atomic saves and recovery. The EXDESIGN ZIP container remains
 version 1. Files and clipboard fragments share strict archive/resource validation.
@@ -121,7 +136,7 @@ Core editing needs no account, server or runtime CDN.
 Validate the original document-byte hash before parsing/migrating schema 1.
 Validate the original graph before adding guide defaults and verify every
 original resource before replacing live state. New saves use
-schema 5; M0–M4 reject these documents rather than silently dropping component links or catalog data. The
+schema 7; M0–M6 reject these documents rather than silently dropping new data. The
 container version stays 1. Transport details are in
 [the file format](specifications/FILE_FORMAT.md) and
 [decision 0004](decisions/0004-m1-guides-and-clipboard.md).
@@ -173,18 +188,17 @@ cargo fmt --all -- --check
 pnpm desktop:dev
 ```
 
-The Desktop build workflow runs on M0/M1/M2/M3/M4/M5/M6 feature-branch pushes or manual dispatch.
+The Desktop build workflow runs on M0/M1/M2/M3/M4/M5/M6/M7 feature-branch pushes or manual dispatch.
 It creates Windows x64 EXE/MSI, macOS ARM64/Intel DMG and Linux x64 DEB/AppImage
 artifacts, plus native Linux and Mac ARM64 evidence. No public release is created.
-MSI numeric version `0.7.0.1` maps to application version `0.7.0-alpha.1`.
+MSI numeric version `0.8.0.1` maps to application version `0.8.0-alpha.1`.
 Keep exact JS/Rust clipboard-manager versions aligned at 2.5.0 and preserve the
 existing Tauri 2.12 framework line; the clipboard capability grants only text read
 and text write.
 
 ## Next phase
 
-M7: tiled raster storage, editable pixel layers, brush/eraser gestures and
-selection operations. Specify tile ownership, bounded memory, atomic stroke
-history and persistence before adding filters or nondestructive photo effects.
-Reproduce and resolve the historical 8192 px transparent-background regression
-as part of raster validation. Preserve existing vector and prototype behavior.
+M8: non-destructive image processing foundation: layer masks, brightness/contrast,
+levels, curves, hue/saturation, filters and expanded compositing. Reuse sparse
+tile storage, bounded per-tile processing, immutable history and schema validation.
+Keep M7's legacy conversions, pixel editing, large-image and platform regressions.

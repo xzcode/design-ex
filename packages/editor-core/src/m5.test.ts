@@ -86,7 +86,7 @@ describe('M5 shared variables and styles',()=>{
   e.update(t2,{fontSize:20});expect(node(e,t2).bindings?.textStyle).toBeUndefined();expect(node(e,t2).bindings?.fill).toBe(color);e.updateTextStyle(style,{fontSize:60});expect(node(e,t2).fontSize).toBe(20);
  });
  it('strictly validates schema-5 data and round-trips catalog, links and overrides',async()=>{
-  const old=structuredClone(createDocument()) as any;old.schemaVersion=4;expect(migrateDocument(old).schemaVersion).toBe(6);old.designSystem={variables:{},textStyles:{}};expect(()=>migrateDocument(old)).toThrow(/Unsupported document field/);
+  const old=structuredClone(createDocument()) as any;old.schemaVersion=4;expect(migrateDocument(old).schemaVersion).toBe(7);old.designSystem={variables:{},textStyles:{}};expect(()=>migrateDocument(old)).toThrow(/Unsupported document field/);
   const e=new Editor(),{f}=button(e),v=e.createVariable('Fill','color','#111111');e.bindStyle(f,'fill',v);const i=e.createInstance(f);e.update(child(e,i,'Label').id,{text:'Override'});
   const archive=await encodeDocument(e.document,e.assets),loaded=await decodeDocument(archive);expect(loaded.document).toEqual(e.document);const fresh=new Editor(loaded.document);fresh.updateVariable(v,{value:'#eeeeee'});expect(node(fresh,i).fill).toBe('#eeeeee');
   const invalid=structuredClone(e.document);invalid.nodes[i].instanceOf='missing';expect(()=>validateDocument(invalid)).toThrow();const stale=structuredClone(e.document);stale.nodes[f].fill='#ff0000';expect(()=>validateDocument(stale)).toThrow(/Bound values/);

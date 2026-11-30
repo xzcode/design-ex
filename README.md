@@ -9,10 +9,23 @@ Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
 to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M6 preview · 0.7.0-alpha.1.** See [M6 acceptance](docs/milestones/M6_ACCEPTANCE.md).
-> Earlier [M5](docs/milestones/M5_ACCEPTANCE.md), [M4](docs/milestones/M4_ACCEPTANCE.md), [M3](docs/milestones/M3_ACCEPTANCE.md),
+> **M7 preview · 0.8.0-alpha.1.** See [M7 acceptance](docs/milestones/M7_ACCEPTANCE.md).
+> Earlier [M6](docs/milestones/M6_ACCEPTANCE.md), [M5](docs/milestones/M5_ACCEPTANCE.md), [M4](docs/milestones/M4_ACCEPTANCE.md), [M3](docs/milestones/M3_ACCEPTANCE.md),
 > [M2](docs/milestones/M2_ACCEPTANCE.md), [M1](docs/milestones/M1_ACCEPTANCE.md)
 > and [M0](docs/milestones/M0_ACCEPTANCE.md) evidence remains available.
+
+## What M7 adds
+
+- Editable sparse pixel layers (256 × 256 PNG tiles), direct vector rasterization,
+  and conversion of imported images and legacy raster layers.
+- Brush, pencil and eraser with color, size, hardness and opacity, with
+  live previews and one undo step per stroke.
+- Rectangle, ellipse and freehand lasso selection; move, clear, copy to layer,
+  crop, and system clipboard copy/cut/paste as a pixel layer.
+- Content-addressed tile resources, tile-aware rendering/culling, history,
+  duplication, clipboard, archive persistence and recovery.
+- Schema 7 strictly migrates versions 1–6. No new runtime dependency.
+  See the acceptance record for verified 8K workflows and memory limits.
 
 ## What M6 adds
 

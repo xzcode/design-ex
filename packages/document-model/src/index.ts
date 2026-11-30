@@ -1,3 +1,5 @@
+import { validateRasterData } from './raster';
+export * from './raster';
 import { validatePrototype } from './prototype';
 export * from './prototype';
 import type { AssetDescriptor, Bounds, DesignDocument, LegacyDesignDocument, Matrix, NodeKind, Point, SceneNode } from './types';
@@ -10,7 +12,7 @@ import { validateFrameLayout, validateLayoutItem, validateConstraints } from './
 export * from './layout';
 import { validateComponentMetadata, validateDesignSystem } from './design-system';
 export * from './design-system';
-export const CURRENT_SCHEMA_VERSION = 6;
+export const CURRENT_SCHEMA_VERSION = 7;
 export const MAX_GUIDES = 10000;
 export const identity = (): Matrix => [1, 0, 0, 1, 0, 0];
 export const newId = (): string => globalThis.crypto?.randomUUID?.() ?? `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
@@ -40,7 +42,7 @@ export function createNode(type:NodeKind,overrides:Partial<SceneNode>={}):SceneN
 }
 export function createDocument(name='Untitled'):DesignDocument {
   const p=createNode('page',{name:'Page 1',width:0,height:0});
-  return {schemaVersion:6,id:newId(),name,colorSpace:'srgb',pageIds:[p.id],nodes:{[p.id]:p},assets:{}};
+  return {schemaVersion:7,id:newId(),name,colorSpace:'srgb',pageIds:[p.id],nodes:{[p.id]:p},assets:{}};
 }
 export function createSampleDocument():DesignDocument {
   const d=createDocument('First canvas');const page=d.nodes[d.pageIds[0]];
@@ -170,15 +172,15 @@ function text(value:unknown,max=1024):value is string{return typeof value==='str
 function safeId(value:unknown):value is string{return typeof value==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(value)&&!['__proto__','prototype','constructor'].includes(value);}
 function num(value:unknown,min=-1e9,max=1e9):value is number{return typeof value==='number'&&Number.isFinite(value)&&value>=min&&value<=max;}
 function color(value:unknown):boolean{return typeof value==='string'&&(value==='transparent'||/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value));}
-function validateDocumentVersion(input:unknown,version:1|2|3|4|5|6):void {
-  assert(record(input),'Invalid document');assert(Object.keys(input).every(k=>['schemaVersion','id','name','colorSpace','pageIds','nodes','assets'].includes(k)||(version>=5&&k==='designSystem')||(version===6&&k==='prototype')),'Unsupported document field');
+function validateDocumentVersion(input:unknown,version:1|2|3|4|5|6|7):void {
+  assert(record(input),'Invalid document');assert(Object.keys(input).every(k=>['schemaVersion','id','name','colorSpace','pageIds','nodes','assets'].includes(k)||(version>=5&&k==='designSystem')||(version>=6&&k==='prototype')),'Unsupported document field');
   assert(input.schemaVersion===version,'Unsupported document version');assert(safeId(input.id)&&text(input.name),'Invalid document identity');assert(input.colorSpace==='srgb','Unsupported color space');
   assert(Array.isArray(input.pageIds)&&input.pageIds.length>0&&input.pageIds.length<=10000&&input.pageIds.every(safeId),'Invalid pages');assert(new Set(input.pageIds).size===input.pageIds.length,'Duplicate page');
   assert(record(input.nodes)&&Object.keys(input.nodes).length<=100000,'Invalid node collection');assert(record(input.assets)&&Object.keys(input.assets).length<=10000,'Invalid asset collection');
   const nodes=input.nodes as unknown as Record<string,SceneNode>;const assets=input.assets as unknown as Record<string,AssetDescriptor>;
   const guideIds=new Set<string>();
   for(const [id,n] of Object.entries(nodes)){
-    assert(safeId(id)&&record(n)&&n.id===id,'Invalid node identity');assert(Object.keys(n).every(k=>nodeKeys.has(k)||(version>=2&&k==='guides')||(version>=3&&['fillGradient','characterStyle','paragraphFormat','textRuns','fillRule'].includes(k))||(version>=4&&['layout','layoutItem','constraints'].includes(k))||(version>=5&&['component','instanceOf','componentLink','bindings'].includes(k))),'Unsupported node field');assert(kinds.has(n.type),'Unsupported node type');assert(text(n.name),'Invalid node name');
+    assert(safeId(id)&&record(n)&&n.id===id,'Invalid node identity');assert(Object.keys(n).every(k=>nodeKeys.has(k)||(version>=2&&k==='guides')||(version>=3&&['fillGradient','characterStyle','paragraphFormat','textRuns','fillRule'].includes(k))||(version>=4&&['layout','layoutItem','constraints'].includes(k))||(version>=5&&['component','instanceOf','componentLink','bindings'].includes(k))||(version===7&&k==='raster')),'Unsupported node field');assert(kinds.has(n.type),'Unsupported node type');assert(text(n.name),'Invalid node name');
     if(Object.hasOwn(n,'guides')){
       assert(version>=2&&n.type==='page','Guides are only supported on schema 2 pages');
       if(n.guides!==undefined){assert(Array.isArray(n.guides),'Invalid page guides');for(const guide of n.guides){
@@ -204,14 +206,15 @@ function validateDocumentVersion(input:unknown,version:1|2|3|4|5|6):void {
     }
     if(n.fillRule!==undefined)assert(version>=3&&n.type==='path'&&['nonzero','evenodd'].includes(n.fillRule),'Invalid path fill rule');
     if(n.type==='path'){assert(text(n.pathData,1000000),'Invalid path');flattenPath(n.pathData!);}
-    if(n.type==='image'||n.type==='raster')assert(safeId(n.assetId)&&Object.hasOwn(assets,n.assetId),'Missing image asset');
+    if(n.raster!==undefined){assert(version===7&&n.type==='raster'&&n.assetId===undefined,'Invalid editable raster');validateRasterData(n.raster,assets);}
+    else if(n.type==='image'||n.type==='raster')assert(safeId(n.assetId)&&Object.hasOwn(assets,n.assetId),'Missing image asset');
     for(const child of n.children)assert(Object.hasOwn(nodes,child)&&nodes[child].parentId===id&&nodes[child].type!=='page','Inconsistent parent/child relationship');
     if(n.type==='page')assert(n.parentId===null&&input.pageIds.includes(id),'Invalid page root');else assert(n.parentId!==null&&Object.hasOwn(nodes,n.parentId)&&nodes[n.parentId].children.includes(id),'Orphan node');
   }
   for(const id of input.pageIds)assert(Object.hasOwn(nodes,id)&&nodes[id].type==='page','Missing page');
   const seen=new Set<string>();const visit=(id:string,depth:number)=>{assert(depth<=128,'Scene graph too deep');assert(!seen.has(id),'Cyclic or duplicate graph reference');seen.add(id);for(const child of nodes[id].children)visit(child,depth+1);};for(const id of input.pageIds)visit(id,0);assert(seen.size===Object.keys(nodes).length,'Unreachable scene nodes');
   if(version>=5)validateDesignSystem(input as unknown as DesignDocument);
-  if(version===6)validatePrototype(input as unknown as DesignDocument);
+  if(version>=6)validatePrototype(input as unknown as DesignDocument);
   for(const [id,a] of Object.entries(assets)){
     assert(safeId(id)&&record(a)&&a.id===id,'Invalid asset identity');assert(Object.keys(a).every(k=>['id','name','mime','width','height','byteLength','sha256'].includes(k)),'Unsupported asset field');assert(text(a.name)&&['image/png','image/jpeg'].includes(a.mime),'Invalid asset metadata');
     assert(Number.isInteger(a.width)&&Number.isInteger(a.height)&&num(a.width,1,32768)&&num(a.height,1,32768)&&a.width*a.height<=67108864,'Image dimensions exceed supported budget');assert(Number.isInteger(a.byteLength)&&num(a.byteLength,1,128*1024*1024),'Invalid asset size');assert(typeof a.sha256==='string'&&/^[0-9a-f]{64}$/.test(a.sha256),'Invalid asset checksum');
@@ -219,7 +222,7 @@ function validateDocumentVersion(input:unknown,version:1|2|3|4|5|6):void {
 }
 
 /** Strict current-schema validation. Migrations must be requested explicitly. */
-export function validateDocument(input:unknown):asserts input is DesignDocument {validateDocumentVersion(input,6);}
+export function validateDocument(input:unknown):asserts input is DesignDocument {validateDocumentVersion(input,7);}
 /** Strict M0 validation, including rejection of fields introduced in schema 2. */
 export function validateLegacyDocument(input:unknown):asserts input is LegacyDesignDocument {validateDocumentVersion(input,1);}
 /** Validate before migration and never mutate the caller's original document. */
@@ -227,10 +230,10 @@ export function migrateDocument(input:unknown):DesignDocument {
   assert(record(input),'Invalid document');
   if(input.schemaVersion===1){
     validateLegacyDocument(input);const result=structuredClone(input) as unknown as DesignDocument;
-    result.schemaVersion=6;for(const id of result.pageIds)result.nodes[id].guides=[];
+    result.schemaVersion=7;for(const id of result.pageIds)result.nodes[id].guides=[];
     validateDocument(result);return result;
   }
-  if(input.schemaVersion===2||input.schemaVersion===3||input.schemaVersion===4||input.schemaVersion===5){validateDocumentVersion(input,input.schemaVersion);const result={...structuredClone(input),schemaVersion:6};validateDocument(result);return result;}
+  if(input.schemaVersion===2||input.schemaVersion===3||input.schemaVersion===4||input.schemaVersion===5||input.schemaVersion===6){validateDocumentVersion(input,input.schemaVersion);const result={...structuredClone(input),schemaVersion:7};validateDocument(result);return result;}
   validateDocument(input);return structuredClone(input);
 }
 

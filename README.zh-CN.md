@@ -8,10 +8,18 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 共用的文档、命令和渲染基础上加入日常矢量排版与组织能力，核心编辑无需账号、服务端
 或运行时 CDN。
 
-> **M6 预览版 · 0.7.0-alpha.1。** 详见 [M6 验收记录](docs/milestones/M6_ACCEPTANCE.md)。
-> [M5](docs/milestones/M5_ACCEPTANCE.md)、[M4](docs/milestones/M4_ACCEPTANCE.md)、[M3](docs/milestones/M3_ACCEPTANCE.md)、
+> **M7 预览版 · 0.8.0-alpha.1。** 详见 [M7 验收记录](docs/milestones/M7_ACCEPTANCE.md)。
+> [M6](docs/milestones/M6_ACCEPTANCE.md)、[M5](docs/milestones/M5_ACCEPTANCE.md)、[M4](docs/milestones/M4_ACCEPTANCE.md)、[M3](docs/milestones/M3_ACCEPTANCE.md)、
 > [M2](docs/milestones/M2_ACCEPTANCE.md)、[M1](docs/milestones/M1_ACCEPTANCE.md)
 > 与 [M0](docs/milestones/M0_ACCEPTANCE.md) 保留历史证据。
+
+## M7 新增能力
+
+- 256 × 256 稀疏 PNG 分块像素图层、矢量直接栅格化、导入图片和旧位图转换。
+- 画笔、铅笔、橡皮擦，颜色、大小、硬度、不透明度，实时笔画预览与一步撤销。
+- 矩形、椭圆及套索选区；移动、清除、复制为图层、裁剪及系统剪贴板复制/剪切/粘贴。
+- 内容寻址分块资源、可见分块渲染、历史记录、复制、文档保存及恢复。
+- 文档结构 7 严格迁移 1–6，无新增运行时依赖。8K 验收和内存边界见验收记录。
 
 ## M6 新增能力
 

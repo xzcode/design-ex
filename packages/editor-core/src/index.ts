@@ -1,3 +1,8 @@
+import { RasterDraft, alphaEmpty } from './raster-edit';
+export * from './raster-edit';
+import { createRasterData, nodeAssetIds, tileDimensions, selectionBounds } from '@design-ex/document-model';
+import type { RasterData, PixelTile, PixelSelection } from '@design-ex/document-model';
+import { encodeTilePNG, decodeTilePNG, sha256 as hashBytes } from '@design-ex/file-format';
 import { validatePrototype, prunePrototype, screenFrame, containingScreen, duplicatePrototypeLinks } from '@design-ex/document-model';
 import type { PrototypeGraph, PrototypeInteraction } from '@design-ex/document-model';
 import { applyMatrix, boundsCorners, boundsFromPoints, createDocument, createNode, descendants, effectiveState, identity, invert, localBounds, MAX_GUIDES, multiply, newId, nodeBounds, topLevelSelection, unionBounds, validateDocument, worldMatrix, editableContours, pathPatch, pathKinds, applyCharacterStyle, rebaseTextRuns, reflowLayout, defaultLayoutItem, defaultFrameLayout, layoutBox, isFlowChild, hasDesignSystem, validateComponentMetadata, validateLibrary, emptyDesignSystem, resolveDesignBindings, captureInstanceOverrides, synchronizeComponents, detachMetadata, instanceRoot, componentRoot, overrideGroups, bindingPatch } from '@design-ex/document-model';
@@ -20,7 +25,7 @@ interface Transaction { label:string;before:DesignDocument;selection:string[];pa
 function diff<T>(a:Record<string,T>,b:Record<string,T>):Change<T>[] {
   const result:Change<T>[]=[];for(const id of new Set([...Object.keys(a),...Object.keys(b)]))if(a[id]!==b[id])result.push({id,before:a[id],after:b[id]});return result;
 }
-function freezeNode(n:SceneNode):SceneNode{Object.freeze(n.children);Object.freeze(n.transform);if(n.guides){for(const guide of n.guides)Object.freeze(guide);Object.freeze(n.guides);}if(n.fillGradient){Object.freeze(n.fillGradient.start);Object.freeze(n.fillGradient.end);for(const stop of n.fillGradient.stops)Object.freeze(stop);Object.freeze(n.fillGradient.stops);Object.freeze(n.fillGradient);}if(n.characterStyle)Object.freeze(n.characterStyle);if(n.paragraphFormat)Object.freeze(n.paragraphFormat);if(n.textRuns){for(const run of n.textRuns){Object.freeze(run.style);Object.freeze(run);}Object.freeze(n.textRuns);}if(n.layout){Object.freeze(n.layout.padding);Object.freeze(n.layout);}if(n.layoutItem)Object.freeze(n.layoutItem);if(n.constraints)Object.freeze(n.constraints);if(n.component)Object.freeze(n.component);if(n.componentLink){Object.freeze(n.componentLink.overrides);Object.freeze(n.componentLink);}if(n.bindings)Object.freeze(n.bindings);return Object.freeze(n);}
+function freezeNode(n:SceneNode):SceneNode{Object.freeze(n.children);Object.freeze(n.transform);if(n.guides){for(const guide of n.guides)Object.freeze(guide);Object.freeze(n.guides);}if(n.fillGradient){Object.freeze(n.fillGradient.start);Object.freeze(n.fillGradient.end);for(const stop of n.fillGradient.stops)Object.freeze(stop);Object.freeze(n.fillGradient.stops);Object.freeze(n.fillGradient);}if(n.characterStyle)Object.freeze(n.characterStyle);if(n.paragraphFormat)Object.freeze(n.paragraphFormat);if(n.textRuns){for(const run of n.textRuns){Object.freeze(run.style);Object.freeze(run);}Object.freeze(n.textRuns);}if(n.layout){Object.freeze(n.layout.padding);Object.freeze(n.layout);}if(n.layoutItem)Object.freeze(n.layoutItem);if(n.constraints)Object.freeze(n.constraints);if(n.component)Object.freeze(n.component);if(n.componentLink){Object.freeze(n.componentLink.overrides);Object.freeze(n.componentLink);}if(n.bindings)Object.freeze(n.bindings);if(n.raster){Object.freeze(n.raster.tiles);Object.freeze(n.raster);}return Object.freeze(n);}
 function freezeDocument(d:DesignDocument):DesignDocument{
   for(const n of Object.values(d.nodes))if(!Object.isFrozen(n))freezeNode(n);
   for(const a of Object.values(d.assets))Object.freeze(a);
@@ -33,7 +38,7 @@ function validPatch(n:SceneNode,doc:DesignDocument):void {
   // Validate the changed node in a tiny isolated graph: hot pointer updates stay O(1).
   const p=createNode('page',{id:'validation-page',name:'Validation',children:n.type==='page'?[]:[n.id]});
   validateComponentMetadata(n);const isolated={...detachMetadata(n),parentId:n.type==='page'?null:p.id,children:[]};
-  validateDocument({schemaVersion:6,id:'validation-document',name:'Validation',colorSpace:'srgb',pageIds:n.type==='page'?[n.id]:[p.id],nodes:n.type==='page'?{[n.id]:isolated}:{[p.id]:p,[n.id]:isolated},assets:n.assetId?{[n.assetId]:doc.assets[n.assetId]}:{}});
+  validateDocument({schemaVersion:7,id:'validation-document',name:'Validation',colorSpace:'srgb',pageIds:n.type==='page'?[n.id]:[p.id],nodes:n.type==='page'?{[n.id]:isolated}:{[p.id]:p,[n.id]:isolated},assets:Object.fromEntries(nodeAssetIds(n).map(id=>[id,doc.assets[id]]))});
 }
 function validPoint(point:Point):void {if(!point||![point.x,point.y].every(Number.isFinite))throw new Error('Invalid point');}
 function validMatrix(matrix:Matrix):void {if(!Array.isArray(matrix)||matrix.length!==6||!matrix.every(Number.isFinite))throw new Error('Invalid transform');invert(matrix);}
@@ -74,7 +79,7 @@ export class Editor {
     for(const id of this.assets.keys())if(!keep.has(id))this.assets.delete(id);
   }
   private pruneDocumentAssets():void {
-    const referenced=new Set(Object.values(this._document.nodes).flatMap(n=>n.assetId?[n.assetId]:[]));
+    const referenced=new Set(Object.values(this._document.nodes).flatMap(nodeAssetIds));
     if(Object.keys(this._document.assets).some(id=>!referenced.has(id))){const assets=Object.fromEntries(Object.entries(this._document.assets).filter(([id])=>referenced.has(id)));this.setDocument({...this._document,assets});}
   }
   private setView(pageId:string,ids:string[]):void {
@@ -110,7 +115,7 @@ export class Editor {
       entry.nodes=entry.nodes.filter(c=>JSON.stringify(c.before)!==JSON.stringify(c.after));
       entry.assets=entry.assets.filter(c=>JSON.stringify(c.before)!==JSON.stringify(c.after));
       const metaChanged=entry.before.name!==entry.after.name||JSON.stringify(entry.before.pageIds)!==JSON.stringify(entry.after.pageIds)||JSON.stringify(entry.before.designSystem)!==JSON.stringify(entry.after.designSystem)||JSON.stringify(entry.before.prototype)!==JSON.stringify(entry.after.prototype);
-      if(entry.nodes.length||entry.assets.length||metaChanged){entry.bytes=new TextEncoder().encode(JSON.stringify(entry)).byteLength;this.usedBytes-=this.redoStack.reduce((sum,e)=>sum+e.bytes,0);this.redoStack=[];this.undoStack.push(entry);this.state=entry.toState;this.usedBytes+=entry.bytes;while(this.usedBytes>this.historyBudget&&this.undoStack.length>0){this.usedBytes-=this.undoStack.shift()!.bytes;}}
+      if(entry.nodes.length||entry.assets.length||metaChanged){entry.bytes=new TextEncoder().encode(JSON.stringify(entry)).byteLength+entry.assets.filter(c=>c.id.startsWith('tile-')).reduce((sum,c)=>sum+(c.before?.byteLength??0)+(c.after?.byteLength??0),0);this.usedBytes-=this.redoStack.reduce((sum,e)=>sum+e.bytes,0);this.redoStack=[];this.undoStack.push(entry);this.state=entry.toState;this.usedBytes+=entry.bytes;while(this.usedBytes>this.historyBudget&&this.undoStack.length>0){if(this.undoStack.length===1&&entry.assets.some(c=>c.id.startsWith("tile-")))break;this.usedBytes-=this.undoStack.shift()!.bytes;}}
     }
     this.collectAssets();this.emit();
   }
@@ -233,7 +238,7 @@ export class Editor {
   }
   update(id:string,patch:Partial<SceneNode>):void {
     const node=this._document.nodes[id];if(!node)throw new Error('Unknown node');
-    for(const key of ['id','type','parentId','children','component','instanceOf','componentLink','bindings'])if(Object.hasOwn(patch,key))throw new Error(`Use structural commands to change ${key}`);
+    for(const key of ['id','type','parentId','children','component','instanceOf','componentLink','bindings','raster'])if(Object.hasOwn(patch,key))throw new Error(`Use structural commands to change ${key}`);
     const selfUnlock=Object.keys(patch).length===1&&patch.locked===false;
     if(effectiveState(this._document,id).locked&&!selfUnlock)throw new Error('Object is locked');
     if(node.parentId&&effectiveState(this._document,node.parentId).locked)throw new Error('Parent is locked');
@@ -512,7 +517,7 @@ export class Editor {
     const document=createDocument(this._document.name),page=document.nodes[document.pageIds[0]],assets:AssetStore=new Map();
     page.children=[...ids];const roots=new Set(ids),used=new Set<string>();
     for(const root of ids)for(const id of descendants(this._document,root)){
-      const node=detachMetadata(clones(this._document.nodes[id]));if(roots.has(id)){node.parentId=page.id;node.transform=worldMatrix(this._document,id);}document.nodes[id]=node;if(node.assetId)used.add(node.assetId);
+      const node=detachMetadata(clones(this._document.nodes[id]));if(roots.has(id)){node.parentId=page.id;node.transform=worldMatrix(this._document,id);}document.nodes[id]=node;for(const assetId of nodeAssetIds(node))used.add(assetId);
     }
     for(const id of used){const descriptor=this._document.assets[id],bytes=this.assets.get(id);if(!descriptor||!bytes)throw new Error('Missing image bytes');document.assets[id]=clones(descriptor);assets.set(id,bytes.slice());}
     validateDocument(document);return {document,assets};
@@ -529,19 +534,21 @@ export class Editor {
     const pageAtStart=this.pageId,generation=this.documentGeneration,revision=this.documentRevision,initialTransaction=this.transaction;
     const targetDocument=this._document.id,targetPage=this.rootPage(parentId)!,at=options.at?{...options.at}:undefined,offset=options.offset?{...options.offset}:at?{x:0,y:0}:{x:20,y:20};
     const sourceIds=Object.keys(source.nodes).filter(id=>id!==sourcePage.id);this.assertNodeCapacity(sourceIds.length);
-    const used=new Set(sourceIds.flatMap(id=>source.nodes[id].assetId?[source.nodes[id].assetId!]:[])),copies:AssetStore=new Map();let sourceBytes=0;
+    const used=new Set(sourceIds.flatMap(id=>nodeAssetIds(source.nodes[id]))),copies:AssetStore=new Map();let sourceBytes=0;
     if(Object.keys(source.assets).some(id=>!used.has(id)))throw new Error('Clipboard contains unused image assets');
     for(const id of used){const bytes=assets.get(id);if(!(bytes instanceof Uint8Array))throw new Error('Missing image bytes');sourceBytes+=bytes.byteLength;if(sourceBytes>FILE_LIMITS.totalBytes)throw new Error('Clipboard assets exceed memory budget');copies.set(id,bytes.slice());}
     for(const [id,bytes] of copies)await verifyAsset(source.assets[id],bytes);
+    for(const id of new Set(sourceIds.flatMap(id=>Object.values(source.nodes[id].raster?.tiles??{})))){const a=source.assets[id];decodeTilePNG(copies.get(id)!,a.width,a.height);}
     if(this.documentGeneration!==generation||this._document.id!==targetDocument||this.pageId!==pageAtStart)throw new Error('Document changed during paste');
     if(this.transaction!==initialTransaction||this.documentRevision!==revision)throw new Error('Edit changed during paste');
 
     const assetIds=new Map<string,string>(),writes:AssetStore=new Map(),descriptors={...this._document.assets};
+    const tileAssets=new Set(sourceIds.flatMap(id=>Object.values(source.nodes[id].raster?.tiles??{})));
     const signature=(asset:AssetDescriptor)=>`${asset.mime}:${asset.sha256}:${asset.width}:${asset.height}:${asset.byteLength}`;
     const bySignature=new Map(Object.values(descriptors).map(asset=>[signature(asset),asset.id]));
     for(const [sourceId,bytes] of copies){const original=source.assets[sourceId],key=signature(original),existing=bySignature.get(key);
       if(existing&&sameBytes(writes.get(existing)??this.assets.get(existing),bytes)){assetIds.set(sourceId,existing);continue;}
-      let id=`img-${original.sha256}`;
+      let id=(tileAssets.has(sourceId)?'tile-':'img-')+original.sha256;
       if(descriptors[id]||((writes.has(id)||this.assets.has(id))&&!sameBytes(writes.get(id)??this.assets.get(id),bytes)))id=`asset-${newId()}`;
       descriptors[id]={...original,id};if(!sameBytes(this.assets.get(id),bytes))writes.set(id,bytes);assetIds.set(sourceId,id);bySignature.set(key,id);
     }
@@ -551,7 +558,7 @@ export class Editor {
     const x=(at?at.x-bounds.x-bounds.width/2:0)+offset.x,y=(at?at.y-bounds.y-bounds.height/2:0)+offset.y;
     const translation:Matrix=[1,0,0,1,x,y],parentInverse=invert(worldMatrix(this._document,parentId));
     for(const id of sourceIds){const node=detachMetadata(clones(source.nodes[id]));node.id=mapping.get(id)!;node.children=node.children.map(child=>mapping.get(child)!);node.parentId=roots.has(id)?parentId:mapping.get(node.parentId!)!;
-      if(roots.has(id))node.transform=multiply(parentInverse,multiply(translation,worldMatrix(source,id)));if(node.assetId)node.assetId=assetIds.get(node.assetId)!;nodes[node.id]=node;
+      if(roots.has(id))node.transform=multiply(parentInverse,multiply(translation,worldMatrix(source,id)));if(node.assetId)node.assetId=assetIds.get(node.assetId)!;if(node.raster)node.raster={...node.raster,tiles:Object.fromEntries(Object.entries(node.raster.tiles).map(([key,id])=>[key,assetIds.get(id)!]))};nodes[node.id]=node;
     }
     const created=rootIds.map(id=>mapping.get(id)!);nodes[parentId]={...parent,children:[...parent.children,...created]};
     const next={...this._document,nodes,assets:descriptors};validateDocument(next);
@@ -560,7 +567,7 @@ export class Editor {
     catch(error){if(own)this.cancelTransaction();else this.collectAssets();throw error;}
   }
   replaceDocument(document:DesignDocument,assets:AssetStore=new Map()):void {
-    validateDocument(document);for(const id of Object.keys(document.assets))if(!assets.has(id))throw new Error('Missing image bytes');
+    validateDocument(document);for(const id of Object.keys(document.assets))if(!assets.has(id))throw new Error('Missing image bytes');for(const id of new Set(Object.values(document.nodes).flatMap(n=>Object.values(n.raster?.tiles??{})))){const a=document.assets[id];decodeTilePNG(assets.get(id)!,a.width,a.height);}
     this.documentGeneration++;this.transaction=null;this.undoStack=[];this.redoStack=[];this.usedBytes=0;this.assets.clear();for(const [id,data]of assets)this.assets.set(id,data.slice());this.selection=[];this.setDocument(clones(document));this.pageId=document.pageIds[0];this.state=this.nextState++;this.savedState=this.state;this.emit();
   }
   async importImage(bytes:Uint8Array,name:string,mime:'image/png'|'image/jpeg',width:number,height:number):Promise<string>{
@@ -576,6 +583,110 @@ export class Editor {
       if(!had){this.assets.set(assetId,source);this.change('Register image',d=>({...d,assets:{...d.assets,[assetId]:descriptor}}));}
       const max=720,scale=Math.min(1,max/Math.max(width,height));const id=this.create('image',{name,assetId,parentId:targetPage,width:width*scale,height:height*scale,transform:[1,0,0,1,80,80],fill:'transparent'});if(own)this.commitTransaction();return id;
     }catch(e){if(own)this.cancelTransaction();throw e;}
+  }
+  /** Independent sparse pixel layer, stored in the existing scene and history. */
+  createRasterLayer(width:number,height:number,options:{name?:string;parentId?:string;at?:Point}={}):string {
+    const raster=createRasterData(width,height),at=options.at??{x:80,y:80};validPoint(at);
+    return this.create('raster',{name:options.name??'Pixel layer',parentId:options.parentId??this.pageId,width,height,fill:'transparent',raster,transform:[1,0,0,1,at.x,at.y]});
+  }
+  private editableRaster(id:string):SceneNode{
+    const node=this._document.nodes[id];if(!node||node.type!=='raster'||!node.raster||this.rootPage(id)!==this.pageId||effectiveState(this._document,id).locked||!effectiveState(this._document,id).visible)throw Error('Select an unlocked editable pixel layer');
+    return node;
+  }
+  rasterDraft(id:string):RasterDraft{
+    const n=this.editableRaster(id),base=n.raster!,snapshot=this._document.assets;
+    return new RasterDraft(base,key=>{const assetId=base.tiles[key];if(!assetId)return;const a=snapshot[assetId],bytes=this.assets.get(assetId);if(!a||!bytes)throw Error('Missing raster tile');return decodeTilePNG(bytes,a.width,a.height);});
+  }
+  private async encodeRasterDraft(draft:RasterDraft){return this.encodeRasterTiles(draft.base,draft.changed);}
+  private async encodeRasterTiles(base:RasterData,tiles:Iterable<[string,PixelTile]>|AsyncIterable<[string,PixelTile]>):Promise<{raster:RasterData;descriptors:Record<string,AssetDescriptor>;writes:AssetStore}>{
+    const raster:RasterData={...base,tiles:{...base.tiles}},descriptors:Record<string,AssetDescriptor>={},writes:AssetStore=new Map();let writeBytes=0;
+    const seen=new Set<string>();
+    for await(const [key,tile] of tiles){
+      const d=tileDimensions(base,key);if(seen.has(key)||!/^\d+,\d+$/.test(key)||d.width<=0||d.height<=0||tile.width!==d.width||tile.height!==d.height||tile.data.length!==d.width*d.height*4)throw Error('Invalid pixel tile');seen.add(key);
+      if(alphaEmpty(tile)){delete raster.tiles[key];continue;}
+      const bytes=encodeTilePNG(tile),sha256=await hashBytes(bytes),id='tile-'+sha256;
+      const a={id,name:'Pixel tile',mime:'image/png' as const,width:tile.width,height:tile.height,byteLength:bytes.length,sha256};
+      raster.tiles[key]=id;descriptors[id]=a;
+      const prior=this.assets.get(id);if(prior&&!sameBytes(prior,bytes))throw Error('Raster tile checksum collision');if(!prior&&!writes.has(id)){writeBytes+=bytes.length;if(writeBytes>FILE_LIMITS.archiveBytes-32*1024*1024)throw Error('Pixel conversion exceeds archive budget');writes.set(id,bytes);}
+    }
+    return {raster,descriptors,writes};
+  }
+  private checkRasterBudget(next:DesignDocument,writes:AssetStore):void{
+    const used=new Set(Object.values(next.nodes).flatMap(nodeAssetIds));
+    const currentBytes=[...used].reduce((sum,id)=>sum+(next.assets[id]?.byteLength??0),0);
+    if(used.size>10000||currentBytes>FILE_LIMITS.archiveBytes-32*1024*1024)throw Error('Pixel document exceeds the editable archive budget');
+    const retained=[...this.assets.values()].reduce((sum,bytes)=>sum+bytes.length,0)+[...writes.values()].reduce((sum,bytes)=>sum+bytes.length,0);
+    if(retained>FILE_LIMITS.totalBytes)throw Error('Pixel assets and undo history exceed the document memory budget');
+  }
+  /** Encode only touched tiles, then atomically publish a new immutable revision.
+   * The caller must supply the revision captured before its pointer gesture. */
+  async commitRasterDraft(id:string,draft:RasterDraft,revision:number,options:{kind?:'paint'|'copy'|'crop';offset?:Point;name?:string}={}):Promise<string>{
+    const n=this.editableRaster(id),before=this._document,kind=options.kind??'paint';
+    if(revision!==this.documentRevision||this.transaction)throw Error('Document changed during pixel edit');
+    if(kind==='paint'&&draft.base!==n.raster)throw Error('Pixel draft belongs to another layer revision');
+    if(kind==='copy'&&(n.componentLink||instanceRoot(before.nodes,id)))throw Error('Detach the instance before copying pixels to a layer');
+    if(kind==='crop'&&(isFlowChild(before.nodes,id)||n.componentLink||componentRoot(before.nodes,id)))throw Error('Crop an independent, non-flow pixel layer');
+    const result=await this.encodeRasterDraft(draft);
+    if(before!==this._document||revision!==this.documentRevision||this.transaction||this.rootPage(id)!==this.pageId)throw Error('Document changed during pixel edit');
+    const descriptors={...before.assets,...result.descriptors},nodes={...before.nodes};let selected=id;
+    if(kind==='copy'){
+      this.assertNodeCapacity(1);const parent=nodes[n.parentId!],copy=createNode('raster',{...detachMetadata(clones(n)),id:newId(),name:options.name??(n.name.slice(0,1018)+' copy'),raster:result.raster});selected=copy.id;
+      const children=[...parent.children];children.splice(children.indexOf(id)+1,0,selected);nodes[parent.id]={...parent,children};nodes[selected]=copy;
+    }else{
+      const updated={...n,raster:result.raster};
+      if(kind==='crop'){
+        const offset=options.offset??{x:0,y:0};validPoint(offset);
+        const sx=n.width/n.raster!.pixelWidth,sy=n.height/n.raster!.pixelHeight;
+        updated.transform=multiply(n.transform,[1,0,0,1,offset.x*sx,offset.y*sy]);updated.width=result.raster.pixelWidth*sx;updated.height=result.raster.pixelHeight*sy;
+      }
+      if(JSON.stringify(updated)===JSON.stringify(n))return id;
+      nodes[id]=updated;
+    }
+    const next={...before,nodes,assets:descriptors};validateDocument(next);this.checkRasterBudget(next,result.writes);
+    this.beginTransaction(kind==='copy'?'Copy pixels':kind==='crop'?'Crop pixels':'Edit pixels');
+    try{for(const [key,bytes] of result.writes)this.assets.set(key,bytes);this.change('Edit pixel tiles',()=>next,()=>this.setView(this.pageId,[selected]));this.commitTransaction();return selected;}
+    catch(error){this.cancelTransaction();throw error;}
+  }
+  /** Self-contained clipboard fragment of the selected pixel region. Never
+   * mutates the live document, and retains the source region's world position. */
+  async exportRasterSelection(id:string,selection:PixelSelection,revision:number):Promise<SelectionFragment>{
+    const n=this.editableRaster(id),before=this._document;if(revision!==this.documentRevision||this.transaction)throw Error('Document changed during pixel copy');
+    const bounds=selectionBounds(selection,n.raster!),draft=this.rasterDraft(id).copySelection(selection,true),encoded=await this.encodeRasterDraft(draft);
+    if(before!==this._document||revision!==this.documentRevision||this.transaction)throw Error('Document changed during pixel copy');
+    const document=createDocument(before.name),page=document.nodes[document.pageIds[0]],sx=n.width/n.raster!.pixelWidth,sy=n.height/n.raster!.pixelHeight;
+    const node=createNode('raster',{name:n.name,parentId:page.id,fill:'transparent',width:bounds.width*sx,height:bounds.height*sy,transform:multiply(worldMatrix(before,id),[1,0,0,1,bounds.x*sx,bounds.y*sy]),raster:encoded.raster});
+    page.children=[node.id];document.nodes[node.id]=node;document.assets=encoded.descriptors;
+    const assets:AssetStore=new Map();for(const id of Object.values(encoded.raster.tiles)){const bytes=encoded.writes.get(id)??this.assets.get(id);if(!bytes)throw Error('Missing clipboard tile');assets.set(id,bytes.slice());}
+    validateDocument(document);return {document,assets};
+  }
+  /** Convert vector artwork directly to editable tiles in one undo step.
+   * The renderer supplies screen-independent PNG regions without a full image allocation. */
+  async replaceSelectionWithEditableRaster(base:RasterData,tiles:AsyncIterable<[string,PixelTile]>|Iterable<[string,PixelTile]>,bounds:Bounds,name='Pixel layer'):Promise<string>{
+    const selection=this.rasterSelection(),before=this._document,rev=this.documentRevision,selected=[...this.selection],pageId=this.pageId;
+    if(this.transaction||Object.keys(base.tiles).length||!Number.isFinite(bounds.x)||!Number.isFinite(bounds.y)||bounds.width<=0||bounds.height<=0)throw Error('Invalid rasterization');
+    this.assertNodeCapacity(1);
+    const encoded=await this.encodeRasterTiles(base,tiles);
+    if(this.documentRevision!==rev||this._document!==before||this.transaction||this.pageId!==pageId||!equalArray(this.selection,selected))throw Error('Document changed during rasterization');
+    const parent=before.nodes[selection.parentId],node=createNode('raster',{name,parentId:parent.id,width:bounds.width,height:bounds.height,fill:'transparent',raster:encoded.raster,transform:multiply(invert(worldMatrix(before,parent.id)),[1,0,0,1,bounds.x,bounds.y])});
+    const nodes={...before.nodes,[node.id]:node},children=parent.children.filter(id=>!selection.ids.includes(id));children.splice(selection.index,0,node.id);nodes[parent.id]={...parent,children};
+    for(const root of selection.ids)for(const id of descendants(before,root))delete nodes[id];
+    const next=prunePrototype({...before,nodes,assets:{...before.assets,...encoded.descriptors}});validateDocument(next);this.checkRasterBudget(next,encoded.writes);
+    this.beginTransaction('Rasterize selection');
+    try{for(const [id,bytes] of encoded.writes)this.assets.set(id,bytes);this.change('Rasterize selection',()=>next,()=>this.setView(this.pageId,[node.id]));this.commitTransaction();return node.id;}
+    catch(e){this.cancelTransaction();throw e;}
+  }
+  /** Convert a legacy image-backed layer without flattening its scene transform. */
+  async convertRasterLayer(id:string,base:RasterData,tiles:Iterable<[string,PixelTile]>|AsyncIterable<[string,PixelTile]>,revision:number):Promise<void>{
+    const n=this._document.nodes[id],before=this._document;
+    if(!n||!['image','raster'].includes(n.type)||!n.assetId||n.raster||this.rootPage(id)!==this.pageId||effectiveState(before,id).locked||!effectiveState(before,id).visible||n.componentLink||componentRoot(before.nodes,id))throw Error('Select an independent image or legacy raster layer');
+    const source=before.assets[n.assetId];
+    if(revision!==this.documentRevision||this.transaction||source.width!==base.pixelWidth||source.height!==base.pixelHeight||Object.keys(base.tiles).length)throw Error('Invalid raster conversion');
+    const result=await this.encodeRasterTiles(base,tiles);
+    if(before!==this._document||revision!==this.documentRevision||this.transaction||this.rootPage(id)!==this.pageId)throw Error('Document changed during pixel conversion');
+    const node:SceneNode={...n,type:'raster',raster:result.raster};delete node.assetId;
+    const next={...before,nodes:{...before.nodes,[id]:node},assets:{...before.assets,...result.descriptors}};validateDocument(next);this.checkRasterBudget(next,result.writes);
+    this.beginTransaction('Convert to pixels');
+    try{for(const [key,bytes] of result.writes)this.assets.set(key,bytes);this.change('Convert to pixels',()=>next);this.commitTransaction();}catch(error){this.cancelTransaction();throw error;}
   }
   private rasterSelection():{ids:string[];parentId:string;index:number}{
     const ids=topLevelSelection(this._document,this.selection);if(!ids.length)throw new Error('Select an object to rasterize');

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, markRaw, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { MousePointer2, MousePointerClick, AlignLeft, AlignCenter, AlignRight, AlignJustify, Frame, Square, Circle, Spline, PenTool, Type, Hand, ImagePlus, Undo2, Redo2, Download, FolderOpen, Save, Plus, ChevronDown, ChevronRight, Layers, Eye, EyeOff, LockKeyhole, LockKeyholeOpen, SlidersHorizontal, X, Minus, Maximize2, Scan, Copy, Trash2, Group, Ungroup, ArrowUp, ArrowDown, Keyboard, Image, FilePlus2, Check, Palette, Globe, Grid2X2, MoreHorizontal, Cpu, RotateCw, MoveRight, Triangle, Pentagon, Star, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, FlipHorizontal2, FlipVertical2, Search, Ruler, Component, Diamond, Library, Play } from '@lucide/vue';
+import { MousePointer2, MousePointerClick, AlignLeft, AlignCenter, AlignRight, AlignJustify, Frame, Square, Circle, Spline, PenTool, Type, Hand, ImagePlus, Undo2, Redo2, Download, FolderOpen, Save, Plus, ChevronDown, ChevronRight, Layers, Eye, EyeOff, LockKeyhole, LockKeyholeOpen, SlidersHorizontal, X, Minus, Maximize2, Scan, Copy, Trash2, Group, Ungroup, ArrowUp, ArrowDown, Keyboard, Image, FilePlus2, Check, Palette, Globe, Grid2X2, MoreHorizontal, Cpu, RotateCw, MoveRight, Triangle, Pentagon, Star, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, FlipHorizontal2, FlipVertical2, Search, Ruler, Component, Diamond, Library, Play, Brush, Pencil, Eraser, Lasso, Move } from '@lucide/vue';
 import { Editor } from '@design-ex/editor-core';
 import { exportBounds } from '@design-ex/render-engine';
 import { createDocument, createSampleDocument, worldMatrix, invert, applyMatrix, multiply, nodeBounds, localBounds, unionBounds, topLevelSelection, effectiveState, pathKinds, editableContours, FONT_FAMILIES, FRAME_PRESETS, isFlowChild, instanceRoot, componentRoot, type CharacterStyle, type ParagraphFormat } from '@design-ex/document-model';
@@ -19,6 +19,10 @@ import BindingPanel from './BindingPanel.vue';
 import PrototypePanel from './PrototypePanel.vue';
 import PrototypePreview from './PrototypePreview.vue';
 import InspectPanel from './InspectPanel.vue';
+import RasterPanel from './RasterPanel.vue';
+import type { PixelTool } from './RasterPanel.vue';
+import { imageTiles } from './raster-import';
+import { createRasterData, TILE_SIZE, tileKey, tileDimensions, type PixelTile, type BrushSettings, type PixelSelection } from '@design-ex/document-model';
 import { defaultPrototypeFrame, playableScreen, type DesignDocument, type AssetStore } from '@design-ex/document-model';
 import { importSvg, exportSvg, MAX_SVG_BYTES } from './svg-exchange';
 import type { MenuItem } from './ActionMenu.vue';
@@ -26,7 +30,8 @@ import { encodeSelectionClipboard, decodeSelectionClipboard, CLIPBOARD_PREFIX } 
 import { initialLanguage, resolveLocale, languageOptions } from './i18n';
 import { native, openNativeDocument, importNativeImage, saveDocument, exportImage, loadRecovery, writeRecovery, clearRecovery, readPreference, writePreference, readClipboardText, writeClipboardText, importNativeSvg, exportSvgFile } from './platform';
 const {t,locale}=useI18n();
-const panelMode=ref<'design'|'prototype'|'inspect'>('design');
+const panelMode=ref<'design'|'prototype'|'inspect'|'pixel'>('design');
+const pixelTool=ref<PixelTool>('brush'),pixelSelection=ref<PixelSelection|null>(null),brush=ref<BrushSettings>({color:'#3366cc',size:24,hardness:1,opacity:1,mode:'brush'});
 const preview=ref<{doc:DesignDocument;startId:string;assets:AssetStore}|null>(null);
 let previousFocus:HTMLElement|null=null;
 const editor=markRaw(new Editor(createDocument(t('untitled'))));
@@ -54,6 +59,7 @@ const recoveryStatus=ref(false),recoveryCandidate=ref<Uint8Array|null>(null),rec
 let pendingAction:(()=>void|Promise<void>)|null=null,autosaveTimer:ReturnType<typeof setTimeout>|undefined,toastTimer:ReturnType<typeof setTimeout>|undefined,recoveryReady=false,recoveryEpoch=0,lastRevision=-1,recoveryQueue=Promise.resolve(),unlistenClose:(()=>void)|undefined;
 const fileInput=ref<HTMLInputElement>(),imageInput=ref<HTMLInputElement>(),svgInput=ref<HTMLInputElement>(),exportFormat=ref<'png'|'svg'>('png'),exportScale=ref(1),exportTarget=ref<'page'|'selection'>('page');
 const tools=[{id:'select',icon:MousePointer2,key:'V'},{id:'frame',icon:Frame,key:'F'},{id:'rectangle',icon:Square,key:'R'},{id:'ellipse',icon:Circle,key:'O'},{id:'line',icon:Minus,key:'L'},{id:'arrow',icon:MoveRight,key:'A'},{id:'triangle',icon:Triangle,key:''},{id:'polygon',icon:Pentagon,key:''},{id:'star',icon:Star,key:''},{id:'path',icon:Spline,key:''},{id:'pen',icon:PenTool,key:'P'},{id:'nodes',icon:MousePointerClick,key:'N'},{id:'text',icon:Type,key:'T'},{id:'hand',icon:Hand,key:'H'}] as const;
+const pixelTools=[{id:'select',icon:MousePointer2,key:'V'},{id:'brush',icon:Brush,key:'B'},{id:'pencil',icon:Pencil,key:'N'},{id:'eraser',icon:Eraser,key:'E'},{id:'rectangle',icon:Square,key:'R'},{id:'ellipse',icon:Circle,key:'O'},{id:'lasso',icon:Lasso,key:'L'},{id:'move',icon:Move,key:'M'},{id:'hand',icon:Hand,key:'H'}] as const;
 const textAlignIcons={left:AlignLeft,center:AlignCenter,right:AlignRight,justify:AlignJustify};
 const alignButtons=[{id:'left',label:'alignLeft',icon:AlignStartVertical},{id:'center',label:'alignCenter',icon:AlignCenterVertical},{id:'right',label:'alignRight',icon:AlignEndVertical},{id:'top',label:'alignTop',icon:AlignStartHorizontal},{id:'middle',label:'alignMiddle',icon:AlignCenterHorizontal},{id:'bottom',label:'alignBottom',icon:AlignEndHorizontal}] as const;
 const doc=computed(()=>{revision.value;return editor.document;}),selection=computed(()=>{revision.value;return editor.selection;}),dirty=computed(()=>{revision.value;return editor.isDirty;}),canUndo=computed(()=>{revision.value;return editor.canUndo;}),canRedo=computed(()=>{revision.value;return editor.canRedo;});
@@ -102,7 +108,7 @@ const layerRows=computed(()=>{
  for(const id of [...(doc.value.nodes[editor.pageId]?.children??[])].reverse())walk(id,0);return result;
 });
 const assetUrls=new Map<string,string>();
-const assetList=computed(()=>{revision.value;return Object.values(doc.value.assets).map(asset=>{if(!assetUrls.has(asset.id)){const bytes=editor.assets.get(asset.id);if(bytes)assetUrls.set(asset.id,URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:asset.mime})));}return {...asset,url:assetUrls.get(asset.id)};});});
+const assetList=computed(()=>{revision.value;const visibleIds=new Set(Object.values(doc.value.nodes).flatMap(n=>n.assetId?[n.assetId]:[]));for(const [id,url] of assetUrls)if(!visibleIds.has(id)){URL.revokeObjectURL(url);assetUrls.delete(id);}return Object.values(doc.value.assets).filter(asset=>visibleIds.has(asset.id)).map(asset=>{if(!assetUrls.has(asset.id)){const bytes=editor.assets.get(asset.id);if(bytes)assetUrls.set(asset.id,URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:asset.mime})));}return {...asset,url:assetUrls.get(asset.id)};});});
 function clearAssetUrls(){for(const url of assetUrls.values())URL.revokeObjectURL(url);assetUrls.clear();}
 function notify(message:string){toast.value=message;clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.value='',3600);}
 function fail(reason:unknown){error.value=reason instanceof Error?reason.message:String(reason);}
@@ -141,6 +147,23 @@ function renderPreview(doc:DesignDocument,width:number,height:number,scale:numbe
  const renderer=stage.value?.getRenderer();if(!renderer||!preview.value)throw new Error(t('prototypeUnavailable'));
  return renderer.exportPNG(doc,preview.value.assets,{pageId:doc.pageIds[0],bounds:{x:0,y:0,width,height},scale});
 }
+function setPanelMode(mode:typeof panelMode.value){
+ stage.value?.cancel();panelMode.value=mode;if(mode==='pixel'){tool.value='select';leftTab.value='layers';}
+}
+function setPixelTool(value:PixelTool){stage.value?.cancel();pixelTool.value=value;}
+function createPixelLayer(width:number,height:number){
+ if(busy.value)return;
+ safe(()=>{const p=stage.value?.center()??{x:400,y:300};const parent=editor.document.nodes[editor.pageId],local=applyMatrix(invert(worldMatrix(editor.document,parent.id)),p);
+ editor.createRasterLayer(width,height,{name:t('pixelLayer'),at:{x:local.x-width/2,y:local.y-height/2}});pixelTool.value='brush';leftTab.value='layers';void nextTick(()=>stage.value?.fitSelection());});
+}
+async function convertPixelLayer(){
+ const n=single.value;if(!n?.assetId||busy.value)return;
+ const a=editor.document.assets[n.assetId],bytes=editor.assets.get(n.assetId);if(!a||!bytes)return;
+ busy.value=true;const rev=editor.documentRevision;
+ try{const base=createRasterData(a.width,a.height);await editor.convertRasterLayer(n.id,base,imageTiles(bytes,a.mime,base),rev);pixelTool.value='brush';}
+ catch(error){fail(error);}finally{busy.value=false;}
+}
+function pixelOperation(kind:'clear'|'copy'|'crop'|'select-all'|'deselect'|'move',dx?:number,dy?:number){void stage.value?.pixelOperation(kind,dx,dy);}
 function chooseTool(value:Tool){stage.value?.cancel();tool.value=value;showFile.value=false;menu.value=null;}
 function toggleCollapse(id:string){const next=new Set(collapsed.value);next.has(id)?next.delete(id):next.add(id);collapsed.value=next;}
 function selectLayer(id:string,e:MouseEvent){if(e.shiftKey)editor.select(selection.value.includes(id)?selection.value.filter(x=>x!==id):[...selection.value,id]);else editor.select([id]);}
@@ -204,6 +227,16 @@ const menuItems=computed<MenuItem[]>(()=>{
   item('bringToFront','bringToFront',empty),item('up','up',empty),item('down','down',empty),item('sendToBack','sendToBack',empty),sep('selection'),item('selectAll','selectAll',false,'⌘/Ctrl A'),item('delete','delete',empty,'⌫ / Delete')];
 });
 async function copySelection(cut=false){
+ if(panelMode.value==='pixel'){
+  const n=single.value,region=pixelSelection.value;if(!n?.raster||!region||busy.value)return;
+  stage.value?.cancel();const snapshot=editor.document,revision=editor.documentRevision,pageId=editor.pageId;
+  busy.value=true;
+  try{const fragment=await editor.exportRasterSelection(n.id,region,revision),text=await encodeSelectionClipboard(fragment.document,fragment.assets),result=await writeClipboardText(text);
+   if(cut&&result.system){if(editor.document!==snapshot||editor.documentRevision!==revision||editor.pageId!==pageId||editor.selection.length!==1||editor.selection[0]!==n.id){notify(t('operationChanged'));return;}const draft=editor.rasterDraft(n.id);draft.clearSelection(region);await editor.commitRasterDraft(n.id,draft,revision);}
+   notify(result.system?t(cut?'clipboardCut':'clipboardCopied',{count:1}):t('clipboardLocal'));
+  }catch(e){fail(e);}finally{busy.value=false;}
+  return;
+ }
  if(busy.value||!selection.value.length)return;stage.value?.cancel();const snapshot=editor.document,revision=editor.documentRevision,ids=[...editor.selection];busy.value=true;
  try{const fragment=editor.exportSelection();if(!fragment)return;const text=await encodeSelectionClipboard(fragment.document,fragment.assets);const result=await writeClipboardText(text);
   // An in-window browser copy is useful for Paste but is not durable enough to
@@ -232,7 +265,7 @@ async function menuAction(id:string){
   if(id==='rename'&&single.value){startRename('layer',single.value.id);return;}
   if(id==='deleteGuide'&&context.guideId){editor.removeGuide(context.guideId);return;}
   if(id==='clearGuides'){editor.clearGuides();return;}if(id==='fit'){stage.value?.fit();return;}if(id==='fitSelection'){stage.value?.fitSelection();return;}
-  if(id==='createComponent'){createMainComponent();return;}if(id==='wrapLayout'){wrapLayout();return;}if(id==='undo')editor.undo();else if(id==='redo')editor.redo();else if(id==='duplicate')editor.duplicateSelection();else if(id==='delete')editor.deleteSelection();else if(id==='group')editor.groupSelection();else if(id==='ungroup')editor.ungroupSelection();else if(id==='selectAll')editor.select(doc.value.nodes[editor.pageId].children);
+  if(id==='createComponent'){createMainComponent();return;}if(id==='wrapLayout'){wrapLayout();return;}if(id==='undo')editor.undo();else if(id==='redo')editor.redo();else if(id==='duplicate')editor.duplicateSelection();else if(id==='delete'){if(panelMode.value==='pixel'&&context.kind!=='layer')pixelOperation('clear');else editor.deleteSelection();}else if(id==='group')editor.groupSelection();else if(id==='ungroup')editor.ungroupSelection();else if(id==='selectAll')editor.select(doc.value.nodes[editor.pageId].children);
   else if(id==='bringToFront'||id==='sendToBack'||id==='up'||id==='down')editor.reorderSelection(({bringToFront:'front',sendToBack:'back',up:'forward',down:'backward'} as const)[id]);
   else if(id==='moveToPage')editor.moveSelectionToParent(editor.pageId);
   else if(id==='selectParent'&&single.value?.parentId)editor.select([single.value.parentId]);
@@ -276,7 +309,7 @@ async function openBytes(bytes:Uint8Array,path:string|null){
 }
 async function onFile(e:Event){const input=e.target as HTMLInputElement,file=input.files?.[0];input.value='';if(file)await openBytes(new Uint8Array(await file.arrayBuffer()),null);}
 async function save(as=false):Promise<boolean>{
- if(saving.value)return false;if(stage.value&&!stage.value.finishPen())return false;stage.value?.cancel();showFile.value=false;saving.value=true;
+ if(saving.value||busy.value)return false;if(stage.value&&!stage.value.finishPen())return false;stage.value?.cancel();showFile.value=false;saving.value=true;
  const revision=editor.documentRevision,id=editor.document.id,snapshot=editor.document,assets=new Map(editor.assets),savePath=as?null:currentPath.value;
  try{const bytes=await encodeDocument(snapshot,assets);const path=await saveDocument(bytes,snapshot.name,savePath);
  if(path===null)return false;if(editor.document.id===id){if(native)currentPath.value=path;const clean=editor.markSavedRevision(revision);if(clean)await invalidateRecovery();notify(t(native?'saveDone':'savedBrowser'));return clean;}return false;
@@ -316,9 +349,15 @@ async function rasterize(){
  try{
   if(!editor.canRasterizeSelection)throw new Error(t('rasterScope'));
   const ids=topLevelSelection(editor.document,selection.value),bounds=exportBounds(editor.document,editor.pageId,new Set(ids));
-  const png=renderer.exportPNG(editor.document,editor.assets,{pageId:editor.pageId,nodeIds:ids,bounds,scale:1});
-  const dimensions=inspectImage(png,'image/png');
-  await editor.replaceSelectionWithRaster(png,dimensions.width,dimensions.height,bounds,t('raster'));
+  const snapshot=editor.document,assets=new Map(editor.assets),pageId=editor.pageId,base=createRasterData(Math.ceil(bounds.width),Math.ceil(bounds.height));
+  async function* regions():AsyncGenerator<[string,PixelTile]>{
+   for(let y=0;y<Math.ceil(base.pixelHeight/TILE_SIZE);y++)for(let x=0;x<Math.ceil(base.pixelWidth/TILE_SIZE);x++){
+    const key=tileKey(x,y),d=tileDimensions(base,key);
+    const data=renderer!.exportRGBA(snapshot,assets,{pageId,nodeIds:ids,bounds:{x:bounds.x+x*TILE_SIZE,y:bounds.y+y*TILE_SIZE,...d},scale:1});
+    yield [key,{...d,data}];
+   }
+  }
+  await editor.replaceSelectionWithEditableRaster(base,regions(),bounds,t('raster'));
  }catch(e){fail(e);}finally{busy.value=false;}
 }
 async function resolveRecovery(resume:boolean){
@@ -332,10 +371,20 @@ function keydown(e:KeyboardEvent){
  if(e.defaultPrevented||busy.value||recoveryPrompt.value||confirmPrompt.value)return;
  const input=(e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable=true]');
  if(!input&&stage.value?.handlePathKey(e)){e.preventDefault();e.stopImmediatePropagation();return;}
+ if(e.key==='Escape'&&!input&&panelMode.value==='pixel'){e.preventDefault();if(stage.value?.hasPixelGesture())stage.value.cancel();else pixelOperation('deselect');return;}
  if(e.key==='Escape'){stage.value?.cancel();if(editor.inTransaction)editor.cancelTransaction();showFile.value=false;showSettings.value=false;showExport.value=false;showHelp.value=false;menu.value=null;if(!input)editor.select([]);return;}
  const key=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey;
  if(mod&&(key==='s'||key==='o')){e.preventDefault();if(editor.inTransaction)editor.commitTransaction();if(key==='s')void save(e.shiftKey);else void open();return;}
  if(input)return;
+ if(panelMode.value==='pixel'){
+  if(mod&&(key==='z'||key==='y')&&stage.value?.hasPixelGesture()){e.preventDefault();stage.value.cancel();return;}
+  if(mod&&key==='a'){e.preventDefault();pixelOperation('select-all');return;}
+  if(mod&&key==='d'&&!e.shiftKey){e.preventDefault();pixelOperation('deselect');return;}
+  if(!mod&&(key==='delete'||key==='backspace')){e.preventDefault();pixelOperation('clear');return;}
+  if(!mod&&key.startsWith('arrow')&&pixelSelection.value){e.preventDefault();const step=e.shiftKey?10:1;pixelOperation('move',key==='arrowleft'?-step:key==='arrowright'?step:0,key==='arrowup'?-step:key==='arrowdown'?step:0);return;}
+  if(!mod){const pixelKey=pixelTools.find(item=>item.key.toLowerCase()===key);if(pixelKey){e.preventDefault();setPixelTool(pixelKey.id);return;}}
+  if(!mod&&key!=='0'&&key!=='1')return;
+ }
  if(mod&&e.altKey&&key==='k'){e.preventDefault();if(selection.value.length)createMainComponent();return;}
  if(mod){const handled=['s','o','n','z','y','d','g','a','c','x','v','[',']'].includes(key);if(handled){e.preventDefault();menu.value=null;}
  if(key==='s')void save(e.shiftKey);else if(key==='o')void open();else if(key==='n')newDocument();else if(key==='z')e.shiftKey?editor.redo():editor.undo();else if(key==='y')editor.redo();else if(key==='d')safe(()=>editor.duplicateSelection());else if(key==='g')safe(()=>e.shiftKey?editor.ungroupSelection():editor.groupSelection());else if(key==='a')editor.select(editor.document.nodes[editor.pageId].children);
@@ -358,7 +407,7 @@ async function windowAction(action:'minimize'|'maximize'|'close'){const {getCurr
 const shortcuts=computed(()=>[[t('helpSelect'),'V'],[t('helpDraw'),'R · O · L · A · P · T · F'],[t('helpPan'),'Space + drag / H'],[t('helpZoom'),'0'],[t('fitSelection'),'⇧ 2'],[t('helpSave'),'⌘ / Ctrl + S'],[t('helpOpen'),'⌘ / Ctrl + O'],[t('helpUndo'),'⌘ / Ctrl + Z · ⇧ Z'],[t('helpGroup'),'⌘ / Ctrl + G · ⇧ G'],[t('wrapLayout'),'⇧ A'],[t('createComponent'),'⌘ / Ctrl + Alt + K'],[t('helpCopy'),'⌘ / Ctrl + C · X · V'],[t('helpPastePlace'),'⌘ / Ctrl + ⇧ V'],[t('helpDuplicate'),'⌘ / Ctrl + D'],[t('helpDuplicateDrag'),'Alt + drag'],[t('helpRulers'),'⇧ R'],[t('helpSnapping'),'⇧ S'],[t('helpBypassSnap'),'⌘ / Ctrl'],[t('helpFlip'),'⇧ H · ⇧ V'],[t('rename'),'F2'],[t('helpDelete'),'⌫ / Delete'],[t('helpNudge'),'↑ ↓ ← → / ⇧'],[t('helpCancel'),'Esc']]);
 onMounted(async()=>{
  window.addEventListener('keydown',keydown);window.addEventListener('beforeunload',beforeUnload);for(const name of ['copy','cut','paste'] as const)window.addEventListener(name,clipboardEvent);for(const name of ['beforecopy','beforecut','beforepaste'])window.addEventListener(name,clipboardAvailability);
- if(native){const {getCurrentWindow}=await import('@tauri-apps/api/window');const win=getCurrentWindow();unlistenClose=await win.onCloseRequested(async event=>{if(preview.value)closePreview();if(editor.isDirty){event.preventDefault();await withUnsaved(async()=>{await invalidateRecovery();await win.destroy();});}});}
+ if(native){const {getCurrentWindow}=await import('@tauri-apps/api/window');const win=getCurrentWindow();unlistenClose=await win.onCloseRequested(async event=>{if(busy.value){event.preventDefault();return;}if(preview.value)closePreview();if(editor.isDirty){event.preventDefault();await withUnsaved(async()=>{await invalidateRecovery();await win.destroy();});}});}
  try{const bytes=await loadRecovery();if(bytes){recoveryCandidate.value=bytes;recoveryPrompt.value=true;}else recoveryReady=true;}catch(e){recoveryReady=true;fail(e);}
  if(import.meta.env.VITE_DESIGN_EX_TEST==='1')Object.assign(window,{__DESIGN_EX__:{editor,getStage:()=>stage.value,encode:()=>encodeDocument(editor.document,editor.assets),openBytes,resolveRecovery}});
 });
@@ -389,8 +438,9 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
    </div>
   </header>
   <section class="toolbar">
-   <div class="workspace-label"><span class="workspace-dot"/>{{t('design')}}</div><span class="toolbar-divider"/>
-   <div class="tool-buttons"><button v-for="item in tools" :key="item.id" class="tool-button" :class="{active:tool===item.id}" :data-testid="`tool-${item.id}`" :aria-label="t(item.id==='path'?'curve':item.id)" :title="t(item.id==='path'?'curve':item.id)+(item.key?` (${item.key})`:'')" @click="chooseTool(item.id)"><component :is="item.icon" :size="18"/></button></div>
+   <div class="workspace-label"><span class="workspace-dot"/>{{t(panelMode==='pixel'?'pixelMode':'design')}}</div><span class="toolbar-divider"/>
+   <div v-if="panelMode==='pixel'" class="tool-buttons"><button v-for="item in pixelTools" :key="item.id" class="tool-button" :class="{active:pixelTool===item.id}" :data-testid="'pixel-tool-'+item.id" :title="t('pixelTool_'+item.id)+' ('+item.key+')'" :aria-label="t('pixelTool_'+item.id)" @click="setPixelTool(item.id)"><component :is="item.icon" :size="18"/></button></div>
+   <div v-else class="tool-buttons"><button v-for="item in tools" :key="item.id" class="tool-button" :class="{active:tool===item.id}" :data-testid="`tool-${item.id}`" :aria-label="t(item.id==='path'?'curve':item.id)" :title="t(item.id==='path'?'curve':item.id)+(item.key?` (${item.key})`:'')" @click="chooseTool(item.id)"><component :is="item.icon" :size="18"/></button></div>
    <span class="toolbar-divider"/><button class="tool-button" data-testid="import-image" :title="t('import')" :aria-label="t('import')" @click="importImage"><ImagePlus :size="18"/></button>
    <div class="toolbar-spacer"/><button class="subtle-button" data-testid="present-prototype" :title="t('prototypePlay')" :disabled="busy" @click="openPreview()" :aria-label="t('prototypePlay')"><Play :size="15"/><span class="present-label">{{t('prototypePlay')}}</span></button><button class="tool-button" data-testid="undo" :title="t('undo')" :aria-label="t('undo')" :disabled="!canUndo" @click="editor.undo()"><Undo2 :size="17"/></button><button class="tool-button" data-testid="redo" :title="t('redo')" :aria-label="t('redo')" :disabled="!canRedo" @click="editor.redo()"><Redo2 :size="17"/></button>
    <span class="toolbar-divider"/><button class="subtle-button save-button" :disabled="saving" data-testid="save" @click="save(false)"><Save :size="15"/>{{t(saving?'saving':'save')}}</button>
@@ -424,14 +474,15 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
 
    </aside>
    <div class="panel-resizer left-resizer" @pointerdown="panelResize($event,'left')"/>
-   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt||!!preview" :prototype-mode="panelMode==='prototype'" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @prototype-link="connectPrototype" @error="fail"/>
+   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt||!!preview" :prototype-mode="panelMode==='prototype'" :pixel-mode="panelMode==='pixel'" :pixel-tool="pixelTool" :brush="brush" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @prototype-link="connectPrototype" @pixel-selection="pixelSelection=$event" @pixel-busy="busy=$event" @error="fail"/>
     <div class="canvas-bottom-tools"><button class="icon-button" :title="t('fit')" data-testid="fit-canvas" @click="stage?.fit()"><Scan :size="15"/></button><span class="zoom-divider"/><button class="icon-button" :aria-label="t('zoom')+' −'" @click="stage?.zoomTo(zoom/1.2)"><Minus :size="14"/></button><CommitInput :value="Math.round(zoom*100)+'%'" :aria-label="t('zoom')" @change="stage?.zoomTo(parseFloat(($event.target as HTMLInputElement).value)/100||1)"/><button class="icon-button" :aria-label="t('zoom')+' +'" @click="stage?.zoomTo(zoom*1.2)"><Plus :size="14"/></button></div>
    </section>
    <div class="panel-resizer right-resizer" @pointerdown="panelResize($event,'right')"/>
    <aside class="right-panel" data-testid="properties-panel">
-    <div class="properties-heading inspector-modes"><button v-for="mode in (['design','prototype','inspect'] as const)" :key="mode" class="subtle-button" :class="{active:panelMode===mode}" :data-testid="'mode-'+mode" :aria-pressed="panelMode===mode" @click="panelMode=mode">{{t(mode==='design'?'design':mode==='prototype'?'prototypeMode':'prototypeInspect')}}</button></div>
+    <div class="properties-heading inspector-modes"><button v-for="mode in (['design','prototype','inspect','pixel'] as const)" :key="mode" class="subtle-button" :class="{active:panelMode===mode}" :data-testid="'mode-'+mode" :aria-pressed="panelMode===mode" @click="setPanelMode(mode)">{{t(mode==='design'?'design':mode==='prototype'?'prototypeMode':mode==='pixel'?'pixelMode':'prototypeInspect')}}</button></div>
     <PrototypePanel v-if="panelMode==='prototype'" :doc="doc" :node="single" @start="id=>safe(()=>editor.setPrototypeStart(id))" @set="(id,trigger,settings)=>safe(()=>editor.setPrototypeInteraction(id,trigger,settings))" @remove="id=>safe(()=>editor.removePrototypeInteraction(id))" @go="goComponentNode" @preview="openPreview"/>
     <InspectPanel v-else-if="panelMode==='inspect'" :doc="doc" :node="single"/>
+    <RasterPanel v-else-if="panelMode==='pixel'" :node="single" :brush="brush" :tool="pixelTool" :selection="pixelSelection" :busy="busy" @create="createPixelLayer" @convert="convertPixelLayer" @brush="brush=$event" @tool="setPixelTool" @operation="pixelOperation"/>
     <template v-else>
     <div v-if="tool==='frame'" class="property-section"><h3>{{t('framePresets')}}</h3><select class="full-width" data-testid="frame-preset" :value="framePreset" @change="createFramePreset"><option value="" disabled>{{t('chooseFramePreset')}}</option><option v-for="preset in FRAME_PRESETS" :key="preset.id" :value="preset.id">{{t('preset_'+preset.id)}} · {{preset.width}} × {{preset.height}}</option></select><p class="hint compact">{{t('framePresetHint')}}</p></div>
     <div v-if="selection.length>1" class="property-section"><h3>{{t('autoLayout')}}</h3><div class="format-buttons"><button class="subtle-button" data-testid="wrap-layout-horizontal" @click="wrapLayout('horizontal')">↔ {{t('layoutHorizontal')}}</button><button class="subtle-button" data-testid="wrap-layout-vertical" @click="wrapLayout('vertical')">↕ {{t('layoutVertical')}}</button></div></div>
