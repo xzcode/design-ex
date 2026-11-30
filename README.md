@@ -9,10 +9,18 @@ Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
 to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M4 preview · 0.5.0-alpha.1.** See [M4 acceptance](docs/milestones/M4_ACCEPTANCE.md).
-> Earlier [M3](docs/milestones/M3_ACCEPTANCE.md), [M2](docs/milestones/M2_ACCEPTANCE.md),
-> [M1](docs/milestones/M1_ACCEPTANCE.md) and [M0](docs/milestones/M0_ACCEPTANCE.md)
-> evidence remains available.
+> **M5 preview · 0.6.0-alpha.1.** See [M5 acceptance](docs/milestones/M5_ACCEPTANCE.md).
+> Earlier [M4](docs/milestones/M4_ACCEPTANCE.md), [M3](docs/milestones/M3_ACCEPTANCE.md),
+> [M2](docs/milestones/M2_ACCEPTANCE.md), [M1](docs/milestones/M1_ACCEPTANCE.md)
+> and [M0](docs/milestones/M0_ACCEPTANCE.md) evidence remains available.
+
+## What M5 adds
+
+- Editable main components and linked instances with automatic source synchronization.
+- Local property overrides, individual/all reset, detach and named variant switching.
+- Searchable design library with color/number variables and shared text styles.
+- Bind and update properties across the current document; all propagation is undoable.
+- Schema 5 with strict migration from versions 1–4. Clipboard/SVG carry resolved artwork.
 
 ## What M4 adds
 
@@ -143,8 +151,8 @@ through native IPC.
 ## Scope and next steps
 
 M2 delivered pen/node editing and boolean operations; M3 adds rich typography,
-gradients and SVG interchange. M4 adds responsive layout. Later
-milestones add components, prototypes, professional raster operations,
+gradients and SVG interchange. M4 adds responsive layout and M5 adds document-local design systems. Later
+milestones add prototypes, professional raster operations,
 interchange, game-asset workflows, plugins/MCP and collaboration. PSD support,
 CMYK/high-bit-depth editing and real-time collaboration remain future work.
 

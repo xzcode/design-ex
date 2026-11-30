@@ -57,3 +57,8 @@ gradients, safe SVG exchange, migration and verification boundaries.
 
 See [M4 plan](M4_PLAN.md) and [M4 acceptance](M4_ACCEPTANCE.md) for layout,
 constraints, frame presets and verification boundaries.
+
+## M5 work streams
+
+See [M5 plan](M5_PLAN.md) and [M5 acceptance](M5_ACCEPTANCE.md) for linked
+components, variants, local design variables and shared typography.

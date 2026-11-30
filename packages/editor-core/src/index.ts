@@ -1,6 +1,6 @@
-import { applyMatrix, boundsCorners, boundsFromPoints, createDocument, createNode, descendants, effectiveState, identity, invert, localBounds, MAX_GUIDES, multiply, newId, nodeBounds, topLevelSelection, unionBounds, validateDocument, worldMatrix, editableContours, pathPatch, pathKinds, applyCharacterStyle, rebaseTextRuns, reflowLayout, defaultLayoutItem, defaultFrameLayout, layoutBox, isFlowChild } from '@design-ex/document-model';
+import { applyMatrix, boundsCorners, boundsFromPoints, createDocument, createNode, descendants, effectiveState, identity, invert, localBounds, MAX_GUIDES, multiply, newId, nodeBounds, topLevelSelection, unionBounds, validateDocument, worldMatrix, editableContours, pathPatch, pathKinds, applyCharacterStyle, rebaseTextRuns, reflowLayout, defaultLayoutItem, defaultFrameLayout, layoutBox, isFlowChild, hasDesignSystem, validateComponentMetadata, validateLibrary, emptyDesignSystem, resolveDesignBindings, captureInstanceOverrides, synchronizeComponents, detachMetadata, instanceRoot, componentRoot, overrideGroups, bindingPatch } from '@design-ex/document-model';
 import { FILE_LIMITS, validateImageBytes, verifyAsset } from '@design-ex/file-format';
-import type { AssetDescriptor, AssetStore, Bounds, DesignDocument, Guide, Matrix, NodeKind, Point, SceneNode, Contour, CharacterStyle, LayoutDirection, LayoutItem, FrameLayout } from '@design-ex/document-model';
+import type { AssetDescriptor, AssetStore, Bounds, DesignDocument, Guide, Matrix, NodeKind, Point, SceneNode, Contour, CharacterStyle, LayoutDirection, LayoutItem, FrameLayout, DesignSystem, DesignVariable, SharedTextStyle, BindingField, ComponentDefinition, OverrideGroup } from '@design-ex/document-model';
 
 export interface TransformSelectionOptions { nodeIds?:string[]; initialTransforms?:Record<string,Matrix> }
 export interface PasteDocumentOptions { parentId?:string; offset?:Point; at?:Point }
@@ -10,7 +10,7 @@ interface ViewState {pageId:string;selection:string[]}
 interface Change<T>{id:string;before?:T;after?:T}
 interface HistoryEntry {
   label:string;nodes:Change<SceneNode>[];assets:Change<AssetDescriptor>[];
-  before:{name:string;pageIds:string[]};after:{name:string;pageIds:string[]};
+  before:{name:string;pageIds:string[];designSystem?:DesignSystem};after:{name:string;pageIds:string[];designSystem?:DesignSystem};
   beforeView:ViewState;afterView:ViewState;
   fromState:number;toState:number;bytes:number;
 }
@@ -18,18 +18,19 @@ interface Transaction { label:string;before:DesignDocument;selection:string[];pa
 function diff<T>(a:Record<string,T>,b:Record<string,T>):Change<T>[] {
   const result:Change<T>[]=[];for(const id of new Set([...Object.keys(a),...Object.keys(b)]))if(a[id]!==b[id])result.push({id,before:a[id],after:b[id]});return result;
 }
-function freezeNode(n:SceneNode):SceneNode{Object.freeze(n.children);Object.freeze(n.transform);if(n.guides){for(const guide of n.guides)Object.freeze(guide);Object.freeze(n.guides);}if(n.fillGradient){Object.freeze(n.fillGradient.start);Object.freeze(n.fillGradient.end);for(const stop of n.fillGradient.stops)Object.freeze(stop);Object.freeze(n.fillGradient.stops);Object.freeze(n.fillGradient);}if(n.characterStyle)Object.freeze(n.characterStyle);if(n.paragraphFormat)Object.freeze(n.paragraphFormat);if(n.textRuns){for(const run of n.textRuns){Object.freeze(run.style);Object.freeze(run);}Object.freeze(n.textRuns);}if(n.layout){Object.freeze(n.layout.padding);Object.freeze(n.layout);}if(n.layoutItem)Object.freeze(n.layoutItem);if(n.constraints)Object.freeze(n.constraints);return Object.freeze(n);}
+function freezeNode(n:SceneNode):SceneNode{Object.freeze(n.children);Object.freeze(n.transform);if(n.guides){for(const guide of n.guides)Object.freeze(guide);Object.freeze(n.guides);}if(n.fillGradient){Object.freeze(n.fillGradient.start);Object.freeze(n.fillGradient.end);for(const stop of n.fillGradient.stops)Object.freeze(stop);Object.freeze(n.fillGradient.stops);Object.freeze(n.fillGradient);}if(n.characterStyle)Object.freeze(n.characterStyle);if(n.paragraphFormat)Object.freeze(n.paragraphFormat);if(n.textRuns){for(const run of n.textRuns){Object.freeze(run.style);Object.freeze(run);}Object.freeze(n.textRuns);}if(n.layout){Object.freeze(n.layout.padding);Object.freeze(n.layout);}if(n.layoutItem)Object.freeze(n.layoutItem);if(n.constraints)Object.freeze(n.constraints);if(n.component)Object.freeze(n.component);if(n.componentLink){Object.freeze(n.componentLink.overrides);Object.freeze(n.componentLink);}if(n.bindings)Object.freeze(n.bindings);return Object.freeze(n);}
 function freezeDocument(d:DesignDocument):DesignDocument{
   for(const n of Object.values(d.nodes))if(!Object.isFrozen(n))freezeNode(n);
   for(const a of Object.values(d.assets))Object.freeze(a);
+  if(d.designSystem){for(const v of Object.values(d.designSystem.variables))Object.freeze(v);for(const style of Object.values(d.designSystem.textStyles)){if(style.characterStyle)Object.freeze(style.characterStyle);if(style.paragraphFormat)Object.freeze(style.paragraphFormat);Object.freeze(style);}Object.freeze(d.designSystem.variables);Object.freeze(d.designSystem.textStyles);Object.freeze(d.designSystem);}
   Object.freeze(d.nodes);Object.freeze(d.assets);Object.freeze(d.pageIds);return Object.freeze(d);
 }
 function clones<T>(x:T):T{return structuredClone(x);}
 function validPatch(n:SceneNode,doc:DesignDocument):void {
   // Validate the changed node in a tiny isolated graph: hot pointer updates stay O(1).
   const p=createNode('page',{id:'validation-page',name:'Validation',children:n.type==='page'?[]:[n.id]});
-  const isolated={...n,parentId:n.type==='page'?null:p.id,children:[]};
-  validateDocument({schemaVersion:4,id:'validation-document',name:'Validation',colorSpace:'srgb',pageIds:n.type==='page'?[n.id]:[p.id],nodes:n.type==='page'?{[n.id]:isolated}:{[p.id]:p,[n.id]:isolated},assets:n.assetId?{[n.assetId]:doc.assets[n.assetId]}:{}});
+  validateComponentMetadata(n);const isolated={...detachMetadata(n),parentId:n.type==='page'?null:p.id,children:[]};
+  validateDocument({schemaVersion:5,id:'validation-document',name:'Validation',colorSpace:'srgb',pageIds:n.type==='page'?[n.id]:[p.id],nodes:n.type==='page'?{[n.id]:isolated}:{[p.id]:p,[n.id]:isolated},assets:n.assetId?{[n.assetId]:doc.assets[n.assetId]}:{}});
 }
 function validPoint(point:Point):void {if(!point||![point.x,point.y].every(Number.isFinite))throw new Error('Invalid point');}
 function validMatrix(matrix:Matrix):void {if(!Array.isArray(matrix)||matrix.length!==6||!matrix.every(Number.isFinite))throw new Error('Invalid transform');invert(matrix);}
@@ -80,7 +81,16 @@ export class Editor {
   private setDocument(d:DesignDocument):void{this._document=freezeDocument(d);this.documentRevision++;this.setView(this.pageId,this.selection);}
   private change(label:string,fn:(doc:DesignDocument)=>DesignDocument,after?:()=>void):void {
     const own=!this.transaction;if(own)this.beginTransaction(label);
-    try{const raw=fn(this._document),result=raw===this._document?raw:reflowLayout(this._document,raw),changed=result!==this._document;if(changed)this.setDocument(result);after?.();if(changed||after)this.emit();if(own)this.commitTransaction();}
+    try{const before=this._document,raw=fn(before);let result=raw;
+      if(raw!==before){
+        if(hasDesignSystem(before)||hasDesignSystem(raw)){
+          const explicit=captureInstanceOverrides(before,raw),bound=resolveDesignBindings(explicit),laidOut=reflowLayout(before,bound);
+          const synced=synchronizeComponents(before,laidOut,newId);
+          result=reflowLayout(laidOut,resolveDesignBindings(synced));
+          validateDocument(result);
+        }else result=reflowLayout(before,raw);
+      }
+      const changed=result!==before;if(changed)this.setDocument(result);after?.();if(changed||after)this.emit();if(own)this.commitTransaction();}
     catch(e){if(own)this.cancelTransaction();throw e;}
   }
   beginTransaction(label='Edit'):void {
@@ -90,11 +100,11 @@ export class Editor {
   commitTransaction():void {
     const tx=this.transaction;if(!tx)return;this.pruneDocumentAssets();this.transaction=null;
     if(tx.before!==this._document){
-      const entry:HistoryEntry={label:tx.label,nodes:diff(tx.before.nodes,this._document.nodes),assets:diff(tx.before.assets,this._document.assets),before:{name:tx.before.name,pageIds:tx.before.pageIds},after:{name:this._document.name,pageIds:this._document.pageIds},beforeView:{pageId:tx.pageId,selection:[...tx.selection]},afterView:{pageId:this.pageId,selection:[...this.selection]},fromState:tx.state,toState:this.nextState++,bytes:0};
+      const entry:HistoryEntry={label:tx.label,nodes:diff(tx.before.nodes,this._document.nodes),assets:diff(tx.before.assets,this._document.assets),before:{name:tx.before.name,pageIds:tx.before.pageIds,...(tx.before.designSystem?{designSystem:tx.before.designSystem}:{})},after:{name:this._document.name,pageIds:this._document.pageIds,...(this._document.designSystem?{designSystem:this._document.designSystem}:{})},beforeView:{pageId:tx.pageId,selection:[...tx.selection]},afterView:{pageId:this.pageId,selection:[...this.selection]},fromState:tx.state,toState:this.nextState++,bytes:0};
       // Comparing actual values removes a drag that returns to its starting point.
       entry.nodes=entry.nodes.filter(c=>JSON.stringify(c.before)!==JSON.stringify(c.after));
       entry.assets=entry.assets.filter(c=>JSON.stringify(c.before)!==JSON.stringify(c.after));
-      const metaChanged=entry.before.name!==entry.after.name||JSON.stringify(entry.before.pageIds)!==JSON.stringify(entry.after.pageIds);
+      const metaChanged=entry.before.name!==entry.after.name||JSON.stringify(entry.before.pageIds)!==JSON.stringify(entry.after.pageIds)||JSON.stringify(entry.before.designSystem)!==JSON.stringify(entry.after.designSystem);
       if(entry.nodes.length||entry.assets.length||metaChanged){entry.bytes=new TextEncoder().encode(JSON.stringify(entry)).byteLength;this.usedBytes-=this.redoStack.reduce((sum,e)=>sum+e.bytes,0);this.redoStack=[];this.undoStack.push(entry);this.state=entry.toState;this.usedBytes+=entry.bytes;while(this.usedBytes>this.historyBudget&&this.undoStack.length>0){this.usedBytes-=this.undoStack.shift()!.bytes;}}
     }
     this.collectAssets();this.emit();
@@ -107,7 +117,7 @@ export class Editor {
     const nodes={...this._document.nodes},assets={...this._document.assets};
     for(const c of entry.nodes){const n=c[direction];if(n)nodes[c.id]=n;else delete nodes[c.id];}
     for(const c of entry.assets){const a=c[direction];if(a)assets[c.id]=a;else delete assets[c.id];}
-    this.setDocument({...this._document,...entry[direction],nodes,assets});const view=direction==='before'?entry.beforeView:entry.afterView;this.setView(view.pageId,view.selection);this.state=direction==='before'?entry.fromState:entry.toState;this.emit();
+    const restored={...this._document,...entry[direction],nodes,assets};if(!entry[direction].designSystem)delete restored.designSystem;this.setDocument(restored);const view=direction==='before'?entry.beforeView:entry.afterView;this.setView(view.pageId,view.selection);this.state=direction==='before'?entry.fromState:entry.toState;this.emit();
   }
   undo():void{if(this.transaction)this.cancelTransaction();const e=this.undoStack.pop();if(!e)return;this.redoStack.push(e);this.applyHistory(e,'before');}
   redo():void{if(this.transaction)this.cancelTransaction();const e=this.redoStack.pop();if(!e)return;this.undoStack.push(e);this.applyHistory(e,'after');}
@@ -148,7 +158,7 @@ export class Editor {
     const page=this.page(id),all=descendants(this._document,id);this.assertNodeCapacity(all.length);
     if(this._document.pageIds.length>=10000)throw new Error('Document exceeds the current page budget');
     const mapping=new Map(all.map(old=>[old,newId()])),copyId=mapping.get(id)!,nodes={...this._document.nodes};
-    for(const old of all){const source=this._document.nodes[old],copy=clones(source);copy.id=mapping.get(old)!;copy.parentId=source.parentId?mapping.get(source.parentId)!:null;copy.children=source.children.map(child=>mapping.get(child)!);
+    for(const old of all){const source=this._document.nodes[old],copy=clones(source);delete copy.component;copy.id=mapping.get(old)!;copy.parentId=source.parentId?mapping.get(source.parentId)!:null;copy.children=source.children.map(child=>mapping.get(child)!);
       if(old===id){copy.name=`${page.name.slice(0,1019)} copy`;copy.guides=(page.guides??[]).map(guide=>({...guide,id:newId()}));}nodes[copy.id]=copy;}
     const pageIds=[...this._document.pageIds];pageIds.splice(pageIds.indexOf(id)+1,0,copyId);
     const next={...this._document,pageIds,nodes};validateDocument(next);
@@ -196,11 +206,16 @@ export class Editor {
   }
   update(id:string,patch:Partial<SceneNode>):void {
     const node=this._document.nodes[id];if(!node)throw new Error('Unknown node');
-    for(const key of ['id','type','parentId','children'])if(Object.hasOwn(patch,key))throw new Error(`Use structural commands to change ${key}`);
+    for(const key of ['id','type','parentId','children','component','instanceOf','componentLink','bindings'])if(Object.hasOwn(patch,key))throw new Error(`Use structural commands to change ${key}`);
     const selfUnlock=Object.keys(patch).length===1&&patch.locked===false;
     if(effectiveState(this._document,id).locked&&!selfUnlock)throw new Error('Object is locked');
     if(node.parentId&&effectiveState(this._document,node.parentId).locked)throw new Error('Parent is locked');
     const next={...node,...clones(patch)};
+    if(node.bindings){
+      const bindings={...node.bindings};for(const field of ['fill','stroke','opacity','strokeWidth','cornerRadius'] as const)if(Object.hasOwn(patch,field)||(field==='fill'&&Object.hasOwn(patch,'fillGradient')))delete bindings[field];
+      if(['fontFamily','fontSize','characterStyle','paragraphFormat'].some(k=>Object.hasOwn(patch,k)))delete bindings.textStyle;
+      if(Object.keys(bindings).length)next.bindings=bindings;else delete next.bindings;
+    }
     if(node.layoutItem&&!Object.hasOwn(patch,'layoutItem')){
       const item={...node.layoutItem};
       if(patch.width!==undefined&&patch.width!==node.width)item.width='fixed';
@@ -237,6 +252,94 @@ export class Editor {
     if(equalArray(children,parent.children))return;
     this.change('Reorder automatic layout',doc=>({...doc,nodes:{...doc.nodes,[parent.id]:{...parent,children}}}));
   }
+  /** Main components are ordinary editable frames. Adjacent siblings can be
+   * wrapped without changing their local/world geometry or paint order. */
+  createComponent():string{
+    const d=this._document,ids=this.inSceneOrder(this.editableRoots());
+    if(!ids.length)throw Error('Select a frame or adjacent layers');
+    for(const id of ids)if(instanceRoot(d.nodes,id)||componentRoot(d.nodes,id)||descendants(d,id).some(k=>d.nodes[k].component||d.nodes[k].instanceOf))throw Error('Nested components or instances are unsupported');
+    const parentId=d.nodes[ids[0]].parentId!,parent=d.nodes[parentId],first=parent.children.indexOf(ids[0]);
+    if(ids.some((id,i)=>d.nodes[id].parentId!==parentId||parent.children[first+i]!==id))throw Error('Select adjacent siblings in one container');
+    if(ids.length===1&&d.nodes[ids[0]].type==='frame'){
+      const id=ids[0],node={...d.nodes[id],component:{}};this.change('Create main component',doc=>({...doc,nodes:{...doc.nodes,[id]:node}}));return id;
+    }
+    this.assertNodeCapacity(1);for(const id of ids)this.assertPlacement(parentId,id,1);
+    const b=unionBounds(ids.map(id=>layoutBox(d.nodes,id))),frame=createNode('frame',{name:'Component',parentId,children:ids,width:Math.max(1,b.width),height:Math.max(1,b.height),transform:[1,0,0,1,b.x,b.y],fill:'transparent',clip:false,component:{}});
+    validPatch(frame,d);const nodes={...d.nodes,[frame.id]:frame};for(const id of ids)nodes[id]={...nodes[id],parentId:frame.id,transform:multiply([1,0,0,1,-b.x,-b.y],nodes[id].transform)};
+    const children=[...parent.children];children.splice(first,ids.length,frame.id);nodes[parentId]={...parent,children};
+    this.change('Create main component',()=>({...d,nodes}),()=>this.setView(this.pageId,[frame.id]));return frame.id;
+  }
+  setComponentVariant(id:string,variantSet:string,variantName:string):void{
+    const d=this._document,n=d.nodes[id];if(!n?.component||!this.editableRoots([id]).includes(id))throw Error('Select a main component');
+    const component:ComponentDefinition=variantSet.trim()||variantName.trim()?{variantSet:variantSet.trim(),variantName:variantName.trim()}:{};
+    const next={...n,component};validateComponentMetadata(next);
+    this.change('Set component variant',doc=>({...doc,nodes:{...doc.nodes,[id]:next}}));
+  }
+  createInstance(masterId:string,options:{parentId?:string;at?:Point}={}):string{
+    const d=this._document,source=d.nodes[masterId],parentId=options.parentId??this.pageId,parent=d.nodes[parentId];
+    if(!source?.component)throw Error('Select a main component');
+    if(!parent||!['page','frame','group'].includes(parent.type)||effectiveState(d,parentId).locked||!effectiveState(d,parentId).visible||componentRoot(d.nodes,parentId)||instanceRoot(d.nodes,parentId))throw Error('Instances require an ordinary editable container');
+    const ids=descendants(d,masterId);this.assertNodeCapacity(ids.length);this.assertPlacement(parentId,masterId);
+    if(options.at)validPoint(options.at);
+    const b=nodeBounds(d,masterId),x=options.at?options.at.x-b.x-b.width/2:20,y=options.at?options.at.y-b.y-b.height/2:20;
+    const id=newId(),transform=multiply(invert(worldMatrix(d,parentId)),multiply([1,0,0,1,x,y],worldMatrix(d,masterId)));
+    const node={...detachMetadata(clones(source),true),id,parentId,children:[],transform,visible:true,locked:false,instanceOf:masterId,componentLink:{sourceId:masterId,overrides:[]}};
+    this.change('Insert component instance',doc=>({...doc,nodes:{...doc.nodes,[parentId]:{...parent,children:[...parent.children,id]},[id]:node}}),()=>this.setView(this.rootPage(id)!,[id]));return id;
+  }
+  switchInstanceVariant(id:string,masterId:string):void{
+    const d=this._document,n=d.nodes[id],old=d.nodes[n?.instanceOf??''],target=d.nodes[masterId];
+    if(!n?.instanceOf||!this.editableRoots([id]).includes(id)||!old?.component?.variantSet||target?.component?.variantSet!==old.component.variantSet)throw Error('Select a variant from the same component set');
+    if(n.instanceOf===masterId)return;
+    const next={...n,instanceOf:masterId,componentLink:{sourceId:masterId,overrides:[...n.componentLink!.overrides]}};
+    this.change('Switch component variant',doc=>({...doc,nodes:{...doc.nodes,[id]:next}}));
+  }
+  resetInstanceOverrides(id:string,group?:OverrideGroup):void{
+    const d=this._document,n=d.nodes[id];if(!n?.componentLink||!this.editableRoots([id]).includes(id))throw Error('Select an instance layer');
+    if(group&&!overrideGroups.includes(group))throw Error('Unknown override group');
+    const ids=group?[id]:n.instanceOf?descendants(d,id):[id],nodes={...d.nodes};let changed=false;
+    for(const key of ids){const c=nodes[key],link=c.componentLink;if(!link?.overrides.length)continue;
+      const overrides=group?link.overrides.filter(g=>g!==group):[];if(overrides.length!==link.overrides.length){nodes[key]={...c,componentLink:{...link,overrides}};changed=true;}}
+    if(changed)this.change('Reset instance overrides',()=>({...d,nodes}));
+  }
+  detachInstance(id:string):void{
+    const d=this._document,root=instanceRoot(d.nodes,id);if(!root||!this.editableRoots([root.id]).includes(root.id))throw Error('Select an editable instance');
+    const nodes={...d.nodes};for(const key of descendants(d,root.id))nodes[key]=detachMetadata(nodes[key],true);
+    this.change('Detach instance',()=>({...d,nodes}),()=>this.setView(this.pageId,[root.id]));
+  }
+  removeMainComponent(id:string):void{
+    const d=this._document,n=d.nodes[id];if(!n?.component||!this.editableRoots([id]).includes(id))throw Error('Select a main component');
+    const next={...n};delete next.component;this.change('Remove main component',doc=>({...doc,nodes:{...doc.nodes,[id]:next}}));
+  }
+  private changeLibrary(label:string,fn:(library:DesignSystem)=>DesignSystem):void{
+    const d=this._document,library=fn(clones(d.designSystem??emptyDesignSystem()));validateLibrary(library);
+    this.change(label,doc=>({...doc,designSystem:library}));
+  }
+  createVariable(name:string,kind:'color'|'number',value:string|number):string{
+    const id=newId(),variable={id,name:name.trim(),kind,value} as DesignVariable;
+    this.changeLibrary('Create design variable',lib=>({...lib,variables:{...lib.variables,[id]:variable}}));return id;
+  }
+  updateVariable(id:string,patch:{name?:string;value?:string|number}):void{
+    this.changeLibrary('Update design variable',lib=>{const old=lib.variables[id];if(!old)throw Error('Unknown variable');return {...lib,variables:{...lib.variables,[id]:{...old,...patch} as DesignVariable}};});
+  }
+  createTextStyle(name:string,nodeId:string):string{
+    const n=this._document.nodes[nodeId];if(n?.type!=='text')throw Error('Select a text layer');
+    const id=newId(),characterStyle={...n.characterStyle};delete characterStyle.color;
+    const style:SharedTextStyle={id,name:name.trim(),fontFamily:n.fontFamily??'Noto Sans',fontSize:n.fontSize??24,characterStyle,paragraphFormat:n.paragraphFormat??{}};
+    this.changeLibrary('Create text style',lib=>({...lib,textStyles:{...lib.textStyles,[id]:style}}));return id;
+  }
+  updateTextStyle(id:string,patch:Partial<Omit<SharedTextStyle,'id'>>):void{
+    this.changeLibrary('Update text style',lib=>{const old=lib.textStyles[id];if(!old)throw Error('Unknown text style');return {...lib,textStyles:{...lib.textStyles,[id]:{...old,...clones(patch),id}}};});
+  }
+  removeLibraryEntry(id:string,kind:'variable'|'textStyle'):void{
+    this.changeLibrary('Remove library entry',lib=>{if(kind==='variable'){if(!lib.variables[id])throw Error('Unknown variable');delete lib.variables[id];}else{if(!lib.textStyles[id])throw Error('Unknown text style');delete lib.textStyles[id];}return lib;});
+  }
+  bindStyle(id:string,field:BindingField,entryId:string|null):void{
+    const d=this._document,n=d.nodes[id];if(!n||!this.editableRoots([id]).includes(id))throw Error('Select an editable layer');
+    const bindings={...n.bindings};if(entryId){bindingPatch(n,field,entryId,d.designSystem??emptyDesignSystem());bindings[field]=entryId;}else delete bindings[field];
+    const next={...n};if(Object.keys(bindings).length)next.bindings=bindings;else delete next.bindings;
+    if(JSON.stringify(next)===JSON.stringify(n))return;
+    this.change('Change style binding',doc=>({...doc,nodes:{...doc.nodes,[id]:next}}));
+  }
   styleText(id:string,start:number,end:number,style:CharacterStyle):void {
     const n=this._document.nodes[id];if(!n||n.type!=='text')throw Error('Select a text layer');
     if(start===end){this.update(id,{characterStyle:{...n.characterStyle,...style}});return;}
@@ -246,7 +349,7 @@ export class Editor {
   convertToPath(id:string):void {
     const n=this._document.nodes[id];if(!n||!this.editableRoots([id]).includes(id)||!pathKinds.has(n.type))throw Error('Select an editable vector shape');
     if(n.type==='path')return;
-    const next={...n,...pathPatch(editableContours(n),n.transform),type:'path' as const};delete next.cornerRadius;validPatch(next,this._document);
+    const next={...n,...pathPatch(editableContours(n),n.transform),type:'path' as const};delete next.cornerRadius;if(next.bindings?.cornerRadius){next.bindings={...next.bindings};delete next.bindings.cornerRadius;if(!Object.keys(next.bindings).length)delete next.bindings;}validPatch(next,this._document);
     this.change('Convert to path',d=>({...d,nodes:{...d.nodes,[id]:next}}));
   }
   editPath(id:string,contours:Contour[],basis?:Matrix):void {
@@ -347,7 +450,7 @@ export class Editor {
   duplicateSelection(offset:Point={x:20,y:20}):string[]{
     validPoint(offset);const selected=this.editableRoots(),created:string[]=[];if(!selected.length)return created;this.assertNodeCapacity(selected.reduce((sum,id)=>sum+descendants(this._document,id).length,0));
     this.change('Duplicate objects',d=>{const nodes={...d.nodes};for(const id of selected){const original=d.nodes[id],ids=descendants(d,id),mapping=new Map(ids.map(old=>[old,newId()]));
-      for(const oldId of ids){const source=d.nodes[oldId],copy=clones(source);copy.id=mapping.get(oldId)!;copy.parentId=mapping.get(source.parentId!)??source.parentId;copy.children=source.children.map(child=>mapping.get(child)!);if(oldId===id){copy.name=`${copy.name.slice(0,1019)} copy`;const parentWorld=worldMatrix(d,original.parentId!);copy.transform=multiply(invert(parentWorld),multiply([1,0,0,1,offset.x,offset.y],worldMatrix(d,id)));validPatch(copy,d);}nodes[copy.id]=copy;}
+      for(const oldId of ids){const source=d.nodes[oldId],copy=clones(source);delete copy.component;copy.id=mapping.get(oldId)!;copy.parentId=mapping.get(source.parentId!)??source.parentId;copy.children=source.children.map(child=>mapping.get(child)!);if(oldId===id){copy.name=`${copy.name.slice(0,1019)} copy`;const parentWorld=worldMatrix(d,original.parentId!);copy.transform=multiply(invert(parentWorld),multiply([1,0,0,1,offset.x,offset.y],worldMatrix(d,id)));validPatch(copy,d);}nodes[copy.id]=copy;}
       const copyId=mapping.get(id)!;created.push(copyId);const parent=nodes[original.parentId!],children=[...parent.children];children.splice(children.indexOf(id)+1,0,copyId);nodes[parent.id]={...parent,children};
     }return {...d,nodes};},()=>this.setView(this.pageId,created));return created;
   }
@@ -382,7 +485,7 @@ export class Editor {
     const document=createDocument(this._document.name),page=document.nodes[document.pageIds[0]],assets:AssetStore=new Map();
     page.children=[...ids];const roots=new Set(ids),used=new Set<string>();
     for(const root of ids)for(const id of descendants(this._document,root)){
-      const node=clones(this._document.nodes[id]);if(roots.has(id)){node.parentId=page.id;node.transform=worldMatrix(this._document,id);}document.nodes[id]=node;if(node.assetId)used.add(node.assetId);
+      const node=detachMetadata(clones(this._document.nodes[id]));if(roots.has(id)){node.parentId=page.id;node.transform=worldMatrix(this._document,id);}document.nodes[id]=node;if(node.assetId)used.add(node.assetId);
     }
     for(const id of used){const descriptor=this._document.assets[id],bytes=this.assets.get(id);if(!descriptor||!bytes)throw new Error('Missing image bytes');document.assets[id]=clones(descriptor);assets.set(id,bytes.slice());}
     validateDocument(document);return {document,assets};
@@ -420,7 +523,7 @@ export class Editor {
     const mapping=new Map(sourceIds.map(id=>[id,newId()])),roots=new Set(rootIds),nodes={...this._document.nodes},bounds=unionBounds(rootIds.map(id=>nodeBounds(source,id)));
     const x=(at?at.x-bounds.x-bounds.width/2:0)+offset.x,y=(at?at.y-bounds.y-bounds.height/2:0)+offset.y;
     const translation:Matrix=[1,0,0,1,x,y],parentInverse=invert(worldMatrix(this._document,parentId));
-    for(const id of sourceIds){const node=clones(source.nodes[id]);node.id=mapping.get(id)!;node.children=node.children.map(child=>mapping.get(child)!);node.parentId=roots.has(id)?parentId:mapping.get(node.parentId!)!;
+    for(const id of sourceIds){const node=detachMetadata(clones(source.nodes[id]));node.id=mapping.get(id)!;node.children=node.children.map(child=>mapping.get(child)!);node.parentId=roots.has(id)?parentId:mapping.get(node.parentId!)!;
       if(roots.has(id))node.transform=multiply(parentInverse,multiply(translation,worldMatrix(source,id)));if(node.assetId)node.assetId=assetIds.get(node.assetId)!;nodes[node.id]=node;
     }
     const created=rootIds.map(id=>mapping.get(id)!);nodes[parentId]={...parent,children:[...parent.children,...created]};

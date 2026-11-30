@@ -8,9 +8,18 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 共用的文档、命令和渲染基础上加入日常矢量排版与组织能力，核心编辑无需账号、服务端
 或运行时 CDN。
 
-> **M4 预览版 · 0.5.0-alpha.1。** 详见 [M4 验收记录](docs/milestones/M4_ACCEPTANCE.md)。
-> [M3](docs/milestones/M3_ACCEPTANCE.md)、[M2](docs/milestones/M2_ACCEPTANCE.md)、
-> [M1](docs/milestones/M1_ACCEPTANCE.md) 与 [M0](docs/milestones/M0_ACCEPTANCE.md) 保留历史证据。
+> **M5 预览版 · 0.6.0-alpha.1。** 详见 [M5 验收记录](docs/milestones/M5_ACCEPTANCE.md)。
+> [M4](docs/milestones/M4_ACCEPTANCE.md)、[M3](docs/milestones/M3_ACCEPTANCE.md)、
+> [M2](docs/milestones/M2_ACCEPTANCE.md)、[M1](docs/milestones/M1_ACCEPTANCE.md)
+> 与 [M0](docs/milestones/M0_ACCEPTANCE.md) 保留历史证据。
+
+## M5 新增能力
+
+- 可编辑主组件和关联实例，源组件属性及图层结构自动同步。
+- 实例局部属性覆盖、单项/全部重置、解除关联及命名变体切换。
+- 可搜索的文档设计库，颜色变量、数值变量和共享文字样式。
+- 属性绑定及跨页面更新，整次同步进入撤销历史。
+- 文档结构 5，从结构 1–4 严格迁移；剪贴板/SVG 传输已解析的图形。
 
 ## M4 新增能力
 
@@ -123,7 +132,7 @@ TypeScript 编辑器是唯一文档数据源；Vue 负责界面，Rust 负责原
 
 ## 后续阶段
 
-M3 加入富文本、渐变与 SVG 交换。M4 已加入自动布局、组件、
+M3 加入富文本、渐变与 SVG 交换。M4 已加入自动布局，M5 已加入文档组件及设计系统、组件、
 原型、专业位图处理、格式兼容、游戏资源、插件/MCP 和多人协作。
 PSD、CMYK/高色深以及实时协作仍属于后续阶段。
 

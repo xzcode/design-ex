@@ -146,3 +146,15 @@ vertical anchor rules). Validate known fields, finite values and min/max orderin
 Resolved dimensions/transforms are stored with layout metadata so reopening and
 undo restore exact geometry. Older readers reject schema 4. SVG exports the resolved
 geometry, not the live layout policy.
+
+## M5 document schema 5
+
+The ZIP container remains version 1. Validate schemas 1–4 before migration.
+Optional document designSystem contains variables and textStyles maps. Main
+component frames have component metadata; instance roots have instanceOf and
+all materialized instance nodes have componentLink with sourceId and override
+groups. Bindings link supported properties to local catalog entries. Validate
+source topology, uniqueness, dependency references, binding kinds and resolved
+values. Store the actual renderable geometry and resolved style values, so undo
+and reopen preserve exact snapshots. Earlier readers reject schema 5. Clipboard
+fragments and SVG contain detached resolved artwork, not library references.
