@@ -45,7 +45,7 @@ test('real non-destructive adjustment preview, apply/cancel, curve, filters, sav
  await page.getByTestId('effects-apply-bottom').click();
  let s=await state(page),fx=s.doc.nodes[id].imageEffects;expect(fx.curve).toHaveLength(3);expect(fx.curve[1].y).toBe(.75);expect(fx.blur).toBe(1.5);expect(fx.sharpen).toBe(40);expect(fx.levels.black).toBe(20);expect(s.doc.nodes[id].raster).toEqual(source);
  await page.getByTestId('undo').click();expect((await state(page)).doc).toEqual(applied);await page.getByTestId('redo').click();
- s=await state(page);const dl=page.waitForEvent('download');await page.getByTestId('save').click();const file=await dl,bytes=await readFile((await file.path())!),saved=JSON.parse(strFromU8(unzipSync(bytes)['document.json']));expect(saved.schemaVersion).toBe(9);expect(saved.nodes[id].imageEffects).toEqual(s.doc.nodes[id].imageEffects);
+ s=await state(page);const dl=page.waitForEvent('download');await page.getByTestId('save').click();const file=await dl,bytes=await readFile((await file.path())!),saved=JSON.parse(strFromU8(unzipSync(bytes)['document.json']));expect(saved.schemaVersion).toBe(10);expect(saved.nodes[id].imageEffects).toEqual(s.doc.nodes[id].imageEffects);
  await page.getByTestId('document-file-input').setInputFiles({name:'adjustments.exdesign',mimeType:'application/octet-stream',buffer:bytes});await expect.poll(async()=>(await state(page)).doc).toEqual(saved);
  // SVG must include processed image samples rather than the source tiles.
  const result=await page.evaluate(async({root,id})=>{

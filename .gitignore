@@ -13,5 +13,6 @@ benchmarks/results/
 apps/desktop/src-tauri/gen/
 apps/desktop/public/fonts/
 apps/desktop/public/wasm/
+apps/desktop/public/pdfjs/
 __pycache__/
 *.pyc

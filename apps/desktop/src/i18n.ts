@@ -10,6 +10,7 @@ import { m7Messages } from './m7-locales';
 import { m8Messages } from './m8-locales';
 import { m9Messages } from './m9-locales';
 import { m9PhotoMessages } from './m9-photo-locales';
+import { m10Messages } from './m10-locales';
 export const languageOptions = [
  ['system','System'],['en','English'],['zh-CN','简体中文'],['zh-TW','繁體中文'],['ja','日本語'],['ko','한국어'],['de','Deutsch'],['fr','Français'],['es','Español'],['pt-BR','Português'],['ru','Русский'],['ms','Bahasa Melayu'],['id','Bahasa Indonesia'],['ar','العربية']
 ] as const;
@@ -126,6 +127,8 @@ for(const [code,extra] of Object.entries(m7Messages)){Object.assign(messages[cod
 for(const [code,extra] of Object.entries(m9PhotoMessages))Object.assign(messages[code]??={},extra);
 for(const [code,extra] of Object.entries(m9Messages))Object.assign(messages[code]??={},extra);
 for(const [code,extra] of Object.entries(m8Messages)){Object.assign(messages[code]??={},extra);messages[code].preview=messages[code].preview.replace("M7","M9");}
+for(const [code,extra] of Object.entries(m10Messages))Object.assign(messages[code]??={},extra);
+for(const value of Object.values(messages))value.preview=value.preview.replace('M9','M10');
 export { messages as localeMessages };
 export function resolveLocale(value:string){
  const code=value==='system'?(navigator.language||'en'):value;

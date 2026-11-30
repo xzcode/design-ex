@@ -59,7 +59,7 @@ describe('M7 sparse raster authority',()=>{
  it('rejects stale commits and invalid raster metadata; keeps strict schema 6 compatibility',async()=>{
   const e=new Editor(),id=e.createRasterLayer(32,32),d=e.rasterDraft(id),rev=e.documentRevision;d.stroke({x:1,y:1},{x:1,y:1},brush);e.renameDocument('changed');
   await expect(e.commitRasterDraft(id,d,rev)).rejects.toThrow(/changed/);expect(e.document.nodes[id].raster!.tiles).toEqual({});
-  const old={...createDocument(),schemaVersion:6};expect(migrateDocument(old).schemaVersion).toBe(9);
+  const old={...createDocument(),schemaVersion:6};expect(migrateDocument(old).schemaVersion).toBe(10);
   const invalid=structuredClone(e.document);invalid.nodes[id].raster!.tiles['2,0']='missing';expect(()=>validateDocument(invalid)).toThrow(/tile/);
   const unsupported={...structuredClone(e.document),schemaVersion:6};expect(()=>migrateDocument(unsupported)).toThrow(/Unsupported node field/);
  });

@@ -11,11 +11,35 @@ Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
 to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M9 preview · 0.10.0-alpha.1.** See [M9 acceptance](docs/milestones/M9_ACCEPTANCE.md).
-> Earlier [M8](docs/milestones/M8_ACCEPTANCE.md) evidence is also available.
+> **M10 preview · 0.11.0-alpha.1.** See [M10 acceptance](docs/milestones/M10_ACCEPTANCE.md) and the [interchange capability matrix](docs/specifications/INTERCHANGE.md).
+> Earlier [M9](docs/milestones/M9_ACCEPTANCE.md) and [M8](docs/milestones/M8_ACCEPTANCE.md) evidence is also available.
 > Earlier [M7](docs/milestones/M7_ACCEPTANCE.md), [M6](docs/milestones/M6_ACCEPTANCE.md), [M5](docs/milestones/M5_ACCEPTANCE.md), [M4](docs/milestones/M4_ACCEPTANCE.md), [M3](docs/milestones/M3_ACCEPTANCE.md),
 > [M2](docs/milestones/M2_ACCEPTANCE.md), [M1](docs/milestones/M1_ACCEPTANCE.md)
 > and [M0](docs/milestones/M0_ACCEPTANCE.md) evidence remains available.
+
+## What M10 adds
+
+- PSD v1 RGB8 and OpenRaster import/export with editable pixel layers, names,
+  position, visibility, opacity, supported blends and explicit conversion reports.
+  PSD imports preserve supported groups; complex Photoshop appearances use the
+  file's saved composite when available. Exports rasterize vector/photo effects.
+- PDF page-range import at a chosen resolution and single/multi-page image PDF
+  export, with stable physical page sizes. PDF text and vectors become pixels.
+  PDF.js workers, fonts, character maps, color profiles and image decoders are bundled.
+- sRGB working/export colors, bounded ICC v2/v4 RGB matrix/TRC conversion,
+  Display P3/Adobe RGB interpretation for untagged PSD/ORA pixels, source-profile
+  provenance and an explicit opt-in for unsupported profile assumptions.
+- Isolated group/frame compositing across native documents, components and SVG;
+  schema 10 strictly migrates schemas 1–9, preserving existing M9 photo stacks.
+- Native bounded file dialogs/atomic exports; imports open a new unsaved document
+  and preserve the source file. PSD/ORA/PDF are exchange formats; save EXDESIGN
+  to keep the complete editable Design EX document.
+
+See the [M10 contract](docs/milestones/M10_PLAN.md) for format and color limits.
+The supplied GIMP-generated fixtures exercise real application interchange;
+Adobe Photoshop application runtime compatibility is a separate validation gate.
+CMYK/high-bit-depth editing, print soft proofing, editable PDF text/vector objects
+and preservation of Photoshop smart-object/adjustment internals are outside M10.
 
 ## What M9 adds
 
@@ -29,7 +53,7 @@ account, server or runtime CDN.
   opacity mixing, and schema 9 strict migration of schemas 1–8.
 - Photo layers are scoped to the owning raster object. Original encoded-file
   retention, vector/nested smart documents, global backdrop adjustments,
-  automatic content-aware filling and PSD interoperability are not implied.
+  automatic content-aware filling and Photoshop smart-object compatibility are not implied.
 
 ## What M8 adds
 
@@ -148,7 +172,7 @@ The screenshot is the running editor with editable objects, not a design mockup.
 
 ## Run
 
-Use Node 24 (minimum 22.12), the pnpm version pinned in `package.json`, and Rust
+Use Node 24 (minimum 22.13), the pnpm version pinned in `package.json`, and Rust
 stable >=1.90 for desktop work. Install the
 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
 
@@ -204,7 +228,7 @@ through native IPC.
 ## Scope and next steps
 
 M2 delivered pen/node editing and boolean operations; M3 adds rich typography,
-gradients and SVG interchange. M4 adds responsive layout and M5 adds document-local design systems. M6 adds prototypes; M7–M9 add professional raster and photo editing. Later
+gradients and SVG interchange. M4 adds responsive layout and M5 adds document-local design systems. M6 adds prototypes; M7–M9 add professional raster and photo editing; M10 adds bounded format interchange and color profiles. Later
 milestones add interchange, game-asset workflows, plugins/MCP and collaboration. PSD support,
 CMYK/high-bit-depth editing and real-time collaboration remain future work.
 

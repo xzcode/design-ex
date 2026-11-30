@@ -224,3 +224,30 @@ ordered adjustments, then mask, followed by scene opacity/blend. No preview,
 sample point or active tool is serialized. Earlier schemas 1–8 are validated
 under their own field rules before migration to 9. Schema 8 rejects photo
 metadata; older applications reject schema 9 rather than dropping sublayers.
+## Schema 10: color provenance and isolation (M10)
+
+The ZIP container remains version 1. Current saves use document schema 10.
+Schemas 1–9 are first validated using their original field rules, then migrated
+without changing node geometry, photo stacks, assets or pixel bytes. Earlier
+applications reject schema 10 rather than dropping its semantics.
+
+`colorSpace` remains `"srgb"`. Optional `colorSettings` stores
+`workingSpace: "srgb"`, `renderingIntent: "relative-colorimetric"`,
+`untaggedProfile: "srgb" | "display-p3" | "adobe-rgb"`, and optional `source`.
+The source has a name, treatment (`"converted"` or `"assumed-srgb"`) and optional
+original ICC bytes encoded as base64, bounded to 4 MiB. Provenance is inert;
+the renderer never reapplies a source profile to already converted pixels.
+Mixed OpenRaster profiles are disclosed in the conversion report; individual
+profile bytes remain in the original ORA rather than being mislabeled as one
+document profile. Existing 32 MiB document-JSON and archive budgets still apply.
+
+Group/frame nodes may store `isolation: "isolate" | "auto"`. Explicit isolation
+creates an independent compositing surface even at normal blend/full opacity.
+Absent/auto retains historical composition. Removing an isolation boundary that
+would change descendant blending is rejected by the ungroup command. Isolation
+participates in component blend overrides, clipboard, duplication, history,
+recovery and SVG exchange. It is illegal on leaf nodes and in schema 1–9 inputs.
+
+PSD, ORA and PDF are separate external interchange formats, never alternative
+EXDESIGN container encodings. Their editable/lossy capability matrix and input
+limits are specified in [INTERCHANGE.md](INTERCHANGE.md).

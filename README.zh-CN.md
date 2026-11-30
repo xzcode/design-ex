@@ -10,11 +10,21 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 共用的文档、命令和渲染基础上加入日常矢量排版与组织能力，核心编辑无需账号、服务端
 或运行时 CDN。
 
-> **M9 预览版 · 0.10.0-alpha.1。** 详见 [M9 验收记录](docs/milestones/M9_ACCEPTANCE.md)。
-> [M8](docs/milestones/M8_ACCEPTANCE.md) 保留历史验收证据。
+> **M10 预览版 · 0.11.0-alpha.1。** 详见 [M10 验收记录](docs/milestones/M10_ACCEPTANCE.md) 与[格式能力矩阵](docs/specifications/INTERCHANGE.md)。
+> [M9](docs/milestones/M9_ACCEPTANCE.md)、[M8](docs/milestones/M8_ACCEPTANCE.md) 保留历史验收证据。
 > [M7](docs/milestones/M7_ACCEPTANCE.md)、[M6](docs/milestones/M6_ACCEPTANCE.md)、[M5](docs/milestones/M5_ACCEPTANCE.md)、[M4](docs/milestones/M4_ACCEPTANCE.md)、[M3](docs/milestones/M3_ACCEPTANCE.md)、
 > [M2](docs/milestones/M2_ACCEPTANCE.md)、[M1](docs/milestones/M1_ACCEPTANCE.md)
 > 与 [M0](docs/milestones/M0_ACCEPTANCE.md) 保留历史证据。
+
+## M10 新增能力
+
+- PSD v1 RGB8 与 OpenRaster 导入导出：可编辑像素图层、名称、位置、显隐、不透明度、支持的混合模式及转换报告。PSD 导入保留支持的分组；复杂 Photoshop 外观使用文件内保存的合成图。导出时矢量及照片效果会栅格化。
+- PDF 按页码范围和所选分辨率导入，单页/多页图像 PDF 导出，保持物理页面大小。PDF 文字和矢量转为像素；解析器、工作线程、字体、字符映射、色彩配置和图像解码资源均离线打包。
+- sRGB 工作与导出色彩空间，受限 ICC v2/v4 RGB 矩阵/TRC 转换；可将未标记的 PSD/ORA 像素按 Display P3 或 Adobe RGB 解释，保留源配置来源；不支持的配置需要明确选择按 sRGB 解释。
+- 组/画板隔离混合贯穿原生文档、组件与 SVG；文档结构 10 严格迁移 1–9，保留已有照片图层与嵌入源。
+- 原生有界读取、文件对话框和原子导出；外部文件导入为新的未保存文档，源文件不被覆盖。完整编辑结构请保存为 EXDESIGN。
+
+详细范围见 [M10 计划](docs/milestones/M10_PLAN.md)。仓库包含由 GIMP 实际生成的互通样本；Adobe Photoshop 应用实测仍是独立验收项。M10 不包含 CMYK/高位深编辑、印刷软打样、PDF 文字矢量对象编辑，以及 Photoshop 智能对象和调整层内部结构保留。
 
 ## M9 新增能力
 
@@ -22,7 +32,7 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 - 嵌入式可编辑栅格源对象：保留原始像素，可恢复、释放及替换 PNG/JPEG 源图，保留场景变换、蒙版、效果与修复图层。
 - 仿制图章、取样修复画笔与独立稀疏修复图层，从原图及可见修复层合并取样。
 - 统一分块处理与预乘透明度混合，已提交效果支持 PNG、SVG 输出。文档结构 9 严格迁移 1–8。
-- 调整和修复仅作用于所属照片对象；不代表保留原始编码文件、嵌套矢量智能文档、全局背景调整、自动内容识别填充或 PSD 兼容。
+- 调整和修复仅作用于所属照片对象；不代表保留原始编码文件、嵌套矢量智能文档、全局背景调整、自动内容识别填充或 Photoshop 智能对象兼容。
 
 ## M8 新增能力
 
@@ -116,7 +126,7 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 
 ## 开发运行
 
-使用 Node 24（最低 22.12）、`package.json` 固定的 pnpm 版本。桌面开发还需要
+使用 Node 24（最低 22.13）、`package.json` 固定的 pnpm 版本。桌面开发还需要
 Rust stable ≥1.90，以及对应系统的
 [Tauri 依赖](https://v2.tauri.app/start/prerequisites/)。
 
@@ -167,7 +177,7 @@ TypeScript 编辑器是唯一文档数据源；Vue 负责界面，Rust 负责原
 
 ## 后续阶段
 
-M3–M5 加入富文本、SVG、自动布局及设计系统；M6 加入原型；M7–M9 加入专业位图和照片编辑。
+M3–M5 加入富文本、SVG、自动布局及设计系统；M6 加入原型；M7–M9 加入专业位图和照片编辑；M10 加入受限格式互通和色彩配置。
 后续推进格式兼容、游戏资源、插件/MCP 和多人协作。
 PSD、CMYK/高色深以及实时协作仍属于后续阶段。
 

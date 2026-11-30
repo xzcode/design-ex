@@ -109,7 +109,7 @@ export function validateDesignSystem(doc:DesignDocument){
  const resolved=resolveDesignBindings(doc);require(resolved===doc,'Bound values must match the design library');
 }
 const groupKeys:Record<OverrideGroup,(keyof SceneNode)[]>={
- name:['name'],size:['width','height'],transform:['transform'],fill:['fill','fillGradient'],stroke:['stroke','strokeWidth'],opacity:['opacity'],blend:['blendMode'],
+ name:['name'],size:['width','height'],transform:['transform'],fill:['fill','fillGradient'],stroke:['stroke','strokeWidth'],opacity:['opacity'],blend:['blendMode','isolation'],
  content:['text','textRuns'],typography:['fontFamily','fontSize','characterStyle','paragraphFormat'],shape:['pathData','cornerRadius','clip','fillRule'],
  visibility:['visible','locked'],layout:['layout'],placement:['layoutItem','constraints'],asset:['assetId','raster','mask','imageEffects','photo'],
 };

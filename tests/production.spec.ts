@@ -1,4 +1,7 @@
 import { test,expect } from '@playwright/test';
+import { textPdfFixture } from './fixtures/m10-text-pdf';
+import { decodeDocument, decodeTilePNG } from '../packages/file-format/src/index';
+import { readFile } from 'node:fs/promises';
 test('shipped bundle boots offline resources under the native CSP without test hooks',async({page})=>{
  const errors:string[]=[],external:string[]=[];page.on('pageerror',error=>errors.push(error.message));
  page.on('request',request=>{if(!request.url().startsWith('http://127.0.0.1:1422')&&!request.url().startsWith('blob:')&&!request.url().startsWith('data:'))external.push(request.url());});
@@ -8,5 +11,19 @@ test('shipped bundle boots offline resources under the native CSP without test h
  await page.getByTestId('layer-rectangle').click();await page.getByTestId('property-width').fill('280');await page.getByTestId('property-width').press('Tab');
  const download=page.waitForEvent('download');await page.getByTestId('save').click();expect((await download).suggestedFilename()).toMatch(/\.exdesign$/);
  expect(await page.evaluate(()=>(window as any).__DESIGN_EX__)).toBeUndefined();
+ expect(await page.evaluate(()=>(window as any).__cspViolations)).toEqual([]);expect(errors).toEqual([]);expect(external).toEqual([]);
+});
+test('production PDF import renders text using offline resources under native CSP and leaves document actions inert',async({page})=>{
+ const errors:string[]=[],external:string[]=[],requests:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+ page.on('request',r=>{requests.push(r.url());if(!r.url().startsWith('http://127.0.0.1:1422')&&!r.url().startsWith('blob:')&&!r.url().startsWith('data:'))external.push(r.url());});
+ await page.addInitScript(()=>{localStorage.setItem('design-ex.locale','en');Object.assign(window,{__cspViolations:[]});document.addEventListener('securitypolicyviolation',e=>(window as any).__cspViolations.push(e.violatedDirective+': '+e.blockedURI));});
+ await page.goto('/');await expect(page.locator('.canvas-loading')).toBeHidden({timeout:30000});
+ await page.getByTestId('interchange-file-input').setInputFiles({name:'offline-text.pdf',mimeType:'application/pdf',buffer:Buffer.from(textPdfFixture())});
+ await page.getByTestId('confirm-interchange-import').click();await expect(page.getByTestId('conversion-report')).toBeVisible({timeout:30000});await page.getByTestId('close-conversion-report').click();
+ const download=page.waitForEvent('download');await page.getByTestId('save').click();const file=await download,loaded=await decodeDocument(new Uint8Array(await readFile((await file.path())!)));
+ const raster=Object.values(loaded.document.nodes).find(n=>n.raster)!;expect(raster.raster?.pixelWidth).toBe(400);expect(raster.raster?.pixelHeight).toBe(160);
+ let dark=0;for(const id of Object.values(raster.raster!.tiles)){const a=loaded.document.assets[id],p=decodeTilePNG(loaded.assets.get(id)!,a.width,a.height);for(let i=0;i<p.data.length;i+=4)if(p.data[i]<100&&p.data[i+1]<100&&p.data[i+2]<100&&p.data[i+3]>200)dark++;}
+ expect(dark).toBeGreaterThan(300);expect(requests.some(u=>u.includes('/pdfjs/standard_fonts/'))).toBe(true);
+ expect(await page.evaluate(()=>(window as any).__pdfActionExecuted)).toBeUndefined();expect(await page.evaluate(()=>(window as any).__DESIGN_EX__)).toBeUndefined();
  expect(await page.evaluate(()=>(window as any).__cspViolations)).toEqual([]);expect(errors).toEqual([]);expect(external).toEqual([]);
 });

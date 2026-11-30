@@ -43,6 +43,15 @@ export async function importNativeSvg():Promise<OpenedFile|null>{
  const result=await invoke<{path:string;name:string;bytes:number[]}|null>('native_import_svg');
  return result?{...result,bytes:new Uint8Array(result.bytes)}:null;
 }
+export async function importNativeInterchange():Promise<OpenedFile|null>{
+ const result=await invoke<{path:string;name:string;bytes:number[]}|null>('native_import_interchange');
+ return result?{...result,bytes:new Uint8Array(result.bytes)}:null;
+}
+export async function exportInterchangeFile(bytes:Uint8Array,name:string,format:'psd'|'ora'|'pdf'){
+ const suggestedName=(name.replace(/[\\/:*?"<>|]/g,'_')||'Design')+'.'+format;
+ if(native)return invoke<string|null>('native_export_interchange',{bytes:Array.from(bytes),format,suggestedName});
+ downloadBytes(bytes,suggestedName,format==='pdf'?'application/pdf':format==='ora'?'image/openraster':'image/vnd.adobe.photoshop');return suggestedName;
+}
 export async function exportSvgFile(bytes:Uint8Array,name:string){
  const suggestedName=name.replace(/[\\/:*?"<>|]/g,'_')+'.svg';
  if(native)return invoke<string|null>('native_export_svg',{bytes:Array.from(bytes),suggestedName});

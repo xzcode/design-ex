@@ -1,9 +1,33 @@
 # Design EX handoff
 
-Milestone: M9 nondestructive photo editing. Branch: milestone/m9-photo-editing.
-Version: 0.10.0-alpha.1. Date: 2026-11-30.
-See [M9 contract](milestones/M9_PLAN.md) and [M9 acceptance](milestones/M9_ACCEPTANCE.md).
-M8 evidence remains historical; no master merge or public release.
+Milestone: M10 interchange and color. Branch: milestone/m10-interchange-color.
+Version: 0.11.0-alpha.1. Date: 2026-12-01.
+See [M10 contract](milestones/M10_PLAN.md), [capability matrix](specifications/INTERCHANGE.md)
+and [M10 acceptance](milestones/M10_ACCEPTANCE.md). Prior milestone evidence
+remains historical; no master merge or public release.
+
+## M10 contract
+
+Schema 10 adds optional document color settings/provenance and group/frame
+isolation. Working RGB values remain sRGB. Bounded RGB matrix/TRC ICC conversion
+is explicit; source policy is metadata-only and undoable. Imported PSD/ORA/PDF
+files become a new unsaved document only after validation/conversion succeeds
+and the existing unsaved-work choice is resolved. Original paths gain no direct
+save grant. Renderer isolation also survives components and SVG.
+
+Portable PSD/ORA adapters exchange bounded RGBA or PNG layers through typed
+intermediate structures. The desktop adapter builds canonical editable tiles;
+exports use the same renderer and report rasterization/merged fallbacks when
+backdrop semantics cannot survive independent pixel layers. PDF uses bundled
+PDF.js 6.5.438 rendering resources; PDF export writes ICCBased raster pages with
+soft alpha and 96 CSS px/in physical sizing. No PDF scripts or link actions
+are connected to the workbench. PDF text/vector editing, PSD smart internals,
+CMYK/high-bit-depth editing and soft proofing remain outside the matrix.
+
+Main new paths: packages/file-format/src/{psd,openraster,pdf,color-profile}.ts,
+packages/document-model/src/color.ts, apps/desktop/src/{interchange,pdf-exchange}.ts,
+the import/report/color dialogs, tests/m10-*.spec.ts and generated GIMP fixtures.
+New PDF assets are copied by scripts/prepare-assets.mjs; never add a runtime CDN.
 
 ## M9 contract
 
@@ -113,7 +137,7 @@ contract for keyboard behavior, style policy and rejection rules.
 
 ## Architecture
 
-TypeScript owns document schema 9 and all command/history state. Vue presents
+TypeScript owns document schema 10 and all command/history state. Vue presents
 that editor; CanvasKit reads it. Rust manages native dialogs, exact-path grants,
 conflict-aware atomic saves and recovery. The EXDESIGN ZIP container remains
 version 1. Files and clipboard fragments share strict archive/resource validation.
@@ -166,7 +190,7 @@ Core editing needs no account, server or runtime CDN.
 Validate the original document-byte hash before parsing/migrating schema 1.
 Validate the original graph before adding guide defaults and verify every
 original resource before replacing live state. New saves use
-schema 9; M0–M8 reject these documents rather than silently dropping new data. The
+schema 10; M0–M9 reject these documents rather than silently dropping new data. The
 container version stays 1. Transport details are in
 [the file format](specifications/FILE_FORMAT.md) and
 [decision 0004](decisions/0004-m1-guides-and-clipboard.md).
@@ -218,17 +242,18 @@ cargo fmt --all -- --check
 pnpm desktop:dev
 ```
 
-The Desktop build workflow runs on M0/M1/M2/M3/M4/M5/M6/M7/M8/M9 feature-branch pushes or manual dispatch.
+The Desktop build workflow runs on M0/M1/M2/M3/M4/M5/M6/M7/M8/M9/M10 feature-branch pushes or manual dispatch.
 It creates Windows x64 EXE/MSI, macOS ARM64/Intel DMG and Linux x64 DEB/AppImage
 artifacts, plus native Linux and Mac ARM64 evidence. No public release is created.
-MSI numeric version `0.10.0.1` maps to application version `0.10.0-alpha.1`.
+MSI numeric version `0.11.0.1` maps to application version `0.11.0-alpha.1`.
 Keep exact JS/Rust clipboard-manager versions aligned at 2.5.0 and preserve the
 existing Tauri 2.12 framework line; the clipboard capability grants only text read
 and text write.
 
 ## Next phase
 
-M10: interoperability and color. Establish the explicit PSD/PDF/ORA
-read/edit/write capability matrix, unsupported-feature reporting, bounded
-imports and color profile semantics. Do not claim Photoshop PSD compatibility
-before verified representative files and safe loss reporting.
+M11: game workflow. Define atlas packing and metadata contracts, nine-slice
+regions, bounded frame animation and first engine-adapter outputs. Preserve M10
+format/color provenance and explicit loss reporting. Continue tracking the
+native hardware/performance, clean-install and signing gates separately from
+portable milestone implementation.

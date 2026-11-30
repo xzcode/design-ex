@@ -87,3 +87,10 @@ See [M9 plan](M9_PLAN.md) and [M9 acceptance](M9_ACCEPTANCE.md) for the photo
 stack, embedded raster source objects, sampled healing, repair layers,
 schema 9 and the portable/native acceptance boundary. M10 follows with
 explicit interchange and color-profile semantics.
+
+## M10 work streams
+
+See [M10 plan](M10_PLAN.md), [M10 acceptance](M10_ACCEPTANCE.md) and the
+[interchange matrix](../specifications/INTERCHANGE.md) for PSD/OpenRaster/PDF
+capabilities, explicit conversion reports, source profiles, canonical sRGB and
+schema 10. M11 follows with game asset workflows.

@@ -1,7 +1,7 @@
 use design_ex_native_services::{
     atomic_write, read_limited, validate_document_header, validate_image_header,
-    validate_png_header, GrantedDocuments, RecoveryStore, MAX_DOCUMENT_BYTES, MAX_EXPORT_BYTES,
-    MAX_IMAGE_BYTES,
+    validate_interchange_header, validate_png_header, GrantedDocuments, RecoveryStore,
+    MAX_DOCUMENT_BYTES, MAX_EXPORT_BYTES, MAX_IMAGE_BYTES,
 };
 use serde::Serialize;
 use std::{
@@ -270,6 +270,79 @@ async fn native_export_png(
     .map_err(|e| e.to_string())?
 }
 
+fn interchange_filter(format: &str) -> Result<(&'static str, &'static str), String> {
+    match format {
+        "psd" => Ok(("Photoshop PSD", "psd")),
+        "ora" => Ok(("OpenRaster", "ora")),
+        "pdf" => Ok(("PDF", "pdf")),
+        _ => Err("UNSUPPORTED_INTERCHANGE_FORMAT".into()),
+    }
+}
+
+#[tauri::command]
+async fn native_import_interchange(app: AppHandle) -> Result<Option<OpenedFile>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(file) = app
+            .dialog()
+            .file()
+            .add_filter("PSD / OpenRaster / PDF", &["psd", "ora", "pdf"])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        let format = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        interchange_filter(&format)?;
+        let bytes = read_limited(&path, MAX_DOCUMENT_BYTES).map_err(|e| e.to_string())?;
+        validate_interchange_header(&bytes, &format).map_err(|e| e.to_string())?;
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        // Imported sources do not grant direct writes or become the EXDESIGN save path.
+        Ok(Some(OpenedFile {
+            path: path.to_string_lossy().into_owned(),
+            name,
+            bytes,
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn native_export_interchange(
+    app: AppHandle,
+    bytes: Vec<u8>,
+    format: String,
+    suggested_name: Option<String>,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (label, extension) = interchange_filter(&format)?;
+        validate_interchange_header(&bytes, &format).map_err(|e| e.to_string())?;
+        let fallback = format!("Design.{extension}");
+        let Some(file) = app
+            .dialog()
+            .file()
+            .add_filter(label, &[extension])
+            .set_file_name(suggested_file_name(suggested_name, &fallback))
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        atomic_write(&path, &bytes, MAX_DOCUMENT_BYTES).map_err(|e| e.to_string())?;
+        Ok(Some(path.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 const MAX_SVG_BYTES: usize = 16 * 1024 * 1024;
 
 #[tauri::command]
@@ -416,6 +489,8 @@ pub fn run() {
             native_export_png,
             native_import_svg,
             native_export_svg,
+            native_import_interchange,
+            native_export_interchange,
             recovery_save,
             recovery_load,
             recovery_clear,

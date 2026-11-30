@@ -1,13 +1,13 @@
 {
   "name": "design-ex",
-  "version": "0.10.0-alpha.1",
+  "version": "0.11.0-alpha.1",
   "private": true,
-  "description": "Local-first graphics and UI design studio — M9 nondestructive photo editing",
+  "description": "Local-first graphics and UI design studio — M10 interchange and color",
   "type": "module",
   "license": "Apache-2.0",
   "packageManager": "pnpm@11.25.0",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.13.0"
   },
   "scripts": {
     "dev": "pnpm --dir apps/desktop dev",
@@ -24,11 +24,12 @@
   "dependencies": {
     "@lucide/vue": "^1.83.0",
     "@tauri-apps/api": "^2.12.5",
+    "@tauri-apps/plugin-clipboard-manager": "2.5.0",
     "canvaskit-wasm": "0.42.0",
     "fflate": "^0.8.2",
+    "pdfjs-dist": "6.5.438",
     "vue": "3.5.46",
-    "vue-i18n": "^11.4.24",
-    "@tauri-apps/plugin-clipboard-manager": "2.5.0"
+    "vue-i18n": "^11.4.24"
   },
   "devDependencies": {
     "@playwright/test": "^1.57.0",

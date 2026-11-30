@@ -51,3 +51,11 @@
 .pixel-subtabs,.mask-target-select{display:flex;gap:5px;padding:7px 10px;border-bottom:1px solid var(--border)}.pixel-subtabs button,.mask-target-select button{flex:1;min-width:0;font-size:11px;white-space:normal}.pixel-subtabs button.active,.mask-target-select button.active{background:var(--hover);color:var(--accent)}.effects-preview-indicator{position:absolute;left:50%;top:32px;transform:translateX(-50%);z-index:12;background:var(--panel);border:1px solid var(--border-strong);padding:6px 12px;border-radius:5px;color:var(--accent);font-size:11px;pointer-events:none}
 
 .wordmark .product-brand-icon{width:20px;height:20px;object-fit:contain;display:block;flex:0 0 20px}
+.exchange-report{width:min(680px,calc(100vw - 48px));max-height:82vh;overflow:auto}
+.exchange-filename{overflow-wrap:anywhere;font-weight:600}
+.exchange-facts{display:grid;gap:8px;margin:16px 0}
+.exchange-facts>div{display:flex;justify-content:space-between;gap:20px}
+.exchange-facts dt{opacity:.7}.exchange-facts dd{margin:0;text-align:end}
+.exchange-warning-list{list-style:none;padding:0;margin:18px 0;display:grid;gap:12px}
+.exchange-warning-list li{border:1px solid var(--border);border-radius:8px;padding:12px;overflow-wrap:anywhere}
+.exchange-warning-list p{margin:4px 0;line-height:1.5}.exchange-warning-list code{font-size:10px;opacity:.6}

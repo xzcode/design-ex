@@ -1,5 +1,11 @@
 import { decodeTilePNG } from './tile-png';
 export * from './tile-png';
+export * from './interchange-types';
+export * from './color-profile';
+export * from './psd';
+export * from './openraster';
+export * from './pdf';
+export * from './raster-png';
 import { strFromU8, strToU8, Unzip, UnzipInflate, zipSync } from 'fflate';
 import { migrateDocument, validateDocument, nodeTileAssetIds } from '@design-ex/document-model';
 import type { AssetDescriptor, AssetStore, DesignDocument } from '@design-ex/document-model';

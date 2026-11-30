@@ -4,7 +4,7 @@ import { resolve, extname, sep } from 'node:path';
 const root=resolve(import.meta.dirname,'..');
 const dist=resolve(root,'apps/desktop/dist');
 const config=JSON.parse(await readFile(resolve(root,'apps/desktop/src-tauri/tauri.conf.json'),'utf8'));
-const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.wasm':'application/wasm','.ttf':'font/ttf','.otf':'font/otf','.png':'image/png','.json':'application/json','.map':'application/json'};
+const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.wasm':'application/wasm','.ttf':'font/ttf','.otf':'font/otf','.png':'image/png','.json':'application/json','.map':'application/json'};
 http.createServer(async(req,res)=>{
  try{
   const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);

@@ -1,4 +1,4 @@
-import { mkdir, copyFile, readdir } from 'node:fs/promises';
+import { mkdir, copyFile, readdir, cp } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 const require=createRequire(import.meta.url);
@@ -11,4 +11,9 @@ await mkdir(join(output,'fonts'),{recursive:true});
 for(const file of await readdir(join(root,'assets/fonts'))) {
   if(/\.(ttf|otf|txt)$/i.test(file)) await copyFile(join(root,'assets/fonts',file),join(output,'fonts',file));
 }
-console.log('Prepared offline CanvasKit and licensed fonts.');
+const pdf=dirname(require.resolve('pdfjs-dist/package.json'));
+await mkdir(join(output,'pdfjs'),{recursive:true});
+await copyFile(join(pdf,'build/pdf.worker.min.mjs'),join(output,'pdfjs/pdf.worker.min.mjs'));
+for(const dir of ['cmaps','standard_fonts','wasm','iccs'])await cp(join(pdf,dir),join(output,'pdfjs',dir),{recursive:true});
+await copyFile(join(pdf,'LICENSE'),join(output,'pdfjs/LICENSE'));
+console.log('Prepared offline CanvasKit, fonts and PDF.js assets.');

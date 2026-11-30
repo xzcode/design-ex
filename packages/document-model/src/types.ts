@@ -1,4 +1,5 @@
-/** Serializable Design EX schema v9. Document coordinates are logical CSS pixels. */
+import type { ColorSettings } from './color';
+/** Serializable Design EX schema v10. Document coordinates are logical CSS pixels. */
 import type { ImageEffects, LayerMask, BlendMode } from './image-processing';
 export type { BlendMode } from './image-processing';
 import type { RasterData } from './raster';
@@ -31,6 +32,8 @@ export interface SceneNode {
   strokeWidth: number;
   cornerRadius?: number;
   clip?: boolean;
+  /** Schema 10 container compositing policy; omitted preserves historical behavior. */
+  isolation?: 'isolate' | 'auto';
   text?: string;
   fontSize?: number;
   fontFamily?: string;
@@ -68,10 +71,11 @@ export interface AssetDescriptor {
   sha256: string;
 }
 export interface DesignDocument {
-  schemaVersion: 9;
+  schemaVersion: 10;
   id: string;
   name: string;
   colorSpace: 'srgb';
+  colorSettings?: ColorSettings;
   pageIds: string[];
   nodes: Record<string, SceneNode>;
   assets: Record<string, AssetDescriptor>;

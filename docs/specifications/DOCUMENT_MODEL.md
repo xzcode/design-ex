@@ -108,7 +108,7 @@ native recovery archive; its adjacent provenance file records the original
 runtime commit, artifact and SHA-256. Migration tests also verify exact original
 PNG bytes and a schema 2 save/reopen round trip.
 
-## Current schema 9 extension
+## Current schema 10 extension
 
 The schema-2 sections above describe the historical baseline. Current schema
 and migration rules are specified in FILE_FORMAT.md and milestone plans.
@@ -117,3 +117,12 @@ adjustment and retouch layers and an optional embedded source pixel grid.
 The editor owns all mutations; each grid shares the immutable content-addressed
 asset contract. The renderer derives processed pixels without mutating
 the document or storing previews. See milestones/M9_PLAN.md for semantics.
+
+Schema 10 additionally stores document color settings/source provenance and
+group/frame isolation. Canonical colors remain sRGB; import conversion happens
+before pixel tiles enter the document. Color-source preference edits are
+ordinary undoable metadata commands and never recolor existing pixels. Original
+ICC bytes are inert bounded provenance. Explicit isolation is a compositing
+boundary, included in component blend overrides and protected during ungroup.
+See FILE_FORMAT.md and INTERCHANGE.md for the exact serialization and conversion
+contracts.

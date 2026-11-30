@@ -22,6 +22,12 @@ import InspectPanel from './InspectPanel.vue';
 import RasterPanel from './RasterPanel.vue';
 import ImageProcessingPanel from './ImageProcessingPanel.vue';
 import PhotoPanel from './PhotoPanel.vue';
+import InterchangeImportDialog from './InterchangeImportDialog.vue';
+import ConversionReportDialog from './ConversionReportDialog.vue';
+import ColorSettingsDialog from './ColorSettingsDialog.vue';
+import { importInterchange, exportInterchange, interchangeFormat, type ConversionReport, type InterchangeImportOptions } from './interchange';
+import { INTERCHANGE_LIMITS } from '../../../packages/file-format/src/interchange-types';
+import { embedPngSrgb } from '../../../packages/file-format/src/color-profile';
 import type { PixelTool } from './RasterPanel.vue';
 import { imageTiles } from './raster-import';
 import { createRasterData, TILE_SIZE, tileKey, tileDimensions, blendModes, validatePhotoObject, type AdjustmentLayer, type PixelTile, type BrushSettings, type PixelSelection, type ImageEffects, type LayerMask, type EffectPreview } from '@design-ex/document-model';
@@ -30,7 +36,7 @@ import { importSvg, exportSvg, MAX_SVG_BYTES } from './svg-exchange';
 import type { MenuItem } from './ActionMenu.vue';
 import { encodeSelectionClipboard, decodeSelectionClipboard, CLIPBOARD_PREFIX } from './clipboard';
 import { initialLanguage, resolveLocale, languageOptions } from './i18n';
-import { native, openNativeDocument, importNativeImage, saveDocument, exportImage, loadRecovery, writeRecovery, clearRecovery, readPreference, writePreference, readClipboardText, writeClipboardText, importNativeSvg, exportSvgFile } from './platform';
+import { native, openNativeDocument, importNativeImage, saveDocument, exportImage, loadRecovery, writeRecovery, clearRecovery, readPreference, writePreference, readClipboardText, writeClipboardText, importNativeSvg, exportSvgFile, importNativeInterchange, exportInterchangeFile } from './platform';
 const {t,locale}=useI18n();
 const panelMode=ref<'design'|'prototype'|'inspect'|'pixel'>('design');
 const pixelPanel=ref<'paint'|'adjust'|'photo'>('paint'),pixelTarget=ref<'pixels'|'mask'|'retouch'>('pixels'),effectPreview=ref<EffectPreview>();
@@ -62,7 +68,9 @@ let draggedLayers:string[]=[];
 const busy=ref(false),saving=ref(false),toast=ref(''),error=ref(''),diagnostics=ref<Record<string,unknown>>({}),currentPath=ref<string|null>(null);
 const recoveryStatus=ref(false),recoveryCandidate=ref<Uint8Array|null>(null),recoveryPrompt=ref(false),confirmPrompt=ref(false);
 let pendingAction:(()=>void|Promise<void>)|null=null,autosaveTimer:ReturnType<typeof setTimeout>|undefined,toastTimer:ReturnType<typeof setTimeout>|undefined,recoveryReady=false,recoveryEpoch=0,lastRevision=-1,recoveryQueue=Promise.resolve(),unlistenClose:(()=>void)|undefined;
-const fileInput=ref<HTMLInputElement>(),imageInput=ref<HTMLInputElement>(),svgInput=ref<HTMLInputElement>(),exportFormat=ref<'png'|'svg'>('png'),exportScale=ref(1),exportTarget=ref<'page'|'selection'>('page');
+const fileInput=ref<HTMLInputElement>(),imageInput=ref<HTMLInputElement>(),svgInput=ref<HTMLInputElement>(),exportFormat=ref<'png'|'svg'|'psd'|'ora'|'pdf'>('png'),exportScale=ref(1),exportTarget=ref<'page'|'selection'|'all'>('page');
+const interchangeInput=ref<HTMLInputElement>(),interchangePending=ref<{bytes:Uint8Array;name:string}|null>(null),conversionReport=ref<ConversionReport|null>(null),showConversionReport=ref(false),showColorSettings=ref(false);
+watch(exportFormat,v=>{if(v!=='pdf'&&exportTarget.value==='all')exportTarget.value='page';});
 const tools=[{id:'select',icon:MousePointer2,key:'V'},{id:'frame',icon:Frame,key:'F'},{id:'rectangle',icon:Square,key:'R'},{id:'ellipse',icon:Circle,key:'O'},{id:'line',icon:Minus,key:'L'},{id:'arrow',icon:MoveRight,key:'A'},{id:'triangle',icon:Triangle,key:''},{id:'polygon',icon:Pentagon,key:''},{id:'star',icon:Star,key:''},{id:'path',icon:Spline,key:''},{id:'pen',icon:PenTool,key:'P'},{id:'nodes',icon:MousePointerClick,key:'N'},{id:'text',icon:Type,key:'T'},{id:'hand',icon:Hand,key:'H'}] as const;
 const pixelTools=[{id:'select',icon:MousePointer2,key:'V'},{id:'brush',icon:Brush,key:'B'},{id:'pencil',icon:Pencil,key:'N'},{id:'eraser',icon:Eraser,key:'E'},{id:'clone',icon:Stamp,key:'S'},{id:'heal',icon:Bandage,key:'J'},{id:'rectangle',icon:Square,key:'R'},{id:'ellipse',icon:Circle,key:'O'},{id:'lasso',icon:Lasso,key:'L'},{id:'move',icon:Move,key:'M'},{id:'hand',icon:Hand,key:'H'}] as const;
 const textAlignIcons={left:AlignLeft,center:AlignCenter,right:AlignRight,justify:AlignJustify};
@@ -356,12 +364,12 @@ function editableTarget(target:EventTarget|null){return target instanceof HTMLEl
 // Cocoa's native Edit menu dispatches clipboard events as well as keyboard
 // shortcuts. Preserve native text editing; handle only the object clipboard.
 function clipboardEvent(event:ClipboardEvent){
- if(preview.value||editableTarget(event.target)||editableTarget(document.activeElement)||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value)return;
+ if(preview.value||editableTarget(event.target)||editableTarget(document.activeElement)||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||!!interchangePending.value||showConversionReport.value||showColorSettings.value)return;
  event.preventDefault();if(busy.value)return;
  if(event.type==='paste')void pasteSelection(false,undefined,event.clipboardData?.getData('text/plain')||undefined);else void copySelection(event.type==='cut');
 }
 function clipboardAvailability(event:Event){
- if(preview.value||busy.value||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||editableTarget(event.target)||editableTarget(document.activeElement))return;
+ if(preview.value||busy.value||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||!!interchangePending.value||showConversionReport.value||showColorSettings.value||editableTarget(event.target)||editableTarget(document.activeElement))return;
  if(event.type==='beforepaste'||selection.value.length)event.preventDefault();
 }
 function newDocument(example=false){if(busy.value)return;showFile.value=false;void withUnsaved(async()=>{await invalidateRecovery();clearAssetUrls();editor.replaceDocument(example?createSampleDocument():createDocument(t('untitled')));currentPath.value=null;collapsed.value=new Set();if(example)editor.markUnsaved();await nextTick();stage.value?.fit();});}
@@ -402,16 +410,45 @@ async function importSvgBytes(bytes:Uint8Array,name:string){
 }
 async function importSvgFile(){showFile.value=false;if(native){try{const file=await importNativeSvg();if(file)await importSvgBytes(file.bytes,file.name);}catch(error){fail(error);}}else svgInput.value?.click();}
 async function onSvg(e:Event){const input=e.target as HTMLInputElement,file=input.files?.[0];input.value='';if(file){if(file.size>MAX_SVG_BYTES){fail(t('svgTooLarge'));return;}await importSvgBytes(new Uint8Array(await file.arrayBuffer()),file.name);}}
+function stageInterchange(bytes:Uint8Array,name:string){
+ if(busy.value)return;if(!interchangeFormat(name)||bytes.length>INTERCHANGE_LIMITS.fileBytes){fail(t('exchangeFileLimit'));return;}
+ stage.value?.cancel();showFile.value=false;error.value='';interchangePending.value={bytes:markRaw(bytes),name};
+}
+async function chooseInterchange(){
+ showFile.value=false;if(native){try{const file=await importNativeInterchange();if(file)stageInterchange(file.bytes,file.name);}catch(e){fail(e);}}else interchangeInput.value?.click();
+}
+async function onInterchange(e:Event){
+ const input=e.target as HTMLInputElement,file=input.files?.[0];input.value='';if(!file)return;
+ if(file.size>INTERCHANGE_LIMITS.fileBytes){fail(t('exchangeFileLimit'));return;}stageInterchange(new Uint8Array(await file.arrayBuffer()),file.name);
+}
+async function confirmInterchangeImport(options:InterchangeImportOptions){
+ const file=interchangePending.value;if(!file||busy.value)return;error.value='';busy.value=true;
+ try{
+  const loaded=await importInterchange(file.bytes,file.name,options);
+  interchangePending.value=null;busy.value=false;
+  await withUnsaved(async()=>{
+   busy.value=true;
+   try{await invalidateRecovery();clearAssetUrls();editor.replaceDocument(loaded.document,loaded.assets);editor.markUnsaved();currentPath.value=null;collapsed.value=new Set();panelMode.value='design';tool.value='select';conversionReport.value=loaded.report;showConversionReport.value=true;await nextTick();stage.value?.fit();}
+   catch(e){fail(e);}finally{busy.value=false;}
+  });
+ }catch(e){fail(e);}finally{busy.value=false;}
+}
 async function exportArtwork(){
  if(exportFormat.value==='png'){await exportPng();return;}if(busy.value)return;const renderer=stage.value?.getRenderer();
  if(!renderer){fail(t('renderingError'));return;}
+ if(exportFormat.value!=='svg'){
+  busy.value=true;stage.value?.cancel();
+  try{const format=exportFormat.value,result=await exportInterchange(renderer,editor.document,new Map(editor.assets),format,{pageId:editor.pageId,nodeIds:exportTarget.value==='selection'?[...selection.value]:undefined,allPages:exportTarget.value==='all',scale:exportScale.value});
+   const path=await exportInterchangeFile(result.bytes,editor.document.name,format);if(path!==null){showExport.value=false;conversionReport.value=result.report;showConversionReport.value=true;notify(t('exchangeExported'));}
+  }catch(e){fail(e);}finally{busy.value=false;}return;
+ }
  busy.value=true;try{const bytes=exportSvg(editor.document,editor.assets,editor.pageId,exportTarget.value==='selection'?[...selection.value]:undefined,n=>renderer.svgTextLines(n));
  const result=await exportSvgFile(bytes,editor.document.name);if(result!==null){showExport.value=false;notify(t('svgExported'));}}catch(error){fail(error);}finally{busy.value=false;}
 }
-async function dropped(files:File[]){for(const file of files){const bytes=new Uint8Array(await file.arrayBuffer());if(file.name.toLowerCase().endsWith('.exdesign')){await openBytes(bytes,null);break;}if(file.name.toLowerCase().endsWith('.svg'))await importSvgBytes(bytes,file.name);else await insertImage(bytes,file.name);}}
+async function dropped(files:File[]){for(const file of files){if(file.size>INTERCHANGE_LIMITS.fileBytes){fail(t('exchangeFileLimit'));return;}const bytes=new Uint8Array(await file.arrayBuffer());if(interchangeFormat(file.name)){stageInterchange(bytes,file.name);break;}if(file.name.toLowerCase().endsWith('.exdesign')){await openBytes(bytes,null);break;}if(file.name.toLowerCase().endsWith('.svg'))await importSvgBytes(bytes,file.name);else await insertImage(bytes,file.name);}}
 async function exportPng(){
  const renderer=stage.value?.getRenderer();if(!renderer)return;busy.value=true;
- try{const bytes=renderer.exportPNG(editor.document,editor.assets,{pageId:editor.pageId,nodeIds:exportTarget.value==='selection'?[...selection.value]:undefined,scale:exportScale.value});const result=await exportImage(bytes,editor.document.name);if(result!==null){showExport.value=false;notify(t('exportDone'));}}catch(e){fail(e);}finally{busy.value=false;}
+ try{const bytes=embedPngSrgb(renderer.exportPNG(editor.document,editor.assets,{pageId:editor.pageId,nodeIds:exportTarget.value==='selection'?[...selection.value]:undefined,scale:exportScale.value}));const result=await exportImage(bytes,editor.document.name);if(result!==null){showExport.value=false;notify(t('exportDone'));}}catch(e){fail(e);}finally{busy.value=false;}
 }
 async function rasterize(){
  const renderer=stage.value?.getRenderer();if(!renderer||!selection.value.length||busy.value)return;busy.value=true;
@@ -438,6 +475,7 @@ function nudge(dx:number,dy:number){safe(()=>{editor.beginTransaction('Nudge');t
 function keydown(e:KeyboardEvent){
  if(preview.value){if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();closePreview();}return;}
  if(e.defaultPrevented||busy.value||recoveryPrompt.value||confirmPrompt.value)return;
+ if(interchangePending.value||showConversionReport.value||showColorSettings.value){if(e.key==='Escape'){e.preventDefault();interchangePending.value=null;showConversionReport.value=false;showColorSettings.value=false;}return;}
  const input=(e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable=true]');
  if(!input&&stage.value?.handlePathKey(e)){e.preventDefault();e.stopImmediatePropagation();return;}
  if(e.key==='Escape'&&!input&&panelMode.value==='pixel'){e.preventDefault();if(stage.value?.hasPixelGesture())stage.value.cancel();else pixelOperation('deselect');return;}
@@ -495,6 +533,9 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
      <button @click="save(true)"><Save/><span>{{t('saveAs')}}</span></button><hr/>
      <button @click="importImage"><ImagePlus/><span>{{t('import')}}</span></button>
      <button data-testid="import-svg" @click="importSvgFile"><ImagePlus/><span>{{t('importSvg')}}</span></button>
+     <button data-testid="import-interchange" @click="chooseInterchange"><FolderOpen/><span>{{t('exchangeImport')}}</span></button>
+     <button data-testid="color-settings" @click="showColorSettings=true;showFile=false"><Palette/><span>{{t('colorSettings')}}</span></button>
+     <button v-if="conversionReport" data-testid="show-conversion-report" @click="showConversionReport=true;showFile=false"><SlidersHorizontal/><span>{{t('conversionReport')}}</span></button>
      <button @click="showExport=true;showFile=false"><Download/><span>{{t('export')}}</span></button>
      <hr/><button data-testid="open-example" @click="newDocument(true)"><Grid2X2/><span>{{t('example')}}</span></button>
     </div>
@@ -543,7 +584,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
 
    </aside>
    <div class="panel-resizer left-resizer" @pointerdown="panelResize($event,'left')"/>
-   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt||!!preview" :prototype-mode="panelMode==='prototype'" :pixel-mode="panelMode==='pixel'" :pixel-tool="pixelTool" :brush="brush" :pixel-target="pixelTarget" :retouch-id="retouchId" :effect-preview="effectPreview" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @prototype-link="connectPrototype" @pixel-selection="pixelSelection=$event" @pixel-busy="busy=$event" @error="fail"/>
+   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt||!!preview||!!interchangePending||showConversionReport||showColorSettings" :prototype-mode="panelMode==='prototype'" :pixel-mode="panelMode==='pixel'" :pixel-tool="pixelTool" :brush="brush" :pixel-target="pixelTarget" :retouch-id="retouchId" :effect-preview="effectPreview" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @prototype-link="connectPrototype" @pixel-selection="pixelSelection=$event" @pixel-busy="busy=$event" @error="fail"/>
     <div v-if="effectPreview" class="effects-preview-indicator" data-testid="effects-preview-indicator">{{t('effectsPreview')}}</div>
     <div class="canvas-bottom-tools"><button class="icon-button" :title="t('fit')" data-testid="fit-canvas" @click="stage?.fit()"><Scan :size="15"/></button><span class="zoom-divider"/><button class="icon-button" :aria-label="t('zoom')+' −'" @click="stage?.zoomTo(zoom/1.2)"><Minus :size="14"/></button><CommitInput :value="Math.round(zoom*100)+'%'" :aria-label="t('zoom')" @change="stage?.zoomTo(parseFloat(($event.target as HTMLInputElement).value)/100||1)"/><button class="icon-button" :aria-label="t('zoom')+' +'" @click="stage?.zoomTo(zoom*1.2)"><Plus :size="14"/></button></div>
    </section>
@@ -626,11 +667,15 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
   <div v-if="error" class="error-toast" role="alert"><div><strong>{{t('error')}}</strong><p>{{error}}</p></div><button class="icon-button" :aria-label="t('close')" @click="error=''"><X :size="15"/></button></div>
   <div v-if="busy" class="busy-shield"/><div v-if="busy" class="busy-indicator"><span class="spinner"/>{{t('working')}}</div>
   <div v-if="showHelp" class="modal-backdrop" @click.self="showHelp=false"><section class="modal shortcut-modal"><header><h2>{{t('help')}}</h2><button class="icon-button" :aria-label="t('close')" @click="showHelp=false"><X :size="17"/></button></header><div class="shortcut-row" v-for="[label,key] in shortcuts" :key="label"><span>{{label}}</span><kbd>{{key}}</kbd></div><p class="hint">{{t('helpNote')}}</p></section></div>
-  <div v-if="showExport" class="modal-backdrop" @click.self="showExport=false"><section class="modal export-modal"><header><h2>{{t('export')}}</h2><button class="icon-button" :aria-label="t('close')" @click="showExport=false"><X :size="17"/></button></header><p class="hint">{{t('exportHint')}}</p><label>{{t('exportPage')}}<select v-model="exportTarget"><option value="page">{{t('exportPage')}}</option><option value="selection" :disabled="!selection.length">{{t('exportSelection')}}</option></select></label><label>{{t('exportFormat')}}<select v-model="exportFormat" data-testid="export-format"><option value="png">PNG</option><option value="svg">SVG</option></select></label><p v-if="exportFormat==='svg'" class="hint">{{t('svgExportHint')}}</p><label v-if="exportFormat==='png'">{{t('exportScale')}}<select v-model="exportScale"><option :value="1">1×</option><option :value="2">2×</option><option :value="3">3×</option></select></label><button class="primary-button full-width" data-testid="confirm-export" :disabled="busy||!nodeCount" @click="exportArtwork"><Download :size="16"/>{{t('export')}}</button></section></div>
+  <div v-if="showExport" class="modal-backdrop" @click.self="showExport=false"><section class="modal export-modal"><header><h2>{{t('export')}}</h2><button class="icon-button" :aria-label="t('close')" @click="showExport=false"><X :size="17"/></button></header><p class="hint">{{t('exportHint')}}</p><label>{{t('exportPage')}}<select v-model="exportTarget"><option value="page">{{t('exportPage')}}</option><option value="selection" :disabled="!selection.length">{{t('exportSelection')}}</option><option v-if="exportFormat==='pdf'" value="all">{{t('exportAllPages')}}</option></select></label><label>{{t('exportFormat')}}<select v-model="exportFormat" data-testid="export-format"><option value="png">PNG</option><option value="svg">SVG</option><option value="psd">PSD</option><option value="ora">OpenRaster (ORA)</option><option value="pdf">PDF</option></select></label><p v-if="exportFormat==='svg'" class="hint">{{t('svgExportHint')}}</p><p v-if="exportFormat==='psd'||exportFormat==='ora'" class="hint">{{t('layeredExportHint')}}</p><p v-if="exportFormat==='pdf'" class="hint">{{t('pdfExportHint')}}</p><label v-if="exportFormat==='png'||exportFormat==='pdf'">{{t('exportScale')}}<select v-model="exportScale"><option :value="1">1×</option><option :value="2">2×</option><option :value="3">3×</option></select></label><button class="primary-button full-width" data-testid="confirm-export" :disabled="busy||(!nodeCount&&exportTarget!=='all')" @click="exportArtwork"><Download :size="16"/>{{t('export')}}</button></section></div>
   <div v-if="confirmPrompt" class="modal-backdrop"><section class="modal confirm-modal"><h2>{{t('confirmClose')}}</h2><p>{{t('confirmDetail')}}</p><div class="modal-actions"><button class="subtle-button" data-testid="cancel-changes" @click="finishConfirm('cancel')">{{t('cancel')}}</button><button class="subtle-button" data-testid="discard-changes" @click="finishConfirm('discard')">{{t('discard')}}</button><button class="primary-button" :disabled="saving" @click="finishConfirm('save')">{{t('save')}}</button></div></section></div>
   <div v-if="recoveryPrompt" class="modal-backdrop"><section class="modal confirm-modal"><h2>{{t('recovery')}}</h2><p>{{t('recoveryDetail')}}</p><div class="modal-actions"><button class="subtle-button" data-testid="discard-recovery" @click="resolveRecovery(false)">{{t('discard')}}</button><button class="primary-button" data-testid="resume-recovery" @click="resolveRecovery(true)">{{t('resume')}}</button></div></section></div>
   <input ref="fileInput" type="file" accept=".exdesign" class="hidden-input" data-testid="document-file-input" @change="onFile"/>
   <input ref="svgInput" type="file" accept=".svg,image/svg+xml" class="hidden-input" data-testid="svg-file-input" @change="onSvg"/>
+  <input ref="interchangeInput" type="file" accept=".psd,.ora,.pdf" class="hidden-input" data-testid="interchange-file-input" @change="onInterchange"/>
+  <InterchangeImportDialog v-if="interchangePending" :key="interchangePending.name" :name="interchangePending.name" :busy="busy" :default-profile="doc.colorSettings?.untaggedProfile??'srgb'" @close="interchangePending=null" @import="confirmInterchangeImport"/>
+  <ConversionReportDialog v-if="showConversionReport&&conversionReport" :report="conversionReport" @close="showConversionReport=false"/>
+  <ColorSettingsDialog v-if="showColorSettings" :settings="doc.colorSettings" @close="showColorSettings=false" @change="safe(()=>editor.setColorSettings($event))"/>
   <input ref="photoInput" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" class="hidden-input" data-testid="photo-file-input" @change="onPhotoFile"/>
   <input ref="imageInput" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" multiple class="hidden-input" data-testid="image-file-input" @change="onImage"/>
  <Teleport to="body"><PrototypePreview v-if="preview" :doc="preview.doc" :start-id="preview.startId" :render="renderPreview" @close="closePreview"/></Teleport>

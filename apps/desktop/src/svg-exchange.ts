@@ -27,12 +27,15 @@ export function parseTransform(s:string|null):Matrix{
  return result;
 }
 const inheritedKeys=['fill','stroke','stroke-width','fill-opacity','stroke-opacity','font-family','font-size','text-anchor','direction','letter-spacing','word-spacing','text-decoration','fill-rule','stroke-linecap','stroke-linejoin'] as const;
-const acceptedStyle=new Set([...inheritedKeys,'opacity','display','visibility','stop-color','stop-opacity','mix-blend-mode']);
+const acceptedStyle=new Set([...inheritedKeys,'opacity','display','visibility','stop-color','stop-opacity','mix-blend-mode','isolation']);
 const styleMap=(e:Element):Record<string,string>=>{
  const values:Record<string,string>={};for(const name of acceptedStyle){const v=e.getAttribute(name);if(v!==null)values[name]=v.trim();}
  const inline=e.getAttribute('style');if(inline)for(const entry of inline.split(';').filter(x=>x.trim())){const pos=entry.indexOf(':');if(pos<1)throw Error('Invalid inline SVG style');const k=entry.slice(0,pos).trim(),v=entry.slice(pos+1).trim();if(!acceptedStyle.has(k))throw Error('Unsupported SVG style: '+k);values[k]=v;}
+ if(values.isolation!==undefined&&values.isolation!=='isolate'&&values.isolation!=='auto')throw Error('Unsupported SVG isolation value');
  return values;
 };
+// Isolation is a container's own compositing boundary, never inherited paint.
+const isolationPatch=(style:Record<string,string>):Pick<SceneNode,'isolation'>=>style.isolation?{isolation:style.isolation as 'isolate'|'auto'}:{};
 function rgbaColor(input:string,opacity=1):string{
  const s=input.trim().toLowerCase();if(s==='none'||s==='transparent')return 'transparent';
  let hex:string;
@@ -105,15 +108,18 @@ export async function importSvg(bytes:Uint8Array,name='Imported SVG'):Promise<{d
   if(tag==='g'){
    const marker=e.getAttribute('data-ex-frame');if(marker){
     const [w,h,clipFlag]=numbers(marker),items=Array.from(e.children),background=items[0],content=items[1];if(!background||background.localName!=='rect'||!content||content.localName!=='g'||items.length!==2||!(clipFlag===0||clipFlag===1)||w<=0||h<=0||attr(background,'width')!==w||attr(background,'height')!==h)throw Error('Invalid Design EX frame');
-    const node=add(createNode('frame',{...paint(background,{...s,...styleMap(background)}),name,width:w,height:h,transform:base,opacity:checkedOpacity(own.opacity),blendMode:(own['mix-blend-mode']??'normal') as SceneNode['blendMode'],clip:clipFlag===1,cornerRadius:attr(background,'rx')}),parent);
+    const contentHasIsolation=content.hasAttribute('isolation')||/(?:^|;)\s*isolation\s*:/.test(content.getAttribute('style')??'');
+    if(styleMap(background).isolation!==undefined||contentHasIsolation&&styleMap(content).isolation!==undefined)throw Error('SVG frame isolation must be declared on the frame group');
+    const node=add(createNode('frame',{...paint(background,{...s,...styleMap(background)}),...isolationPatch(own),name,width:w,height:h,transform:base,opacity:checkedOpacity(own.opacity),blendMode:(own['mix-blend-mode']??'normal') as SceneNode['blendMode'],clip:clipFlag===1,cornerRadius:attr(background,'rx')}),parent);
     const ref=content.getAttribute('clip-path');if(clipFlag===1){const def=defs.get(ref?.match(/^url\(#([^)]+)\)$/)?.[1]??'');const r=def?.children[0];if(!r||def!.localName!=='clipPath'||r.localName!=='rect'||attr(r,'x')!==0||attr(r,'y')!==0||attr(r,'width')!==w||attr(r,'height')!==h)throw Error('Unsupported frame clipping');}
     else if(ref)throw Error('Unexpected SVG clipping');
     for(const child of Array.from(content.children))await visit(child,node,nextInherited);return;
    }
    if(clip)throw Error('Arbitrary SVG clipping is not supported');
-   const node=add(createNode('group',{name,transform:base,width:0,height:0,opacity:checkedOpacity(own.opacity),visible:own.display!=='none'&&own.visibility!=='hidden',blendMode:(own['mix-blend-mode']??'normal') as SceneNode['blendMode']}),parent);
+   const node=add(createNode('group',{...isolationPatch(own),name,transform:base,width:0,height:0,opacity:checkedOpacity(own.opacity),visible:own.display!=='none'&&own.visibility!=='hidden',blendMode:(own['mix-blend-mode']??'normal') as SceneNode['blendMode']}),parent);
    for(const child of Array.from(e.children))await visit(child,node,nextInherited);return;
   }
+  if(own.isolation!==undefined)throw Error('SVG isolation is supported only on container groups');
   if(clip&&!(tag==='text'&&e.hasAttribute('data-ex-text')))throw Error('Unsupported SVG clipping');
   let node:SceneNode;
   if(tag==='image'){
@@ -149,10 +155,10 @@ export async function importSvg(bytes:Uint8Array,name='Imported SVG'):Promise<{d
  const rootStyle=styleMap(root);const view=root.getAttribute('viewBox');let frame:SceneNode;
  if(view){const v=numbers(view);if(v.length!==4||v[2]<=0||v[3]<=0)throw Error('Invalid SVG viewBox');const w=attr(root,'width',v[2]),h=attr(root,'height',v[3]);if(w<=0||h<=0)throw Error('Invalid SVG viewport');const ratio=root.getAttribute('preserveAspectRatio')??'xMidYMid meet';let sx=w/v[2],sy=h/v[3],dx=0,dy=0;
   if(ratio!=='none'){if(ratio!=='xMidYMid meet')throw Error('Unsupported SVG viewBox alignment');sx=sy=Math.min(sx,sy);dx=(w-v[2]*sx)/2;dy=(h-v[3]*sy)/2;}
-  frame=add(createNode('frame',{name:'SVG viewport',width:w,height:h,fill:'transparent',clip:true}),page);
+  frame=add(createNode('frame',{...isolationPatch(rootStyle),name:'SVG viewport',width:w,height:h,fill:'transparent',clip:true}),page);
   const group=add(createNode('group',{name:'SVG content',width:0,height:0,transform:[sx,0,0,sy,dx-v[0]*sx,dy-v[1]*sy]}),frame);
   for(const child of Array.from(root.children))await visit(child,group,rootStyle);
- }else{for(const child of Array.from(root.children))await visit(child,page,rootStyle);}
+ }else{const parent=rootStyle.isolation!==undefined?add(createNode('group',{...isolationPatch(rootStyle),name:'SVG content',width:0,height:0}),page):page;for(const child of Array.from(root.children))await visit(child,parent,rootStyle);}
  if(!page.children.length)throw Error('SVG contains no editable artwork');validateDocument(doc);return {document:doc,assets};
 }
 function encodeBase64(bytes:Uint8Array):string{let s='';for(let i=0;i<bytes.length;i+=16384)s+=String.fromCharCode(...bytes.subarray(i,i+16384));return btoa(s);}
@@ -161,7 +167,7 @@ export interface SvgLine {start:number;end:number;baseline:number;left:number}
 export function exportSvg(doc:DesignDocument,assets:AssetStore,pageId:string,nodeIds?:string[],layout?:(node:SceneNode)=>SvgLine[]):Uint8Array{
  validateDocument(doc);const selected=nodeIds?new Set(nodeIds):null,defs:string[]=[];let counter=0;
  const bounds=exportBounds(doc,pageId,selected??undefined);
- const common=(n:SceneNode)=>' transform="'+matrix(n.transform)+'" data-ex-name="'+esc(n.name)+'" opacity="'+n.opacity+'"'+(n.blendMode!=='normal'?' style="mix-blend-mode:'+n.blendMode+'"':'');
+ const common=(n:SceneNode)=>{const style=[n.blendMode!=='normal'?'mix-blend-mode:'+n.blendMode:'',n.isolation?'isolation:'+n.isolation:''].filter(Boolean).join(';');return ' transform="'+matrix(n.transform)+'" data-ex-name="'+esc(n.name)+'" opacity="'+n.opacity+'"'+(style?' style="'+style+'"':'');};
  function fill(n:SceneNode):string{
   const g=n.fillGradient;if(!g)return svgColor(n.fill);const id='ex-gradient-'+(++counter),stops=g.stops.map(s=>'<stop offset="'+fmt(s.offset)+'" stop-color="'+esc(s.color==='transparent'?'#000000':s.color)+'"'+(s.color==='transparent'?' stop-opacity="0"':'')+'/>').join('');
   const units=' gradientUnits="userSpaceOnUse" gradientTransform="matrix('+[n.width,0,0,n.height,0,0].join(' ')+')" data-ex-gradient="'+esc(JSON.stringify(g))+'"';

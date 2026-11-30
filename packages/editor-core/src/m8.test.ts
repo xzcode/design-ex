@@ -44,7 +44,7 @@ describe('M8 document authority',()=>{
   const {e,id}=await painted();e.createLayerMask(id);const d=e.rasterDraft(id,'mask'),rev=e.documentRevision;d.stroke({x:20.5,y:20.5},{x:20.5,y:20.5},brush);e.updateLayerMask(id,{density:.5});
   await expect(e.commitMaskDraft(id,d,rev)).rejects.toThrow(/changed/);
   const bad=structuredClone(e.document);bad.nodes[id].mask!.data.pixelWidth=42;expect(()=>validateDocument(bad)).toThrow(/dimensions/);
-  const old={...createDocument(),schemaVersion:7};expect(migrateDocument(old).schemaVersion).toBe(9);
+  const old={...createDocument(),schemaVersion:7};expect(migrateDocument(old).schemaVersion).toBe(10);
   const invalid={...structuredClone(e.document),schemaVersion:7};expect(()=>migrateDocument(invalid)).toThrow(/Unsupported node field/);
   e.removeLayerMask(id);expect(e.document.nodes[id].mask).toBeUndefined();
  });

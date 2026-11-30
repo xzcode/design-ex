@@ -311,7 +311,7 @@ export class Renderer {
     let layerPaint:Paint | undefined;
     try {
       canvas.concat(skiaMatrix(node.transform));
-      if(node.opacity<1 || node.blendMode!=='normal') {
+      if(node.opacity<1 || node.blendMode!=='normal' || node.isolation==='isolate') {
         layerPaint=new this.kit.Paint();
         layerPaint.setAlphaf(node.opacity);
         layerPaint.setBlendMode(this.blendMode(node.blendMode));

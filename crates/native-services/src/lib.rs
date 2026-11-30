@@ -78,6 +78,63 @@ pub fn validate_image_header(bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// Cheap native format gate before IPC or a save dialog. Portable codecs still
+/// validate the complete container and resources before replacing editor state.
+pub fn validate_interchange_header(bytes: &[u8], format: &str) -> Result<()> {
+    check_size(bytes, MAX_DOCUMENT_BYTES)?;
+    match format {
+        "psd" => {
+            if bytes.len() < 26 || !bytes.starts_with(b"8BPS\0\x01") {
+                return Err(PersistenceError::Invalid("expected a PSD version 1 header"));
+            }
+            if bytes[6..12].iter().any(|byte| *byte != 0) {
+                return Err(PersistenceError::Invalid("invalid PSD reserved header"));
+            }
+            let channels = u16::from_be_bytes([bytes[12], bytes[13]]);
+            let height = u32::from_be_bytes([bytes[14], bytes[15], bytes[16], bytes[17]]);
+            let width = u32::from_be_bytes([bytes[18], bytes[19], bytes[20], bytes[21]]);
+            let depth = u16::from_be_bytes([bytes[22], bytes[23]]);
+            if !(1..=56).contains(&channels)
+                || width == 0
+                || height == 0
+                || width > 16384
+                || height > 16384
+                || u64::from(width) * u64::from(height) > 64 * 1024 * 1024
+                || !matches!(depth, 1 | 8 | 16 | 32)
+            {
+                return Err(PersistenceError::Invalid(
+                    "invalid or oversized PSD dimensions",
+                ));
+            }
+        }
+        "ora" => {
+            if bytes.len() < 30 || !bytes.starts_with(b"PK\x03\x04") {
+                return Err(PersistenceError::Invalid(
+                    "expected an OpenRaster ZIP header",
+                ));
+            }
+        }
+        "pdf" => {
+            // Match the portable PDF.js probe: tolerate a short producer preamble
+            // or UTF-8 BOM, while keeping the scan bounded to the first 1024 bytes.
+            let header = bytes[..bytes.len().min(1024)]
+                .windows(5)
+                .position(|window| window == b"%PDF-")
+                .and_then(|offset| bytes.get(offset..offset + 9));
+            if !header.is_some_and(|header| {
+                header[5].is_ascii_digit()
+                    && header[6] == b'.'
+                    && header[7].is_ascii_digit()
+                    && header[8].is_ascii_whitespace()
+            }) {
+                return Err(PersistenceError::Invalid("expected a PDF version header"));
+            }
+        }
+        _ => return Err(PersistenceError::Invalid("unsupported interchange format")),
+    }
+    Ok(())
+}
+
 /// Normalize an authorized destination without following the last component.
 /// Parent directory must exist; replacing a symlink/directory is rejected.
 pub fn normalized_target(path: &Path) -> Result<PathBuf> {
@@ -287,6 +344,43 @@ mod tests {
         assert!(read_limited(dir.path(), 100).is_err());
         assert!(validate_png_header(V1).is_err());
         assert!(validate_image_header(b"<svg/>").is_err());
+    }
+
+    #[test]
+    fn interchange_headers_reject_mislabeled_truncated_and_oversized_inputs() {
+        let mut psd = [0_u8; 26];
+        psd[..6].copy_from_slice(b"8BPS\0\x01");
+        psd[13] = 4;
+        psd[17] = 2;
+        psd[21] = 2;
+        psd[23] = 8;
+        psd[25] = 3;
+        assert!(validate_interchange_header(&psd, "psd").is_ok());
+        for length in 0..26 {
+            assert!(validate_interchange_header(&psd[..length], "psd").is_err());
+        }
+        psd[5] = 2;
+        assert!(validate_interchange_header(&psd, "psd").is_err());
+        psd[5] = 1;
+        psd[18..22].copy_from_slice(&16385_u32.to_be_bytes());
+        assert!(validate_interchange_header(&psd, "psd").is_err());
+        assert!(validate_interchange_header(b"%PDF-1.7\n", "pdf").is_ok());
+        assert!(validate_interchange_header(b"%PDF-2.0\r\n", "pdf").is_ok());
+        assert!(
+            validate_interchange_header(b"\xef\xbb\xbfproducer preamble\n%PDF-1.7\n", "pdf")
+                .is_ok()
+        );
+        let mut late_pdf = vec![b' '; 1024];
+        late_pdf.extend_from_slice(b"%PDF-1.7\n");
+        assert!(validate_interchange_header(&late_pdf, "pdf").is_err());
+        assert!(validate_interchange_header(b"%PDF-1.7script", "pdf").is_err());
+        assert!(validate_interchange_header(b"%PDF-1.7\n", "psd").is_err());
+        assert!(validate_interchange_header(b"%PDF-1.7\n", "unknown").is_err());
+        let mut ora = [0_u8; 30];
+        ora[..4].copy_from_slice(b"PK\x03\x04");
+        assert!(validate_interchange_header(&ora, "ora").is_ok());
+        assert!(validate_interchange_header(&ora[..4], "ora").is_err());
+        assert!(validate_interchange_header(&ora, "pdf").is_err());
     }
 
     #[cfg(unix)]

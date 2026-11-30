@@ -319,7 +319,7 @@ def validate_recovery(data, output):
         document_bytes = archive.read("document.json")
         document = json.loads(document_bytes)
         assert hashlib.sha256(document_bytes).hexdigest() == manifest["documentSha256"]
-        assert document["schemaVersion"] == 9, "Recovery must persist current schema"
+        assert document["schemaVersion"] == 10, "Recovery must persist current schema"
         assert manifest["version"] == 1, "M1 retains the EXDESIGN container version"
         nodes = list(document["nodes"].values())
         counts = {kind: sum(node["type"] == kind for node in nodes) for kind in ("ellipse", "text", "raster")}
@@ -734,6 +734,143 @@ def exercise_m9(driver, output):
     assert driver.count('[role="alert"]')==0,driver.script("return document.body.innerText")
     return {"embeddedSourcePersisted":True,"adjustmentLayerPersisted":True,"repairLayerPersisted":True,"sourceAndMaskUnchanged":True,"repairUndoRedo":True}
 
+
+def m10_png(width, height, rgba):
+    """Deterministic sRGB fixture with real PNG checksums; no imaging dependency."""
+    def chunk(kind, payload):
+        return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", zlib.crc32(kind + payload) & 0xffffffff)
+    scan = b"".join(b"\0" + rgba[y * width * 4:(y + 1) * width * 4] for y in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+            + chunk(b"sRGB", b"\x01") + chunk(b"IDAT", zlib.compress(scan)) + chunk(b"IEND", b""))
+
+
+def m10_fixtures(output):
+    orange = bytes([199, 91, 58, 255]) * (32 * 24)
+    blue = bytes([20, 60, 180, 255]) * (24 * 16)
+    merged = bytearray(96 * 72 * 4)
+    for y in range(24):
+        merged[((12 + y) * 96 + 8) * 4:((12 + y) * 96 + 40) * 4] = orange[y * 32 * 4:(y + 1) * 32 * 4]
+    ora = output / "native-m10-input.ora"
+    with zipfile.ZipFile(ora, "w") as archive:
+        archive.writestr("mimetype", b"image/openraster", compress_type=zipfile.ZIP_STORED)
+        archive.writestr("stack.xml", b'''<?xml version="1.0" encoding="UTF-8"?>
+<image version="0.0.3" w="96" h="72" name="Native interchange">
+ <stack><stack name="Native isolated group" isolation="isolate" opacity="1" composite-op="svg:src-over">
+  <layer name="Hidden blue" src="data/blue.png" x="40" y="20" opacity="0.5" visibility="hidden" composite-op="svg:screen"/>
+  <layer name="Editable orange" src="data/orange.png" x="8" y="12" opacity="1" visibility="visible" composite-op="svg:src-over"/>
+ </stack></stack>
+</image>''', compress_type=zipfile.ZIP_DEFLATED)
+        archive.writestr("data/orange.png", m10_png(32, 24, orange))
+        archive.writestr("data/blue.png", m10_png(24, 16, blue))
+        archive.writestr("mergedimage.png", m10_png(96, 72, bytes(merged)))
+        archive.writestr("Thumbnails/thumbnail.png", m10_png(96, 72, bytes(merged)))
+    # Independent LittleCMS sRGB matrix profile; PDF ICCBased color exercises
+    # the packaged PDF.js color engine as well as its real module worker.
+    icc = base64.b64decode("AAACTGxjbXMEQAAAbW50clJHQiBYWVogB+oACwAeABAADAAHYWNzcEFQUEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPbWAAEAAAAA0y1sY21zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALZGVzYwAAAQgAAAA2Y3BydAAAAUAAAABMd3RwdAAAAYwAAAAUY2hhZAAAAaAAAAAsclhZWgAAAcwAAAAUYlhZWgAAAeAAAAAUZ1hZWgAAAfQAAAAUclRSQwAAAggAAAAgZ1RSQwAAAggAAAAgYlRSQwAAAggAAAAgY2hybQAAAigAAAAkbWx1YwAAAAAAAAABAAAADGVuVVMAAAAaAAAAHABzAFIARwBCACAAYgB1AGkAbAB0AC0AaQBuAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAADAAAAAcAE4AbwAgAGMAbwBwAHkAcgBpAGcAaAB0ACwAIAB1AHMAZQAgAGYAcgBlAGUAbAB5WFlaIAAAAAAAAPbWAAEAAAAA0y1zZjMyAAAAAAABDEIAAAXe///zJQAAB5MAAP2Q///7of///aIAAAPcAADAblhZWiAAAAAAAABvoAAAOPUAAAOQWFlaIAAAAAAAACSfAAAPhAAAtsNYWVogAAAAAAAAYpcAALeHAAAY2XBhcmEAAAAAAAMAAAACZmYAAPKnAAANWQAAE9AAAApbY2hybQAAAAAAAwAAAACj1wAAVHsAAEzNAACZmgAAJmYAAA9c")
+    content = b"/CS0 cs 0.78 0.36 0.23 scn 0 0 48 36 re f\n"
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+               b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 48 36] /Resources << /ColorSpace << /CS0 [/ICCBased 5 0 R] >> >> /Contents 4 0 R >>",
+               b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"endstream",
+               b"<< /N 3 /Alternate /DeviceRGB /Length " + str(len(icc)).encode() + b" >>\nstream\n" + icc + b"\nendstream"]
+    pdf = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = [0]
+    for index, obj in enumerate(objects, 1):
+        offsets.append(len(pdf))
+        pdf.extend(f"{index} 0 obj\n".encode() + obj + b"\nendobj\n")
+    start = len(pdf)
+    pdf.extend(f"xref\n0 {len(offsets)}\n0000000000 65535 f \n".encode())
+    for offset in offsets[1:]:
+        pdf.extend(f"{offset:010d} 00000 n \n".encode())
+    pdf.extend(f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n".encode())
+    pdf_path = output / "native-m10-input.pdf"
+    pdf_path.write_bytes(pdf)
+    return ora, pdf_path
+
+
+def exercise_m10(driver, output):
+    """Import actual external bytes through production UI and persist/edit pixels."""
+    ora, pdf = m10_fixtures(output)
+
+    def import_file(path):
+        driver.call("POST", f'/element/{driver.element("[data-testid=interchange-file-input]")}/value', {"text": str(path)})
+        wait_until(lambda: driver.count('[data-testid="confirm-interchange-import"]') == 1, "native interchange options")
+        if path.suffix == ".pdf":
+            driver.click('[data-testid="pdf-import-dpi"] option[value="144"]')
+        driver.click('[data-testid="confirm-interchange-import"]')
+        wait_until(lambda: driver.count('[data-testid="discard-changes"]') == 1 or driver.count('[data-testid="conversion-report"]') == 1,
+                   "native import conversion or unsaved-work prompt", 60)
+        if driver.count('[data-testid="discard-changes"]'):
+            driver.click('[data-testid="discard-changes"]')
+        wait_until(lambda: driver.count('[data-testid="conversion-report"]') == 1, "native conversion report", 60)
+        driver.click('[data-testid="close-conversion-report"]')
+        wait_until(lambda: driver.count(".busy-shield") == 0, "native import completion")
+        assert driver.count('[role="alert"]') == 0, driver.script("return document.body.innerText")
+
+    import_file(ora)
+    data = latest_recovery(driver, lambda d: d["name"] == "native-m10-input" and len([n for n in d["nodes"].values() if n.get("raster")]) == 2, require_m1=False)
+    doc = archive_document(data)
+    assert doc["schemaVersion"] == 10 and doc["colorSettings"]["workingSpace"] == "srgb"
+    group = next(n for n in doc["nodes"].values() if n["name"] == "Native isolated group")
+    assert group["isolation"] == "isolate" and len(group["children"]) == 2
+    layer = next(n for n in doc["nodes"].values() if n["name"] == "Editable orange")
+    hidden = next(n for n in doc["nodes"].values() if n["name"] == "Hidden blue")
+    assert layer["transform"][4:] == [8, 12] and layer["raster"]["pixelWidth"] == 32 and layer["raster"]["pixelHeight"] == 24
+    assert not hidden["visible"] and hidden["opacity"] == 0.5 and hidden["blendMode"] == "screen"
+    assert group["children"] == [layer["id"], hidden["id"]], "ORA layer order was reversed"
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        for asset_id in layer["raster"]["tiles"].values():
+            png = archive.read("assets/images/" + asset_id + ".png")
+            assert hashlib.sha256(png).hexdigest() == doc["assets"][asset_id]["sha256"]
+            assert canvas_orange_pixels(png)["orangePixels"] == 32 * 24
+    driver.click('[data-node-id="' + layer["id"] + '"]')
+    driver.click('[data-testid="mode-pixel"]')
+    driver.click('[data-testid="pixel-panel-paint"]')
+    driver.click('[data-testid="pixel-tool-brush"]')
+    driver.frame_barrier()
+    rect = driver.script("const r=document.querySelector('.pixel-layer-outline').getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}")
+    driver.drag(round(rect["x"] + rect["w"] * 0.4), round(rect["y"] + rect["h"] * 0.5), round(rect["w"] * 0.2), 0)
+    def painted(d):
+        return d["nodes"].get(layer["id"], {}).get("raster", {}).get("tiles") != layer["raster"]["tiles"]
+    latest_recovery(driver, painted, require_m1=False)
+    driver.click('[data-testid="undo"]')
+    latest_recovery(driver, lambda d: not painted(d), require_m1=False)
+    driver.click('[data-testid="redo"]')
+    painted_doc = archive_document(latest_recovery(driver, painted, require_m1=False))
+    driver.click('[data-testid="file-menu"]')
+    driver.click('[data-testid="color-settings"]')
+    driver.click('[data-testid="document-source-profile"] option[value="display-p3"]')
+    driver.click('[data-testid="color-settings-close"]')
+    changed = archive_document(latest_recovery(driver, lambda d: d.get("colorSettings", {}).get("untaggedProfile") == "display-p3", require_m1=False))
+    assert changed["nodes"] == painted_doc["nodes"], "Changing source policy modified existing working pixels"
+    driver.click('[data-testid="undo"]')
+    latest_recovery(driver, lambda d: d.get("colorSettings", {}).get("untaggedProfile") == "srgb", require_m1=False)
+    driver.click('[data-testid="redo"]')
+    ora_result = latest_recovery(driver, lambda d: d.get("colorSettings", {}).get("untaggedProfile") == "display-p3", require_m1=False)
+    (output / "native-m10-openraster.exdesign").write_bytes(ora_result)
+    driver.frame_barrier()
+    driver.screenshot(output / "native-m10-openraster.png")
+
+    import_file(pdf)
+    def pdf_result(d):
+        return d.get("colorSettings", {}).get("source", {}).get("name") == "PDF color spaces (PDF.js)"
+    pdf_data = latest_recovery(driver, pdf_result, require_m1=False)
+    pdf_doc = archive_document(pdf_data)
+    raster = next(n for n in pdf_doc["nodes"].values() if n.get("raster"))
+    assert raster["width"] == 64 and raster["height"] == 48
+    assert raster["raster"]["pixelWidth"] == 96 and raster["raster"]["pixelHeight"] == 72
+    assert pdf_doc["colorSettings"]["source"]["treatment"] == "converted"
+    with zipfile.ZipFile(io.BytesIO(pdf_data)) as archive:
+        png = archive.read("assets/images/" + next(iter(raster["raster"]["tiles"].values())) + ".png")
+        assert canvas_orange_pixels(png)["orangePixels"] == 96 * 72, "Native PDF color rendering lost the ICCBased page appearance"
+    (output / "native-m10-pdf.exdesign").write_bytes(pdf_data)
+    driver.frame_barrier()
+    driver.screenshot(output / "native-m10-pdf.png")
+    assert driver.count('[role="alert"]') == 0, driver.script("return document.body.innerText")
+    return {"oraLayerOrderAndIsolation": True, "oraHiddenLayerAndBlend": True, "oraEditablePixels": True,
+            "importedPixelUndoRedo": True, "sourcePolicyUndoRedo": True, "sourcePolicyKeptPixels": True,
+            "nativePdfRendered": True, "pdfIccBasedAppearance": True, "pdfResolutionAndPhysicalSize": True,
+            "schemaVersion": pdf_doc["schemaVersion"], "nativeFileDialogs": False}
+
 def wait_ready(driver, recovery=False):
     wait_until(lambda: driver.count('[data-testid="canvas-viewport"]') == 1, "native application DOM", 60)
     wait_until(lambda: driver.count(".canvas-loading") == 0, "native CanvasKit startup", 60)
@@ -907,6 +1044,7 @@ def main():
             report["m7"] = exercise_m7(driver, output)
             report["m8"] = exercise_m8(driver, output)
             report["m9"] = exercise_m9(driver, output)
+            report["m10"] = exercise_m10(driver, output)
             assert all(item["completed"] for item in report["frameBarriers"].values()), "Native requestAnimationFrame failed the bounded two-frame liveness check"
             assert report["presentation"]["editedCanvasChanged"], "Native canvas pixels stayed unchanged after text edit and redo; inspect fit/CPU diagnostic captures"
             report["claims"]["nativeLinuxWebKit"] = True
