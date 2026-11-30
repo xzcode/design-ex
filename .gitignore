@@ -1,0 +1,15 @@
+node_modules/
+dist/
+target/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+playwright-report/
+test-results/
+coverage/
+benchmarks/results/
+apps/desktop/src-tauri/gen/
+apps/desktop/public/fonts/
+apps/desktop/public/wasm/
