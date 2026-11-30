@@ -1,0 +1,281 @@
+{
+  "source": "Production CanvasKit renderer exercised in Chromium 158 headless with ANGLE SwiftShader; hardware GPU and native WebView are not verified by this report.",
+  "tests": [
+    {
+      "name": "4096 px raster + vector composite decodes lazily and exports a thumbnail",
+      "status": "passed",
+      "durationMs": 2978,
+      "diagnostics": [
+        {
+          "size": 4096,
+          "sourceBytes": 332295,
+          "results": [
+            {
+              "backend": "cpu",
+              "hiddenCache": 0,
+              "firstPreviewMs": 207.5999999998603,
+              "diagnostics": {
+                "backend": "cpu",
+                "frameMs": 207.5999999998603,
+                "renderedNodes": 2,
+                "culledNodes": 0,
+                "cachedImages": 1,
+                "decodedImageBytes": 67108864,
+                "cachedPaths": 0,
+                "cachedParagraphs": 0,
+                "surfaceWidth": 512,
+                "surfaceHeight": 512,
+                "webglRenderer": null,
+                "contextLosses": 0,
+                "wasmHeapBytes": 134217728
+              },
+              "backgroundPixel": [
+                51,
+                170,
+                204,
+                255
+              ],
+              "vectorPixel": [
+                238,
+                85,
+                51,
+                255
+              ]
+            },
+            {
+              "backend": "gpu",
+              "hiddenCache": 0,
+              "firstPreviewMs": 133.19999999995343,
+              "diagnostics": {
+                "backend": "gpu",
+                "frameMs": 133.19999999995343,
+                "renderedNodes": 2,
+                "culledNodes": 0,
+                "cachedImages": 1,
+                "decodedImageBytes": 67108864,
+                "cachedPaths": 0,
+                "cachedParagraphs": 0,
+                "surfaceWidth": 512,
+                "surfaceHeight": 512,
+                "webglRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+                "contextLosses": 0,
+                "wasmHeapBytes": 134217728
+              },
+              "backgroundPixel": [
+                51,
+                170,
+                204,
+                255
+              ],
+              "vectorPixel": [
+                238,
+                85,
+                51,
+                255
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8192 px raster + vector composite decodes lazily and exports a thumbnail",
+      "status": "passed",
+      "durationMs": 3514,
+      "diagnostics": [
+        {
+          "size": 8192,
+          "sourceBytes": 1274381,
+          "results": [
+            {
+              "backend": "cpu",
+              "hiddenCache": 0,
+              "firstPreviewMs": 374.5,
+              "diagnostics": {
+                "backend": "cpu",
+                "frameMs": 374.5,
+                "renderedNodes": 2,
+                "culledNodes": 0,
+                "cachedImages": 1,
+                "decodedImageBytes": 268435456,
+                "cachedPaths": 0,
+                "cachedParagraphs": 0,
+                "surfaceWidth": 512,
+                "surfaceHeight": 512,
+                "webglRenderer": null,
+                "contextLosses": 0,
+                "wasmHeapBytes": 348717056
+              },
+              "backgroundPixel": [
+                51,
+                170,
+                204,
+                255
+              ],
+              "vectorPixel": [
+                238,
+                85,
+                51,
+                255
+              ]
+            },
+            {
+              "backend": "gpu",
+              "hiddenCache": 0,
+              "firstPreviewMs": 440.19999999995343,
+              "diagnostics": {
+                "backend": "gpu",
+                "frameMs": 440.19999999995343,
+                "renderedNodes": 2,
+                "culledNodes": 0,
+                "cachedImages": 1,
+                "decodedImageBytes": 268435456,
+                "cachedPaths": 0,
+                "cachedParagraphs": 0,
+                "surfaceWidth": 512,
+                "surfaceHeight": 512,
+                "webglRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+                "contextLosses": 0,
+                "wasmHeapBytes": 348717056
+              },
+              "backgroundPixel": [
+                51,
+                170,
+                204,
+                255
+              ],
+              "vectorPixel": [
+                238,
+                85,
+                51,
+                255
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "CanvasKit CPU: offline mixed document, export and DPR resizing",
+      "status": "passed",
+      "durationMs": 712,
+      "diagnostics": [
+        {
+          "pixel": [
+            255,
+            0,
+            255,
+            255
+          ],
+          "dimensions": [
+            440,
+            300
+          ],
+          "diagnostics": {
+            "backend": "cpu",
+            "frameMs": 45.60000000009313,
+            "renderedNodes": 6,
+            "culledNodes": 0,
+            "cachedImages": 1,
+            "decodedImageBytes": 4096,
+            "cachedPaths": 1,
+            "cachedParagraphs": 2,
+            "surfaceWidth": 750,
+            "surfaceHeight": 540,
+            "webglRenderer": null,
+            "contextLosses": 0,
+            "wasmHeapBytes": 134217728
+          },
+          "pngLength": 11980
+        }
+      ]
+    },
+    {
+      "name": "CanvasKit WebGL: context loss falls back to software and restores",
+      "status": "passed",
+      "durationMs": 562,
+      "diagnostics": [
+        {
+          "available": true,
+          "original": {
+            "backend": "gpu",
+            "frameMs": 40.799999999813735,
+            "renderedNodes": 1,
+            "culledNodes": 0,
+            "cachedImages": 0,
+            "decodedImageBytes": 0,
+            "cachedPaths": 0,
+            "cachedParagraphs": 0,
+            "surfaceWidth": 300,
+            "surfaceHeight": 220,
+            "webglRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+            "contextLosses": 0,
+            "wasmHeapBytes": 134217728
+          },
+          "states": [
+            {
+              "backend": "gpu",
+              "state": "ready"
+            },
+            {
+              "backend": "cpu",
+              "state": "context-lost",
+              "message": "WebGL context lost; continuing with software rendering."
+            },
+            {
+              "backend": "gpu",
+              "state": "ready"
+            }
+          ],
+          "restored": true,
+          "fallback": true,
+          "overlays": 0,
+          "recovered": {
+            "backend": "gpu",
+            "frameMs": 2,
+            "renderedNodes": 1,
+            "culledNodes": 0,
+            "cachedImages": 0,
+            "decodedImageBytes": 0,
+            "cachedPaths": 0,
+            "cachedParagraphs": 0,
+            "surfaceWidth": 300,
+            "surfaceHeight": 220,
+            "webglRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+            "contextLosses": 1,
+            "wasmHeapBytes": 134217728
+          }
+        }
+      ]
+    }
+  ],
+  "startedAt": "2026-11-30T03:53:21.439Z",
+  "additionalPresentedPixelTests": [
+    {
+      "name": "on-demand GPU canvas presents Unicode edits and undo/redo after raster export",
+      "status": "passed",
+      "durationMs": 4810,
+      "startedAt": "2026-11-30T04:28:42.014Z",
+      "assertions": [
+        "GPU backend status visible",
+        "Actual canvas screenshot changes after Unicode edit",
+        "Undo screenshot exactly equals original",
+        "Redo screenshot exactly equals edited"
+      ],
+      "screenshots": [
+        {
+          "name": "canvas-before-text-edit",
+          "contentType": "image/png",
+          "bytes": 13766,
+          "sha256": "d525f2ac3955b6d8bf9082059b789673dff0536f950cd22db0b877d04f2ccd68"
+        },
+        {
+          "name": "canvas-after-text-redo",
+          "contentType": "image/png",
+          "bytes": 16142,
+          "sha256": "9693cdfe0c6558337ba25feea85fd3d3500a6b3a43412ee49c275705b7b1d64b"
+        }
+      ]
+    }
+  ]
+}

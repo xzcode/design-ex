@@ -1,0 +1,56 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+export const native = isTauri();
+export interface OpenedFile {path:string;bytes:Uint8Array;name:string}
+export async function openNativeDocument():Promise<OpenedFile|null>{
+ const result=await invoke<{path:string;bytes:number[]}|null>('native_open_document');
+ return result?{...result,name:result.path.split(/[\\/]/).pop()!,bytes:new Uint8Array(result.bytes)}:null;
+}
+export async function importNativeImage():Promise<OpenedFile|null>{
+ const result=await invoke<{path:string;name:string;bytes:number[]}|null>('native_import_image');
+ return result?{...result,bytes:new Uint8Array(result.bytes)}:null;
+}
+export function downloadBytes(bytes:Uint8Array,name:string,type:string){
+ const url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type}));
+ const link=document.createElement('a');link.href=url;link.download=name;link.click();
+ setTimeout(()=>URL.revokeObjectURL(url),15000);
+}
+export async function saveDocument(bytes:Uint8Array,name:string,path:string|null):Promise<string|null>{
+ if(native)return invoke<string|null>('native_save_document',{path,bytes:Array.from(bytes),suggestedName:`${name.replace(/[\\/:*?"<>|]/g,'_')||'Untitled'}.exdesign`});
+ downloadBytes(bytes,`${name.replace(/[\\/:*?"<>|]/g,'_')||'Untitled'}.exdesign`,'application/octet-stream');
+ return name;
+}
+export async function exportImage(bytes:Uint8Array,name:string){
+ if(native)return invoke<string|null>('native_export_png',{bytes:Array.from(bytes),suggestedName:`${name.replace(/[\\/:*?"<>|]/g,'_')||'Untitled'}.png`});
+ downloadBytes(bytes,`${name.replace(/[\\/:*?"<>|]/g,'_')||'Untitled'}.png`,'image/png');return name;
+}
+let db:Promise<IDBDatabase>|undefined;
+function recoveryDb(){return db??=new Promise<IDBDatabase>((resolve,reject)=>{
+ const request=indexedDB.open('design-ex-recovery',1);
+ request.onupgradeneeded=()=>request.result.createObjectStore('documents');
+ request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+});}
+async function browserRecovery(mode:'read'|'write'|'delete',bytes?:Uint8Array):Promise<Uint8Array|null>{
+ const database=await recoveryDb();
+ return new Promise((resolve,reject)=>{
+  const transaction=database.transaction('documents',mode==='read'?'readonly':'readwrite');
+  const store=transaction.objectStore('documents');
+  const req=mode==='read'?store.get('latest'):mode==='write'?store.put(new Uint8Array(bytes!),'latest'):store.delete('latest');
+  let result:Uint8Array|null=null;req.onsuccess=()=>{if(mode==='read'&&req.result)result=new Uint8Array(req.result);};
+  transaction.oncomplete=()=>resolve(result);transaction.onerror=()=>reject(transaction.error);transaction.onabort=()=>reject(transaction.error??new Error('Recovery aborted'));
+ });
+}
+export async function loadRecovery():Promise<Uint8Array|null>{
+ if(native){const bytes=await invoke<number[]|null>('recovery_load');return bytes?new Uint8Array(bytes):null;}
+ return browserRecovery('read');
+}
+export async function writeRecovery(bytes:Uint8Array){
+ if(native)await invoke('recovery_save',{bytes:Array.from(bytes)});else await browserRecovery('write',bytes);
+}
+export async function clearRecovery(){if(native)await invoke('recovery_clear');else await browserRecovery('delete');}
+export function readPreference(key:string,fallback:string){try{return localStorage.getItem(`design-ex.${key}`)??fallback;}catch{return fallback;}}
+export function writePreference(key:string,value:string){try{localStorage.setItem(`design-ex.${key}`,value);}catch{/* Preferences are optional; document recovery reports separately. */}}
+export async function imageDimensions(bytes:Uint8Array,mime:string):Promise<{width:number;height:number}>{
+ const url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:mime}));
+ try{return await new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve({width:image.naturalWidth,height:image.naturalHeight});image.onerror=()=>reject(new Error('Invalid image'));image.src=url;});}
+ finally{URL.revokeObjectURL(url);}
+}

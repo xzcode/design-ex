@@ -1,0 +1,257 @@
+{
+  "status": "passed",
+  "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+  "startedAt": "2026-11-30T04:51:48Z",
+  "claims": {
+    "nativeLinuxWebKit": true,
+    "hardwareGPU": false,
+    "nativeWindows": false,
+    "nativeMacOS": false,
+    "nativeFileDialogs": false
+  },
+  "binary": {
+    "path": "/home/runner/work/design-ex/design-ex/target/x86_64-unknown-linux-gnu/release/design-ex-desktop",
+    "sha256": "215d224ac58f17a620eec40dfaff4832b8868ca9ebaac2bf42078cb1da8dafc3"
+  },
+  "sourceCommit": "6ee797acfca21fd5f9706ef7e173b86a14af9f18",
+  "webKitGtkVersion": "2.52.6",
+  "environment": {
+    "DISPLAY": ":99",
+    "GDK_BACKEND": "x11",
+    "LIBGL_ALWAYS_SOFTWARE": "1",
+    "WEBKIT_DISABLE_DMABUF_RENDERER": "1"
+  },
+  "runtime": {
+    "href": "tauri://localhost",
+    "ua": "Mozilla/5.0 (X11; Ubuntu; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15",
+    "native": true,
+    "testHook": false,
+    "canvas": {
+      "height": 819,
+      "width": 924
+    }
+  },
+  "capabilities": {
+    "browserName": "wry",
+    "browserVersion": "0.57.4",
+    "platformName": "linux",
+    "acceptInsecureCerts": false,
+    "strictFileInteractability": false,
+    "setWindowRect": true,
+    "unhandledPromptBehavior": "dismiss",
+    "pageLoadStrategy": "normal",
+    "proxy": {},
+    "timeouts": {
+      "script": 30000,
+      "pageLoad": 300000,
+      "implicit": 0
+    }
+  },
+  "frameBarriers": {
+    "beforeTextEdit": {
+      "hasFocus": true,
+      "visibilityState": "visible",
+      "canvasError": null,
+      "elapsedMs": 9.999999999999545,
+      "frames": [
+        0.9999999999995453,
+        8.999999999999545
+      ],
+      "dpr": 1,
+      "completed": true,
+      "canvas": {
+        "cssHeight": 818.984375,
+        "x": 237,
+        "width": 924,
+        "cssWidth": 924,
+        "height": 819,
+        "y": 93
+      }
+    },
+    "afterTextEdit": {
+      "hasFocus": true,
+      "visibilityState": "visible",
+      "canvasError": null,
+      "elapsedMs": 8,
+      "frames": [
+        1,
+        8
+      ],
+      "dpr": 1,
+      "completed": true,
+      "canvas": {
+        "cssHeight": 818.984375,
+        "x": 237,
+        "width": 924,
+        "cssWidth": 924,
+        "height": 819,
+        "y": 93
+      }
+    },
+    "afterUndo": {
+      "hasFocus": true,
+      "visibilityState": "visible",
+      "canvasError": null,
+      "elapsedMs": 18.00000000000091,
+      "frames": [
+        2,
+        18
+      ],
+      "dpr": 1,
+      "completed": true,
+      "canvas": {
+        "cssHeight": 818.984375,
+        "x": 237,
+        "width": 924,
+        "cssWidth": 924,
+        "height": 819,
+        "y": 93
+      }
+    },
+    "afterRedo": {
+      "hasFocus": true,
+      "visibilityState": "visible",
+      "canvasError": null,
+      "elapsedMs": 6,
+      "frames": [
+        1,
+        6
+      ],
+      "dpr": 1,
+      "completed": true,
+      "canvas": {
+        "cssHeight": 818.984375,
+        "x": 237,
+        "width": 924,
+        "cssWidth": 924,
+        "height": 819,
+        "y": 93
+      }
+    },
+    "afterFit": {
+      "hasFocus": true,
+      "visibilityState": "visible",
+      "canvasError": null,
+      "elapsedMs": 24,
+      "frames": [
+        1,
+        23
+      ],
+      "dpr": 1,
+      "completed": true,
+      "canvas": {
+        "cssHeight": 818.984375,
+        "x": 237,
+        "width": 924,
+        "cssWidth": 924,
+        "height": 819,
+        "y": 93
+      }
+    },
+    "afterProcessRestore": {
+      "hasFocus": true,
+      "visibilityState": "visible",
+      "canvasError": null,
+      "elapsedMs": 34,
+      "frames": [
+        18,
+        34
+      ],
+      "dpr": 1,
+      "completed": true,
+      "canvas": {
+        "cssHeight": 818.984375,
+        "x": 237,
+        "width": 924,
+        "cssWidth": 924,
+        "height": 819,
+        "y": 93
+      }
+    }
+  },
+  "presentation": {
+    "beforeText": {
+      "width": 924,
+      "height": 819,
+      "orangePixels": 21536,
+      "pixelSha256": "2e2f24f5ad6616c0c84b308fa6c94ae19825b409d5b90074d6e59b0f0081da9d"
+    },
+    "afterText": {
+      "width": 924,
+      "height": 819,
+      "orangePixels": 21536,
+      "pixelSha256": "d21ff514ef144d088b9afa4e74bd2fbe02e0774f7b168cf27a2a90cbbaf1e9ec"
+    },
+    "editedCanvasChanged": true,
+    "afterFitRenderer": {
+      "contextLosses": "0",
+      "cachedParagraphs": "1",
+      "surfaceWidth": "924",
+      "decodedImageBytes": "86400",
+      "cachedPaths": "0",
+      "culledNodes": "0",
+      "cachedImages": "1",
+      "frameMs": "3.9999999999990905",
+      "webglRenderer": "Apple GPU",
+      "renderedNodes": "3",
+      "backend": "gpu",
+      "wasmHeapBytes": "134217728",
+      "surfaceHeight": "819"
+    }
+  },
+  "recovery": {
+    "bytes": 2059,
+    "sha256": "fc6616dd7cc79387fa667ac48eef4e15aa6f51a5bf7396e6909253de99c2adc7",
+    "nodes": {
+      "ellipse": 1,
+      "text": 1,
+      "raster": 1
+    },
+    "pngAssets": [
+      {
+        "bytes": 710,
+        "width": 180,
+        "height": 120,
+        "orangePixels": 21568,
+        "pixelSha256": "a3a5ce9499b40f836306e1b0f0adabc0dec7d398317ccf62816fc08daf02eabf"
+      }
+    ],
+    "actualDiskFileMatched": true,
+    "newProcessRestorePassed": true
+  },
+  "nativeIpc": {
+    "saveLoadExact": true,
+    "invalidWriteRejected": true,
+    "validRecoveryPreserved": true,
+    "clearConfirmed": true
+  },
+  "canvasPixels": {
+    "width": 924,
+    "height": 819,
+    "orangePixels": 21536,
+    "pixelSha256": "d21ff514ef144d088b9afa4e74bd2fbe02e0774f7b168cf27a2a90cbbaf1e9ec"
+  },
+  "renderer": {
+    "contextLosses": "0",
+    "cachedParagraphs": "1",
+    "surfaceWidth": "924",
+    "decodedImageBytes": "86400",
+    "cachedPaths": "0",
+    "culledNodes": "0",
+    "cachedImages": "1",
+    "frameMs": "6",
+    "webglRenderer": "Apple GPU",
+    "renderedNodes": "3",
+    "backend": "gpu",
+    "wasmHeapBytes": "134217728",
+    "surfaceHeight": "819"
+  },
+  "closeLifecycle": {
+    "cancelRetainedDocument": true,
+    "cancelRetainedRecovery": true,
+    "discardClosedWindow": true,
+    "discardRemovedRecoveryFile": true,
+    "nextProcessStartedEmpty": true
+  },
+  "durationSeconds": 14.32
+}

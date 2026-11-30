@@ -1,0 +1,91 @@
+name: Desktop build
+on:
+  push:
+    branches: ['milestone/m0-foundation']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            bundles: deb,appimage
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis,msi
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            bundles: app,dmg
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            bundles: dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf webkit2gtk-driver xvfb dbus-x11
+      - run: pnpm install --frozen-lockfile
+      - run: cargo test --locked -p design-ex-native-services
+      - name: Build installation artifacts
+        id: package
+        run: pnpm desktop:build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
+      - name: Launch macOS ARM64 bundle
+        if: runner.os == 'macOS' && matrix.target == 'aarch64-apple-darwin'
+        run: bash scripts/macos-smoke.sh 'target/aarch64-apple-darwin/release/bundle/macos/Design EX.app' test-results/native-macos
+      - name: Upload macOS launch evidence
+        if: always() && runner.os == 'macOS' && matrix.target == 'aarch64-apple-darwin'
+        uses: actions/upload-artifact@v4
+        with:
+          name: design-ex-native-macos-evidence
+          path: test-results/native-macos/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Install native WebDriver bridge
+        if: runner.os == 'Linux'
+        run: cargo install tauri-driver --locked
+      - name: Exercise native WebKit workbench
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: xvfb-run -a -s '-screen 0 1440x1000x24' dbus-run-session -- python3 scripts/native-smoke.py target/${{ matrix.target }}/release/design-ex-desktop --output test-results/native-linux
+      - name: Upload native runtime evidence
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: design-ex-native-linux-evidence
+          path: test-results/native-linux/
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.package.outcome == 'success'
+        with:
+          name: design-ex-${{ matrix.target }}
+          path: |
+            target/${{ matrix.target }}/release/bundle/**/*.deb
+            target/${{ matrix.target }}/release/bundle/**/*.AppImage
+            target/${{ matrix.target }}/release/bundle/**/*.exe
+            target/${{ matrix.target }}/release/bundle/**/*.msi
+            target/${{ matrix.target }}/release/bundle/**/*.dmg
+          if-no-files-found: error
+          retention-days: 14

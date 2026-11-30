@@ -1,0 +1,17 @@
+[workspace]
+members = ["apps/desktop/src-tauri", "crates/native-services"]
+default-members = ["crates/native-services"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0-alpha.1"
+edition = "2021"
+rust-version = "1.90"
+license = "Apache-2.0"
+repository = "https://github.com/xzcode/design-ex"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+tempfile = "3"
+thiserror = "2"

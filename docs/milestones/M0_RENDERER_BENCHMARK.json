@@ -1,0 +1,124 @@
+{
+  "recordedAt": "2026-11-30T03:44:04.670Z",
+  "environment": "Linux container, Chromium158 headless, ANGLE SwiftShader; no physical GPU claim",
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.0 Safari/537.36",
+  "hardwareConcurrency": 9,
+  "results": [
+    {
+      "backend": "cpu",
+      "count": 1000,
+      "visible": 1000,
+      "canvas": [
+        1000,
+        700
+      ],
+      "dpr": 1,
+      "frames": 60,
+      "meanFrameMs": 7.960000000005433,
+      "p95FrameMs": 11.300000000046566,
+      "observedLoopFps": 59.48250223059658,
+      "diagnostics": {
+        "backend": "cpu",
+        "frameMs": 15.699999999953434,
+        "renderedNodes": 1000,
+        "culledNodes": 0,
+        "cachedImages": 0,
+        "decodedImageBytes": 0,
+        "cachedPaths": 0,
+        "cachedParagraphs": 0,
+        "surfaceWidth": 1000,
+        "surfaceHeight": 700,
+        "webglRenderer": null,
+        "contextLosses": 0,
+        "wasmHeapBytes": 134217728
+      }
+    },
+    {
+      "backend": "cpu",
+      "count": 10000,
+      "visible": 10000,
+      "canvas": [
+        1000,
+        700
+      ],
+      "dpr": 1,
+      "frames": 60,
+      "meanFrameMs": 69.17666666667598,
+      "p95FrameMs": 104,
+      "observedLoopFps": 14.373667441247473,
+      "diagnostics": {
+        "backend": "cpu",
+        "frameMs": 65.5,
+        "renderedNodes": 10000,
+        "culledNodes": 0,
+        "cachedImages": 0,
+        "decodedImageBytes": 0,
+        "cachedPaths": 0,
+        "cachedParagraphs": 0,
+        "surfaceWidth": 1000,
+        "surfaceHeight": 700,
+        "webglRenderer": null,
+        "contextLosses": 0,
+        "wasmHeapBytes": 134217728
+      }
+    },
+    {
+      "backend": "gpu",
+      "count": 1000,
+      "visible": 1000,
+      "canvas": [
+        1000,
+        700
+      ],
+      "dpr": 1,
+      "frames": 60,
+      "meanFrameMs": 6.726666666648816,
+      "p95FrameMs": 14.5,
+      "observedLoopFps": 58.072009291524104,
+      "diagnostics": {
+        "backend": "gpu",
+        "frameMs": 6,
+        "renderedNodes": 1000,
+        "culledNodes": 0,
+        "cachedImages": 0,
+        "decodedImageBytes": 0,
+        "cachedPaths": 0,
+        "cachedParagraphs": 0,
+        "surfaceWidth": 1000,
+        "surfaceHeight": 700,
+        "webglRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "contextLosses": 0,
+        "wasmHeapBytes": 134217728
+      }
+    },
+    {
+      "backend": "gpu",
+      "count": 10000,
+      "visible": 10000,
+      "canvas": [
+        1000,
+        700
+      ],
+      "dpr": 1,
+      "frames": 60,
+      "meanFrameMs": 49.58500000000543,
+      "p95FrameMs": 63.10000000009313,
+      "observedLoopFps": 19.94548234824843,
+      "diagnostics": {
+        "backend": "gpu",
+        "frameMs": 47.699999999953434,
+        "renderedNodes": 10000,
+        "culledNodes": 0,
+        "cachedImages": 0,
+        "decodedImageBytes": 0,
+        "cachedPaths": 0,
+        "cachedParagraphs": 0,
+        "surfaceWidth": 1000,
+        "surfaceHeight": 700,
+        "webglRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "contextLosses": 0,
+        "wasmHeapBytes": 134217728
+      }
+    }
+  ]
+}

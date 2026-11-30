@@ -1,0 +1,534 @@
+#!/usr/bin/env python3
+"""Exercise the production Tauri application through Linux WebKit WebDriver.
+
+Run under xvfb-run and dbus-run-session after building the release binary.
+No Selenium dependency, test-only application hooks, or mocked native commands.
+Official setup: https://v2.tauri.app/develop/tests/webdriver/manual-setup/
+Official CI: https://v2.tauri.app/develop/tests/webdriver/ci/
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import signal
+import socket
+import struct
+import subprocess
+import tempfile
+import time
+import traceback
+import urllib.error
+import urllib.request
+import zipfile
+import zlib
+
+ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
+TEXT = "Native WebKit · 中文 · مرحبا"
+
+
+class WebDriverError(RuntimeError):
+    pass
+
+
+def wait_until(action, description, timeout=30):
+    deadline = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < deadline:
+        try:
+            value = action()
+            if value:
+                return value
+        except (WebDriverError, urllib.error.URLError, ConnectionError) as error:
+            last = error
+        time.sleep(0.2)
+    raise AssertionError(f"Timed out waiting for {description}; last error: {last}")
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+class Driver:
+    def __init__(self, binary, env, output, generation):
+        self.session = None
+        self.port = free_port()
+        native_port = free_port()
+        while native_port == self.port:
+            native_port = free_port()
+        self.base = f"http://127.0.0.1:{self.port}"
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self.log = (output / f"driver-{generation}.log").open("w")
+        self.process = subprocess.Popen(
+            [shutil.which("tauri-driver"), "--port", str(self.port),
+             "--native-port", str(native_port), "--native-driver", shutil.which("WebKitWebDriver")],
+            env=env, stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True,
+        )
+        try:
+            wait_until(self.ready, "tauri-driver HTTP listener", timeout=30)
+            result = self.request("POST", "/session", {
+                "capabilities": {"alwaysMatch": {
+                    "browserName": "wry",
+                    "tauri:options": {"application": str(binary)},
+                    "unhandledPromptBehavior": "dismiss",
+                }},
+            }, timeout=75)
+            self.session = result["sessionId"]
+            self.capabilities = result.get("capabilities", {})
+            self.call("POST", "/timeouts", {"script": 30000, "pageLoad": 30000, "implicit": 0})
+            try:
+                self.call("POST", "/window/rect", {"width": 1440, "height": 940, "x": 0, "y": 0})
+            except WebDriverError:
+                # Some WebKitGTK versions expose a fixed application window size.
+                pass
+        except BaseException:
+            self.close()
+            raise
+
+    def ready(self):
+        if self.process.poll() is not None:
+            raise AssertionError(f"tauri-driver exited with {self.process.returncode}; see driver log")
+        with socket.create_connection(("127.0.0.1", self.port), timeout=0.5):
+            status = self.request("GET", "/status", timeout=2)
+            return status.get("ready", True)
+
+    def request(self, method, path, payload=None, timeout=35):
+        data = None if payload is None else json.dumps(payload).encode()
+        request = urllib.request.Request(self.base + path, data=data, method=method,
+                                         headers={"Content-Type": "application/json"})
+        try:
+            with self.opener.open(request, timeout=timeout) as response:
+                raw = response.read()
+        except urllib.error.HTTPError as error:
+            raise WebDriverError(f"{method} {path}: {error.read().decode(errors='replace')}") from error
+        result = json.loads(raw) if raw else {}
+        # WebDriver protocol errors use a failing HTTP status. A successful
+        # execute-script result may legitimately contain an application's
+        # `error` field, including our expected native rejection probe.
+        return result.get("value", result)
+
+    def call(self, method, path, payload=None, timeout=35):
+        return self.request(method, f"/session/{self.session}{path}", payload, timeout)
+
+    def script(self, source, *args):
+        return self.call("POST", "/execute/sync", {"script": source, "args": list(args)})
+
+    def async_script(self, source, *args):
+        return self.call("POST", "/execute/async", {"script": source, "args": list(args)})
+
+    def invoke(self, command, args=None, allow_error=False):
+        result = self.async_script("""
+            const command = arguments[0], args = arguments[1], done = arguments[arguments.length-1];
+            // A test probe of the actual production IPC bridge; commands are never mocked.
+            window.__TAURI_INTERNALS__.invoke(command,args).then(
+              value=>done({ok:true,value}), error=>done({ok:false,error:String(error)}));
+        """, command, args or {})
+        if not result["ok"] and not allow_error:
+            raise AssertionError(f"Native command {command} failed: {result.get('error')}")
+        return result if allow_error else result.get("value")
+
+    def element(self, selector):
+        return self.call("POST", "/element", {"using": "css selector", "value": selector})[ELEMENT]
+
+    def count(self, selector):
+        return self.script("return document.querySelectorAll(arguments[0]).length", selector)
+
+    def click(self, selector):
+        self.call("POST", f"/element/{self.element(selector)}/click", {})
+
+    def fill(self, selector, value):
+        element = self.element(selector)
+        self.call("POST", f"/element/{element}/click", {})
+        # WebKitGTK does not reliably release Control at an embedded NULL in
+        # Element Send Keys. Release each key explicitly before typing plain text.
+        # Avoid /clear: its empty change event is not a normal replacement edit.
+        self.call("POST", "/actions", {"actions": [{
+            "type": "key", "id": "design-ex-keyboard", "actions": [
+                {"type": "keyDown", "value": "\ue009"},
+                {"type": "keyDown", "value": "a"},
+                {"type": "keyUp", "value": "a"},
+                {"type": "keyUp", "value": "\ue009"},
+            ],
+        }]})
+        self.call("DELETE", "/actions")
+        self.call("POST", f"/element/{element}/value", {"text": value})
+        actual = self.value(selector)
+        assert actual == value, f"Native input {selector}: expected {value!r}, received {actual!r}"
+
+    def value(self, selector):
+        return self.script("return document.querySelector(arguments[0]).value", selector)
+
+    def frame_barrier(self):
+        return self.async_script("""
+            const done=arguments[arguments.length-1], start=performance.now(), frames=[];
+            let finished=false, frame=0;
+            const finish=completed=>{
+              if(finished)return;finished=true;clearTimeout(timer);cancelAnimationFrame(frame);
+              const canvas=document.querySelector('[data-testid="artwork-canvas"]'),r=canvas?.getBoundingClientRect();
+              done({completed,frames,elapsedMs:performance.now()-start,
+                visibilityState:document.visibilityState,hasFocus:document.hasFocus(),dpr:devicePixelRatio,
+                canvas:canvas?{width:canvas.width,height:canvas.height,x:r.x,y:r.y,cssWidth:r.width,cssHeight:r.height}:null,
+                canvasError:document.querySelector('.canvas-error')?.textContent||null});
+            };
+            const timer=setTimeout(()=>finish(false),4000);
+            frame=requestAnimationFrame(time=>{frames.push(time-start);
+              frame=requestAnimationFrame(time=>{frames.push(time-start);finish(true);});});
+        """)
+
+    def diagnostics(self):
+        self.click(".renderer-status")
+        result = self.script("""return Object.fromEntries([...document.querySelectorAll('.diagnostic-row')].map(row=>[row.children[0].textContent,row.children[1].textContent]))""")
+        self.click(".popover-dismiss")
+        return result
+
+    def backend(self, value):
+        self.click('[data-testid="settings"]')
+        self.click(f'[data-testid="backend-select"] option[value="{value}"]')
+        self.click(".popover-dismiss")
+        wait_until(lambda: self.count(".canvas-loading") == 0, f"{value} renderer initialization", 60)
+        assert self.count(".canvas-error") == 0, self.script("return document.body.innerText")
+
+    def drag(self, x, y, width, height):
+        self.call("POST", "/actions", {"actions": [{
+            "type": "pointer", "id": "design-ex-mouse", "parameters": {"pointerType": "mouse"},
+            "actions": [
+                {"type": "pointerMove", "duration": 0, "origin": "viewport", "x": x, "y": y},
+                {"type": "pointerDown", "button": 0},
+                {"type": "pointerMove", "duration": 250, "origin": "viewport", "x": x+width, "y": y+height},
+                {"type": "pointerUp", "button": 0},
+            ],
+        }]})
+        self.call("DELETE", "/actions")
+
+    def draw(self, tool, x, y, width, height):
+        self.click(f'[data-testid="tool-{tool}"]')
+        rect = self.call("GET", f'/element/{self.element("[data-testid=canvas-viewport]")}/rect')
+        self.drag(round(rect["x"]+x), round(rect["y"]+y), width, height)
+        wait_until(lambda: self.count(f'[data-testid="layer-{tool}"]') == 1, f"created {tool}")
+
+    def screenshot(self, path, selector=None):
+        endpoint = f"/element/{self.element(selector)}/screenshot" if selector else "/screenshot"
+        data = base64.b64decode(self.call("GET", endpoint))
+        path.write_bytes(data)
+        return data
+
+    def window_closed(self):
+        try:
+            return not self.call("GET", "/window/handles")
+        except WebDriverError as error:
+            # Closing the final Tauri window can also end its automation session.
+            if any(message in str(error).lower() for message in ("no such window", "invalid session id", "disconnected", "not connected")):
+                return True
+            raise
+
+    def close(self):
+        if self.session:
+            try:
+                self.call("DELETE", "", timeout=5)
+            except Exception:
+                pass
+            self.session = None
+        if self.process.poll() is None:
+            try:
+                # Only the child process group created by this test is terminated.
+                os.killpg(self.process.pid, signal.SIGTERM)
+                self.process.wait(timeout=5)
+            except (ProcessLookupError, subprocess.TimeoutExpired):
+                try:
+                    os.killpg(self.process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                self.process.wait(timeout=5)
+        self.log.close()
+
+
+def canvas_orange_pixels(png):
+    """Count the test shape's orange pixels in a native WebDriver canvas screenshot."""
+    assert png[:8] == b"\x89PNG\r\n\x1a\n", "Native screenshot is not PNG"
+    cursor, compressed, width, height, channels = 8, bytearray(), 0, 0, 0
+    while cursor+12 <= len(png):
+        size = struct.unpack_from(">I", png, cursor)[0]
+        kind, data = png[cursor+4:cursor+8], png[cursor+8:cursor+8+size]
+        if kind == b"IHDR":
+            width, height, depth, color, _, _, interlace = struct.unpack(">IIBBBBB", data)
+            assert depth == 8 and color in (2, 6) and interlace == 0, "Unsupported screenshot PNG encoding"
+            channels = 3 if color == 2 else 4
+        elif kind == b"IDAT":
+            compressed.extend(data)
+        elif kind == b"IEND":
+            break
+        cursor += 12+size
+    raw = zlib.decompress(compressed)
+    stride, previous, cursor, count = width*channels, bytearray(width*channels), 0, 0
+    digest = hashlib.sha256()
+    assert len(raw) == height*(stride+1), "Unexpected screenshot raster length"
+    for _ in range(height):
+        method = raw[cursor]
+        row = bytearray(raw[cursor+1:cursor+1+stride])
+        cursor += stride+1
+        for x in range(stride):
+            left, up = row[x-channels] if x >= channels else 0, previous[x]
+            upper_left = previous[x-channels] if x >= channels else 0
+            if method == 1:
+                value = left
+            elif method == 2:
+                value = up
+            elif method == 3:
+                value = (left+up)//2
+            elif method == 4:
+                p = left+up-upper_left
+                distances = (abs(p-left), abs(p-up), abs(p-upper_left))
+                value = (left, up, upper_left)[distances.index(min(distances))]
+            else:
+                assert method == 0, "Invalid PNG filter"
+                value = 0
+            row[x] = (row[x]+value) & 255
+        for x in range(0, stride, channels):
+            r, g, b = row[x:x+3]
+            if r > 140 and g < 140 and b < 120 and r-g > 40:
+                count += 1
+        digest.update(row)
+        previous = row
+    return {"width": width, "height": height, "orangePixels": count, "pixelSha256": digest.hexdigest()}
+
+
+def validate_recovery(data, output):
+    assert data and data[:4] == b"PK\x03\x04", "Native recovery is not an EXDESIGN ZIP"
+    (output / "native-recovery.exdesign").write_bytes(data)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+        document_bytes = archive.read("document.json")
+        document = json.loads(document_bytes)
+        assert hashlib.sha256(document_bytes).hexdigest() == manifest["documentSha256"]
+        assert document["schemaVersion"] == 1
+        nodes = list(document["nodes"].values())
+        counts = {kind: sum(node["type"] == kind for node in nodes) for kind in ("ellipse", "text", "raster")}
+        assert all(counts.values()), f"Expected edited objects are missing: {counts}"
+        assert any(node.get("text") == TEXT for node in nodes), "Unicode text did not reach native recovery"
+        images = []
+        for asset in manifest["assets"]:
+            resource = archive.read(asset["path"])
+            descriptor = document["assets"][asset["id"]]
+            assert hashlib.sha256(resource).hexdigest() == descriptor["sha256"]
+            assert resource.startswith(b"\x89PNG\r\n\x1a\n")
+            pixels = canvas_orange_pixels(resource)
+            assert pixels["orangePixels"] > 1000, "Raster export did not preserve orange artwork pixels"
+            images.append({"bytes": len(resource), **pixels})
+        assert images, "Rasterize did not export and preserve a PNG asset"
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "nodes": counts, "pngAssets": images}
+
+
+def latest_recovery(driver):
+    """Wait for this edit sequence, since a status icon may refer to an older write."""
+    def read_if_current():
+        loaded = driver.invoke("recovery_load")
+        if not loaded:
+            return None
+        data = bytes(loaded)
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            document = json.loads(archive.read("document.json"))
+        nodes = list(document["nodes"].values())
+        current = any(node.get("text") == TEXT for node in nodes)
+        current = current and all(any(node["type"] == kind for node in nodes) for kind in ("raster", "ellipse"))
+        return data if current else None
+    return wait_until(read_if_current, "latest native recovery archive", 30)
+
+
+def wait_ready(driver, recovery=False):
+    wait_until(lambda: driver.count('[data-testid="canvas-viewport"]') == 1, "native application DOM", 60)
+    wait_until(lambda: driver.count(".canvas-loading") == 0, "native CanvasKit startup", 60)
+    assert driver.count(".canvas-error") == 0, driver.script("return document.body.innerText")
+    identity = driver.script("""return {ua:navigator.userAgent,href:location.href,
+      native:!!window.__TAURI_INTERNALS__,testHook:!!window.__DESIGN_EX__,
+      canvas:{width:document.querySelector('canvas').width,height:document.querySelector('canvas').height}}""")
+    assert identity["native"] and not identity["testHook"], "Expected the production Tauri bridge without test hooks"
+    assert "AppleWebKit" in identity["ua"] and "Chrome/" not in identity["ua"], identity
+    assert identity["canvas"]["width"] > 100 and identity["canvas"]["height"] > 100
+    if recovery:
+        wait_until(lambda: driver.count('[data-testid="resume-recovery"]') == 1, "native recovery prompt", 20)
+    else:
+        assert driver.count('[data-testid="resume-recovery"]') == 0, "Isolated profile unexpectedly has recovery"
+    return identity
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path, help="Built production Linux Tauri executable")
+    parser.add_argument("--output", type=Path, default=Path("test-results/native-linux"))
+    args = parser.parse_args()
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    report = {"status": "running", "platform": platform.platform(), "startedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+              "claims": {"nativeLinuxWebKit": False, "hardwareGPU": False, "nativeWindows": False, "nativeMacOS": False, "nativeFileDialogs": False}}
+    driver = None
+    started = time.monotonic()
+    try:
+        assert platform.system() == "Linux", "This smoke test targets Linux WebKitGTK"
+        assert os.environ.get("DISPLAY"), "Run with xvfb-run (or an existing isolated display)"
+        assert shutil.which("tauri-driver"), "Install tauri-driver with cargo install tauri-driver --locked"
+        assert shutil.which("WebKitWebDriver"), "Install the webkit2gtk-driver package"
+        binary = args.binary.resolve()
+        assert binary.is_file() and os.access(binary, os.X_OK), f"Missing executable: {binary}"
+        with binary.open("rb") as executable:
+            report["binary"] = {"path": str(binary), "sha256": hashlib.file_digest(executable, "sha256").hexdigest()}
+        report["sourceCommit"] = os.environ.get("GITHUB_SHA") or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        if shutil.which("pkg-config"):
+            version = subprocess.run(["pkg-config", "--modversion", "webkit2gtk-4.1"], capture_output=True, text=True)
+            report["webKitGtkVersion"] = version.stdout.strip() if version.returncode == 0 else "unavailable"
+        # Only this isolated profile is created, read, and removed. HOME is never changed.
+        with tempfile.TemporaryDirectory(prefix="design-ex-native-smoke-") as temporary:
+            profile = Path(temporary)
+            env = os.environ.copy()
+            for variable, folder in [("XDG_DATA_HOME", "data"), ("XDG_CONFIG_HOME", "config"), ("XDG_CACHE_HOME", "cache")]:
+                (profile / folder).mkdir(mode=0o700)
+                env[variable] = str(profile / folder)
+            env.setdefault("GDK_BACKEND", "x11")
+            env.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+            report["environment"] = {key: env.get(key) for key in ("DISPLAY", "GDK_BACKEND", "LIBGL_ALWAYS_SOFTWARE", "WEBKIT_DISABLE_DMABUF_RENDERER")}
+            driver = Driver(binary, env, output, 1)
+            report["runtime"] = wait_ready(driver)
+            report["capabilities"] = driver.capabilities
+            driver.draw("rectangle", 100, 120, 180, 120)
+            driver.fill('[data-testid="fill-hex"]', "#c75b3a")
+            driver.click('[data-testid="node-name"]')
+            driver.click('[data-testid="rasterize"]')
+            wait_until(lambda: driver.count('[data-testid="layer-raster"]') == 1, "native raster export and import", 30)
+            assert driver.count('[data-testid="layer-rectangle"]') == 0
+            driver.draw("ellipse", 350, 120, 120, 120)
+            driver.draw("text", 100, 320, 0, 0)
+            report["frameBarriers"] = {"beforeTextEdit": driver.frame_barrier()}
+            before_text = canvas_orange_pixels(driver.screenshot(output / "native-text-before-edit.png", '[data-testid="artwork-canvas"]'))
+            driver.fill('[data-testid="text-content"]', TEXT)
+            driver.click('[data-testid="node-name"]')
+            report["frameBarriers"]["afterTextEdit"] = driver.frame_barrier()
+            driver.click('[data-testid="undo"]')
+            assert driver.value('[data-testid="text-content"]') != TEXT, "Text undo did not restore the previous content"
+            report["frameBarriers"]["afterUndo"] = driver.frame_barrier()
+            driver.click('[data-testid="redo"]')
+            assert driver.value('[data-testid="text-content"]') == TEXT, f"Text redo returned {driver.value('[data-testid=text-content]')!r}"
+            report["frameBarriers"]["afterRedo"] = driver.frame_barrier()
+            after_text = canvas_orange_pixels(driver.screenshot(output / "native-text-after-redo.png", '[data-testid="artwork-canvas"]'))
+            report["presentation"] = {"beforeText": before_text, "afterText": after_text,
+                                      "editedCanvasChanged": before_text["pixelSha256"] != after_text["pixelSha256"]}
+            wait_until(lambda: driver.count(".recovery-status") == 1, "automatic native recovery write", 30)
+            data = latest_recovery(driver)
+            report["recovery"] = validate_recovery(data, output)
+            matches = list((profile / "data").rglob("recovery.exdesign"))
+            assert len(matches) == 1 and matches[0].read_bytes() == data, "IPC did not match actual native recovery file"
+            report["recovery"]["actualDiskFileMatched"] = True
+            driver.invoke("recovery_save", {"bytes": list(data)})
+            assert bytes(driver.invoke("recovery_load")) == data
+            rejected = driver.invoke("recovery_save", {"bytes": [1, 2, 3]}, allow_error=True)
+            assert not rejected["ok"], "Native layer accepted invalid recovery bytes"
+            assert bytes(driver.invoke("recovery_load")) == data, "Rejected write changed recovery"
+            report["nativeIpc"] = {"saveLoadExact": True, "invalidWriteRejected": True, "validRecoveryPreserved": True}
+            png = driver.screenshot(output / "native-canvas.png", '[data-testid="artwork-canvas"]')
+            report["canvasPixels"] = canvas_orange_pixels(png)
+            assert report["canvasPixels"]["orangePixels"] > 1000, "Native window canvas did not show edited artwork"
+            driver.screenshot(output / "native-workbench.png")
+            report["renderer"] = driver.diagnostics()
+            # Collect a user-triggered redraw even if the edit frame was stale;
+            # diagnose before failing so a single native run preserves the evidence.
+            driver.click('[data-testid="fit-canvas"]')
+            report["frameBarriers"]["afterFit"] = driver.frame_barrier()
+            driver.screenshot(output / "native-after-fit.png")
+            report["presentation"]["afterFitRenderer"] = driver.diagnostics()
+            if not report["presentation"]["editedCanvasChanged"] or not all(item["completed"] for item in report["frameBarriers"].values()):
+                try:
+                    driver.backend("cpu")
+                    report["frameBarriers"]["cpuProbe"] = driver.frame_barrier()
+                    driver.screenshot(output / "native-cpu-probe.png")
+                    report["presentation"]["cpuRenderer"] = driver.diagnostics()
+                except Exception as error:
+                    report["presentation"]["cpuProbeError"] = str(error)
+                finally:
+                    driver.backend("auto")
+            # End the native process, then launch another production process against the same isolated profile.
+            driver.close()
+            driver = Driver(binary, env, output, 2)
+            wait_ready(driver, recovery=True)
+            driver.click('[data-testid="resume-recovery"]')
+            for kind in ("raster", "ellipse", "text"):
+                wait_until(lambda kind=kind: driver.count(f'[data-testid="layer-{kind}"]') == 1, f"restored {kind}", 20)
+            driver.click('[data-testid="layer-text"]')
+            assert driver.value('[data-testid="text-content"]') == TEXT
+            report["frameBarriers"]["afterProcessRestore"] = driver.frame_barrier()
+            driver.screenshot(output / "native-restored.png")
+            wait_until(lambda: driver.count(".recovery-status") == 1, "restored recovery settled", 30)
+            driver.invoke("recovery_clear")
+            assert driver.invoke("recovery_load") is None
+            report["nativeIpc"]["clearConfirmed"] = True
+            report["recovery"]["newProcessRestorePassed"] = True
+            assert driver.count('[role="alert"]') == 0, driver.script("return document.body.innerText")
+            # Crash recovery and an explicit Discard have different lifecycles.
+            # Create a fresh recoverable edit, then exercise the actual close UI.
+            close_name = "Close lifecycle check"
+            driver.fill('[data-testid="node-name"]', close_name)
+            driver.click('[data-testid="tool-select"]')
+            close_recovery = latest_recovery(driver)
+            with zipfile.ZipFile(io.BytesIO(close_recovery)) as archive:
+                close_document = json.loads(archive.read("document.json"))
+            assert any(node.get("name") == close_name for node in close_document["nodes"].values()), "Close test recovery did not contain the fresh edit"
+            driver.click(".window-close")
+            wait_until(lambda: driver.count('[data-testid="discard-changes"]') == 1, "dirty-close confirmation")
+            driver.click('[data-testid="cancel-changes"]')
+            wait_until(lambda: driver.count('[data-testid="discard-changes"]') == 0, "cancelled close dialog")
+            assert driver.value('[data-testid="node-name"]') == close_name
+            assert driver.value('[data-testid="text-content"]') == TEXT
+            assert bytes(driver.invoke("recovery_load")) == close_recovery, "Cancel changed recovery bytes"
+            report["closeLifecycle"] = {"cancelRetainedDocument": True, "cancelRetainedRecovery": True}
+            driver.screenshot(output / "native-close-cancel.png")
+            driver.click(".window-close")
+            wait_until(lambda: driver.count('[data-testid="discard-changes"]') == 1, "second dirty-close confirmation")
+            try:
+                driver.click('[data-testid="discard-changes"]')
+            except (WebDriverError, urllib.error.URLError, ConnectionError, TimeoutError) as error:
+                # The window may disappear before the click response arrives.
+                # The independent window/file checks below must still succeed.
+                report["closeLifecycle"]["closeResponse"] = str(error)
+            wait_until(driver.window_closed, "native window closed after Discard", 20)
+            wait_until(lambda: not list((profile / "data").rglob("recovery.exdesign")), "Discard removed native recovery", 20)
+            report["closeLifecycle"]["discardClosedWindow"] = True
+            report["closeLifecycle"]["discardRemovedRecoveryFile"] = True
+            driver.close()
+            driver = Driver(binary, env, output, 3)
+            wait_ready(driver)
+            assert all(driver.count(f'[data-testid="layer-{kind}"]') == 0 for kind in ("raster", "ellipse", "text")), "Discarded work reappeared on launch"
+            assert driver.invoke("recovery_load") is None
+            report["closeLifecycle"]["nextProcessStartedEmpty"] = True
+            driver.screenshot(output / "native-after-discard.png")
+            assert all(item["completed"] for item in report["frameBarriers"].values()), "Native requestAnimationFrame failed the bounded two-frame liveness check"
+            assert report["presentation"]["editedCanvasChanged"], "Native canvas pixels stayed unchanged after text edit and redo; inspect fit/CPU diagnostic captures"
+            report["claims"]["nativeLinuxWebKit"] = True
+            report["status"] = "passed"
+            driver.close()
+            driver = None
+    except BaseException as error:
+        report["status"] = "failed"
+        report["error"] = str(error)
+        report["traceback"] = traceback.format_exc()
+        if driver:
+            try:
+                driver.screenshot(output / "native-failure.png")
+                report["failureText"] = driver.script("return document.body.innerText").strip()[:8000]
+            except Exception:
+                pass
+    finally:
+        if driver:
+            driver.close()
+        report["durationSeconds"] = round(time.monotonic()-started, 3)
+        (output / "native-smoke.json").write_text(json.dumps(report, indent=2, ensure_ascii=False)+"\n")
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0 if report["status"] == "passed" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
