@@ -1,0 +1,19 @@
+{
+  "brand_version": "1.0",
+  "revision": "v1.0.0-rollout.2",
+  "repository": "xzcode/ex-brand",
+  "commit": "70ac6162242840d73bb19b1e3a26ebf819d4293f",
+  "product": "design-ex",
+  "reviewed_png_sha256": "055feb1b53a6ee7b3ee36ae187a0ee62395fe85817a43f712094aa4b365f4977",
+  "files": {
+    "assets/ex-brand/icon.png": {
+      "sha256": "7691ebbc4d4480d36cf5e1a34b9273eb6d4dadea373809e2255e5ff534d8e9db",
+      "source": "icons/design-ex/256.png"
+    },
+    "assets/ex-brand/master.svg": {
+      "sha256": "b14becfd35a37eff2b9652ae264bf320f4a9ffaf205d9a6fc88c2ea69470d0d6",
+      "source": "icons/design-ex/master.svg"
+    }
+  },
+  "notes": "Exact adopted candidate master. SVG contains the shared raster badge; no independent rebrand. Packaging runtime verification remains separate."
+}
