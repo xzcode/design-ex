@@ -1,9 +1,21 @@
 # Design EX handoff
 
-Milestone: M3 typography, styles and SVG exchange. Branch: milestone/m3-styles.
-Version: 0.4.0-alpha.1. Date: 2026-11-30.
-Based on M2 ed2b471; review remains separate from merging/releasing earlier milestones.
-See [M3 contract](milestones/M3_PLAN.md) and [M3 acceptance](milestones/M3_ACCEPTANCE.md).
+Milestone: M4 responsive layout. Branch: milestone/m4-layout.
+Version: 0.5.0-alpha.1. Date: 2026-11-30.
+Based on M3 839dd68. Separate review; no merge/release of earlier milestones.
+See [M4 contract](milestones/M4_PLAN.md) and [M4 acceptance](milestones/M4_ACCEPTANCE.md).
+
+## M4 contract
+
+Schema 4 adds optional layout, layoutItem, constraints to nodes. A pure TypeScript
+bottom-up measure / top-down arrange solver in document-model/layout.ts is invoked
+by Editor.change before the immutable document revision is committed. Resolved
+geometry is stored and rendered normally; undo/redo/replace use exact snapshots.
+Auto layout supports horizontal/vertical flow and fixed/hug/fill, min/max, padding,
+gap, align/distribution, absolute children and free/absolute frame constraints.
+Layout metadata is not represented in SVG. See the M4 contract for precedence,
+limits, and cycle-breaking. M3 cloud portable and native build jobs succeeded,
+but prior local 8192 px regression and historical manual platform gates remain.
 
 ## M3 contract
 
@@ -28,7 +40,7 @@ contract for keyboard behavior, style policy and rejection rules.
 
 ## Architecture
 
-TypeScript owns document schema 3 and all command/history state. Vue presents
+TypeScript owns document schema 4 and all command/history state. Vue presents
 that editor; CanvasKit reads it. Rust manages native dialogs, exact-path grants,
 conflict-aware atomic saves and recovery. The EXDESIGN ZIP container remains
 version 1. Files and clipboard fragments share strict archive/resource validation.
@@ -81,7 +93,7 @@ Core editing needs no account, server or runtime CDN.
 Validate the original document-byte hash before parsing/migrating schema 1.
 Validate the original graph before adding guide defaults and verify every
 original resource before replacing live state. New saves use
-schema 3; M0–M2 reject these documents rather than silently dropping styles. The
+schema 4; M0–M3 reject these documents rather than silently dropping layout rules. The
 container version stays 1. Transport details are in
 [the file format](specifications/FILE_FORMAT.md) and
 [decision 0004](decisions/0004-m1-guides-and-clipboard.md).
@@ -133,16 +145,16 @@ cargo fmt --all -- --check
 pnpm desktop:dev
 ```
 
-The Desktop build workflow runs on M0/M1/M2/M3 feature-branch pushes or manual dispatch.
+The Desktop build workflow runs on M0/M1/M2/M3/M4 feature-branch pushes or manual dispatch.
 It creates Windows x64 EXE/MSI, macOS ARM64/Intel DMG and Linux x64 DEB/AppImage
 artifacts, plus native Linux and Mac ARM64 evidence. No public release is created.
-MSI numeric version `0.4.0.1` maps to application version `0.4.0-alpha.1`.
+MSI numeric version `0.5.0.1` maps to application version `0.5.0-alpha.1`.
 Keep exact JS/Rust clipboard-manager versions aligned at 2.5.0 and preserve the
 existing Tauri 2.12 framework line; the clipboard capability grants only text read
 and text write.
 
 ## Next phase
 
-M4: UI layout, constraints, automatic layout and frame presets. Specify layout
-semantics before adding a solver, retain the current vector/text/raster rendering and
-undo architecture, and continue platform verification without relabeling earlier evidence.
+M5: design systems, components, instances, variants, variables and shared styles.
+Define source-instance identity, override precedence, nested component cycles and
+layout propagation before implementation. Preserve native persistence and undo.

@@ -52,3 +52,8 @@ implemented pen, node and boolean contracts, test evidence and limits.
 
 See [M3 plan](M3_PLAN.md) and [M3 acceptance](M3_ACCEPTANCE.md) for typography,
 gradients, safe SVG exchange, migration and verification boundaries.
+
+## M4 work streams
+
+See [M4 plan](M4_PLAN.md) and [M4 acceptance](M4_ACCEPTANCE.md) for layout,
+constraints, frame presets and verification boundaries.
