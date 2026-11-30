@@ -31,6 +31,14 @@ file round trip and tests architecture risks before feature breadth.
 5. Versioned ZIP container, native atomic saving and recovery.
 6. Focused tests, browser end-to-end flow, performance measurement and native CI.
 
+## M1 work streams
+
+See [M1 plan](M1_PLAN.md) for the complete implementation contract and
+[M1 acceptance](M1_ACCEPTANCE.md) for executed evidence. The phase adds shape
+presets, combined transforms, arrangement, guide persistence, snapping, system
+clipboard transport and page/layer organization. It does not absorb M2 path/node
+editing or M3 typography/SVG scope.
+
 Features move to the next stage when they need more specification; an incomplete
 cross-platform runtime gate remains visible on M0 rather than being renamed
 “done” because a portable test passed.

@@ -11,6 +11,7 @@ resolved dependency/SBOM review, including native transitive dependencies.
 | Vite | Development and bundling | MIT | https://github.com/vitejs/vite |
 | TypeScript | Type checking | Apache-2.0 | https://github.com/microsoft/TypeScript |
 | Tauri, dialog and single-instance plugins | Desktop shell and native dialogs | MIT OR Apache-2.0 | https://github.com/tauri-apps/tauri ; https://github.com/tauri-apps/plugins-workspace |
+| Tauri clipboard-manager 2.5.0 (Rust and JavaScript) | User-invoked system text clipboard | MIT OR Apache-2.0 | https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/clipboard-manager |
 | CanvasKit / Skia | Graphics rendering | BSD-3-Clause (plus bundled notices) | https://skia.org/docs/user/modules/canvaskit/ |
 | fflate | ZIP container | MIT | https://github.com/101arrowz/fflate |
 | Lucide | UI action icons | ISC | https://github.com/lucide-icons/lucide |

@@ -1,5 +1,9 @@
-import type { AssetDescriptor, Bounds, DesignDocument, Matrix, NodeKind, Point, SceneNode } from './types';
+import type { AssetDescriptor, Bounds, DesignDocument, LegacyDesignDocument, Matrix, NodeKind, Point, SceneNode } from './types';
 export * from './types';
+export * from './shapes';
+export * from './snapping';
+export const CURRENT_SCHEMA_VERSION = 2;
+export const MAX_GUIDES = 10000;
 export const identity = (): Matrix => [1, 0, 0, 1, 0, 0];
 export const newId = (): string => globalThis.crypto?.randomUUID?.() ?? `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 export const multiply = (a: Matrix, b: Matrix): Matrix => [a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];
@@ -20,6 +24,7 @@ export const unionBounds=(bounds:Bounds[]):Bounds=>boundsFromPoints(bounds.flatM
 export function createNode(type:NodeKind,overrides:Partial<SceneNode>={}):SceneNode {
   const n:SceneNode={id:newId(),type,name:type[0].toUpperCase()+type.slice(1),parentId:null,children:[],transform:identity(),width:type==='frame'?800:160,height:type==='frame'?600:120,visible:true,locked:false,opacity:1,blendMode:'normal',fill:type==='page'||type==='group'?'transparent':type==='frame'?'#ffffff':'#6485e8',stroke:'transparent',strokeWidth:0};
   if(type==='rectangle')n.cornerRadius=8;
+  if(type==='page')n.guides=[];
   if(type==='frame')n.clip=true;
   if(type==='text'){n.text='Design EX';n.fontSize=28;n.fontFamily='Noto Sans';n.fill='#252e42';n.width=240;n.height=64;}
   if(type==='path')n.pathData='M 50 0 L 100 100 L 0 100 Z';
@@ -27,7 +32,7 @@ export function createNode(type:NodeKind,overrides:Partial<SceneNode>={}):SceneN
 }
 export function createDocument(name='Untitled'):DesignDocument {
   const p=createNode('page',{name:'Page 1',width:0,height:0});
-  return {schemaVersion:1,id:newId(),name,colorSpace:'srgb',pageIds:[p.id],nodes:{[p.id]:p},assets:{}};
+  return {schemaVersion:2,id:newId(),name,colorSpace:'srgb',pageIds:[p.id],nodes:{[p.id]:p},assets:{}};
 }
 export function createSampleDocument():DesignDocument {
   const d=createDocument('First canvas');const page=d.nodes[d.pageIds[0]];
@@ -115,13 +120,16 @@ export function flattenPath(data:string):{points:Point[];closed:boolean}[]{
 }
 const pathCache=new Map<string,ReturnType<typeof flattenPath>>();
 function localContains(n:SceneNode,p:Point,tolerance=3):boolean {
-  const inRect=containsPoint({x:-tolerance,y:-tolerance,width:n.width+2*tolerance,height:n.height+2*tolerance},p);
+  const padding=tolerance+(n.stroke!=='transparent'?n.strokeWidth/2:0);
+  const inRect=containsPoint({x:-padding,y:-padding,width:n.width+2*padding,height:n.height+2*padding},p);
   if(!inRect||n.width<=0||n.height<=0)return false;
   if(n.type==='ellipse'){const nx=(p.x-n.width/2)/(n.width/2+tolerance),ny=(p.y-n.height/2)/(n.height/2+tolerance);return nx*nx+ny*ny<=1;}
   if(n.type==='path'&&n.pathData){
     let contours=pathCache.get(n.pathData);if(!contours){contours=flattenPath(n.pathData);if(pathCache.size>512)pathCache.clear();pathCache.set(n.pathData,contours);}
-    let winding=0;const q={x:p.x/n.width*100,y:p.y/n.height*100},tol=(tolerance+n.strokeWidth/2)*100/Math.min(n.width,n.height);
-    for(const c of contours){const pts=c.points;if(!pts.length)continue;for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];const cross=(b.x-a.x)*(q.y-a.y)-(q.x-a.x)*(b.y-a.y);if(a.y<=q.y){if(b.y>q.y&&cross>0)winding++;}else if(b.y<=q.y&&cross<0)winding--;
+    // Stroke width is in node-local pixels. Measure after scaling the normalized
+    // path so a long, one-pixel-high line does not gain an enormous hit region.
+    let winding=0;const q=p,tol=tolerance+n.strokeWidth/2;
+    for(const c of contours){const pts=c.points;if(!pts.length)continue;for(let i=0;i<pts.length;i++){const pa=pts[i],pb=pts[(i+1)%pts.length],a={x:pa.x*n.width/100,y:pa.y*n.height/100},b={x:pb.x*n.width/100,y:pb.y*n.height/100};const cross=(b.x-a.x)*(q.y-a.y)-(q.x-a.x)*(b.y-a.y);if(a.y<=q.y){if(b.y>q.y&&cross>0)winding++;}else if(b.y<=q.y&&cross<0)winding--;
       if(n.stroke!=='transparent'&&n.strokeWidth>0&&(i<pts.length-1||c.closed)){const dx=b.x-a.x,dy=b.y-a.y,den=dx*dx+dy*dy,t=den?Math.min(1,Math.max(0,((q.x-a.x)*dx+(q.y-a.y)*dy)/den)):0;if(Math.hypot(q.x-a.x-t*dx,q.y-a.y-t*dy)<=tol)return true;}
     }}return n.fill!=='transparent'&&winding!==0;
   }
@@ -154,15 +162,22 @@ function text(value:unknown,max=1024):value is string{return typeof value==='str
 function safeId(value:unknown):value is string{return typeof value==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(value)&&!['__proto__','prototype','constructor'].includes(value);}
 function num(value:unknown,min=-1e9,max=1e9):value is number{return typeof value==='number'&&Number.isFinite(value)&&value>=min&&value<=max;}
 function color(value:unknown):boolean{return typeof value==='string'&&(value==='transparent'||/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value));}
-/** Throws on unsupported or malformed schema. Unknown fields are rejected to prevent lossy saves. */
-export function validateDocument(input:unknown):asserts input is DesignDocument {
+function validateDocumentVersion(input:unknown,version:1|2):void {
   assert(record(input),'Invalid document');assert(Object.keys(input).every(k=>['schemaVersion','id','name','colorSpace','pageIds','nodes','assets'].includes(k)),'Unsupported document field');
-  assert(input.schemaVersion===1,'Unsupported document version');assert(safeId(input.id)&&text(input.name),'Invalid document identity');assert(input.colorSpace==='srgb','Unsupported color space');
+  assert(input.schemaVersion===version,'Unsupported document version');assert(safeId(input.id)&&text(input.name),'Invalid document identity');assert(input.colorSpace==='srgb','Unsupported color space');
   assert(Array.isArray(input.pageIds)&&input.pageIds.length>0&&input.pageIds.length<=10000&&input.pageIds.every(safeId),'Invalid pages');assert(new Set(input.pageIds).size===input.pageIds.length,'Duplicate page');
   assert(record(input.nodes)&&Object.keys(input.nodes).length<=100000,'Invalid node collection');assert(record(input.assets)&&Object.keys(input.assets).length<=10000,'Invalid asset collection');
   const nodes=input.nodes as unknown as Record<string,SceneNode>;const assets=input.assets as unknown as Record<string,AssetDescriptor>;
+  const guideIds=new Set<string>();
   for(const [id,n] of Object.entries(nodes)){
-    assert(safeId(id)&&record(n)&&n.id===id,'Invalid node identity');assert(Object.keys(n).every(k=>nodeKeys.has(k)),'Unsupported node field');assert(kinds.has(n.type),'Unsupported node type');assert(text(n.name),'Invalid node name');
+    assert(safeId(id)&&record(n)&&n.id===id,'Invalid node identity');assert(Object.keys(n).every(k=>nodeKeys.has(k)||(version===2&&k==='guides')),'Unsupported node field');assert(kinds.has(n.type),'Unsupported node type');assert(text(n.name),'Invalid node name');
+    if(Object.hasOwn(n,'guides')){
+      assert(version===2&&n.type==='page','Guides are only supported on schema 2 pages');
+      if(n.guides!==undefined){assert(Array.isArray(n.guides),'Invalid page guides');for(const guide of n.guides){
+        assert(record(guide)&&Object.keys(guide).every(k=>['id','axis','position'].includes(k))&&safeId(guide.id)&&(guide.axis==='x'||guide.axis==='y')&&num(guide.position),'Invalid guide');
+        assert(!guideIds.has(guide.id),'Duplicate guide');guideIds.add(guide.id);assert(guideIds.size<=MAX_GUIDES,'Document exceeds guide budget');
+      }}
+    }
     assert(n.parentId===null||safeId(n.parentId),'Invalid parent');assert(Array.isArray(n.children)&&n.children.every(safeId)&&new Set(n.children).size===n.children.length,'Invalid children');assert(containerKinds.has(n.type)||n.children.length===0,'Leaf node has children');
     assert(Array.isArray(n.transform)&&n.transform.length===6&&n.transform.every(v=>num(v)),'Invalid transform');assert(Math.abs(n.transform[0]*n.transform[3]-n.transform[1]*n.transform[2])>=1e-12,'Singular transform');
     assert(num(n.width,0,1e6)&&num(n.height,0,1e6),'Invalid dimensions');assert(typeof n.visible==='boolean'&&typeof n.locked==='boolean','Invalid node flags');assert(num(n.opacity,0,1)&&['normal','multiply','screen'].includes(n.blendMode),'Invalid appearance');
@@ -179,4 +194,19 @@ export function validateDocument(input:unknown):asserts input is DesignDocument 
     assert(safeId(id)&&record(a)&&a.id===id,'Invalid asset identity');assert(Object.keys(a).every(k=>['id','name','mime','width','height','byteLength','sha256'].includes(k)),'Unsupported asset field');assert(text(a.name)&&['image/png','image/jpeg'].includes(a.mime),'Invalid asset metadata');
     assert(Number.isInteger(a.width)&&Number.isInteger(a.height)&&num(a.width,1,32768)&&num(a.height,1,32768)&&a.width*a.height<=67108864,'Image dimensions exceed supported budget');assert(Number.isInteger(a.byteLength)&&num(a.byteLength,1,128*1024*1024),'Invalid asset size');assert(typeof a.sha256==='string'&&/^[0-9a-f]{64}$/.test(a.sha256),'Invalid asset checksum');
   }
+}
+
+/** Strict current-schema validation. Migrations must be requested explicitly. */
+export function validateDocument(input:unknown):asserts input is DesignDocument {validateDocumentVersion(input,2);}
+/** Strict M0 validation, including rejection of fields introduced in schema 2. */
+export function validateLegacyDocument(input:unknown):asserts input is LegacyDesignDocument {validateDocumentVersion(input,1);}
+/** Validate before migration and never mutate the caller's original document. */
+export function migrateDocument(input:unknown):DesignDocument {
+  assert(record(input),'Invalid document');
+  if(input.schemaVersion===1){
+    validateLegacyDocument(input);const result=structuredClone(input) as unknown as DesignDocument;
+    result.schemaVersion=2;for(const id of result.pageIds)result.nodes[id].guides=[];
+    validateDocument(result);return result;
+  }
+  validateDocument(input);return structuredClone(input);
 }

@@ -1,5 +1,35 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 export const native = isTauri();
+let clipboardFallback:string|null=null;
+let useClipboardFallback=false;
+let clipboardWriteRevision=0;
+
+/** A resolved native write always reached the OS clipboard; failures reject. */
+export async function writeClipboardText(text:string):Promise<{system:boolean}>{
+ if(native){const {writeText}=await import('@tauri-apps/plugin-clipboard-manager');await writeText(text);return {system:true};}
+ const revision=++clipboardWriteRevision;clipboardFallback=text;
+ try{
+  if(typeof navigator.clipboard?.writeText!=='function')throw new Error('System clipboard unavailable');
+  await navigator.clipboard.writeText(text);
+  if(revision===clipboardWriteRevision)useClipboardFallback=false;
+  return {system:true};
+ }catch{
+  // A browser Copy that could not reach the OS must not paste stale OS text.
+  if(revision===clipboardWriteRevision)useClipboardFallback=true;
+  return {system:false};
+ }
+}
+
+/** Call only for an explicit Paste action. Native failures are surfaced. */
+export async function readClipboardText():Promise<string|null>{
+ if(native){const {readText}=await import('@tauri-apps/plugin-clipboard-manager');return (await readText())||null;}
+ if(useClipboardFallback)return clipboardFallback||null;
+ try{
+  if(typeof navigator.clipboard?.readText==='function')return (await navigator.clipboard.readText())||null;
+ }catch{/* Browser permission failure permits the explicit app-memory fallback. */}
+ return clipboardFallback||null;
+}
+
 export interface OpenedFile {path:string;bytes:Uint8Array;name:string}
 export async function openNativeDocument():Promise<OpenedFile|null>{
  const result=await invoke<{path:string;bytes:number[]}|null>('native_open_document');

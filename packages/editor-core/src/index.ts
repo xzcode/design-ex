@@ -1,18 +1,24 @@
-import { applyMatrix, boundsCorners, boundsFromPoints, createDocument, createNode, descendants, effectiveState, identity, invert, multiply, newId, topLevelSelection, validateDocument, worldMatrix } from '@design-ex/document-model';
-import { validateImageBytes } from '@design-ex/file-format';
-import type { AssetDescriptor, AssetStore, Bounds, DesignDocument, Matrix, NodeKind, SceneNode } from '@design-ex/document-model';
+import { applyMatrix, boundsCorners, boundsFromPoints, createDocument, createNode, descendants, effectiveState, identity, invert, localBounds, MAX_GUIDES, multiply, newId, nodeBounds, topLevelSelection, unionBounds, validateDocument, worldMatrix } from '@design-ex/document-model';
+import { FILE_LIMITS, validateImageBytes, verifyAsset } from '@design-ex/file-format';
+import type { AssetDescriptor, AssetStore, Bounds, DesignDocument, Guide, Matrix, NodeKind, Point, SceneNode } from '@design-ex/document-model';
+
+export interface TransformSelectionOptions { nodeIds?:string[]; initialTransforms?:Record<string,Matrix> }
+export interface PasteDocumentOptions { parentId?:string; offset?:Point; at?:Point }
+export interface SelectionFragment { document:DesignDocument; assets:AssetStore }
+interface ViewState {pageId:string;selection:string[]}
 
 interface Change<T>{id:string;before?:T;after?:T}
 interface HistoryEntry {
   label:string;nodes:Change<SceneNode>[];assets:Change<AssetDescriptor>[];
   before:{name:string;pageIds:string[]};after:{name:string;pageIds:string[]};
+  beforeView:ViewState;afterView:ViewState;
   fromState:number;toState:number;bytes:number;
 }
 interface Transaction { label:string;before:DesignDocument;selection:string[];pageId:string;state:number }
 function diff<T>(a:Record<string,T>,b:Record<string,T>):Change<T>[] {
   const result:Change<T>[]=[];for(const id of new Set([...Object.keys(a),...Object.keys(b)]))if(a[id]!==b[id])result.push({id,before:a[id],after:b[id]});return result;
 }
-function freezeNode(n:SceneNode):SceneNode{Object.freeze(n.children);Object.freeze(n.transform);return Object.freeze(n);}
+function freezeNode(n:SceneNode):SceneNode{Object.freeze(n.children);Object.freeze(n.transform);if(n.guides){for(const guide of n.guides)Object.freeze(guide);Object.freeze(n.guides);}return Object.freeze(n);}
 function freezeDocument(d:DesignDocument):DesignDocument{
   for(const n of Object.values(d.nodes))if(!Object.isFrozen(n))freezeNode(n);
   for(const a of Object.values(d.assets))Object.freeze(a);
@@ -23,8 +29,12 @@ function validPatch(n:SceneNode,doc:DesignDocument):void {
   // Validate the changed node in a tiny isolated graph: hot pointer updates stay O(1).
   const p=createNode('page',{id:'validation-page',name:'Validation',children:n.type==='page'?[]:[n.id]});
   const isolated={...n,parentId:n.type==='page'?null:p.id,children:[]};
-  validateDocument({schemaVersion:1,id:'validation-document',name:'Validation',colorSpace:'srgb',pageIds:n.type==='page'?[n.id]:[p.id],nodes:n.type==='page'?{[n.id]:isolated}:{[p.id]:p,[n.id]:isolated},assets:n.assetId?{[n.assetId]:doc.assets[n.assetId]}:{}});
+  validateDocument({schemaVersion:2,id:'validation-document',name:'Validation',colorSpace:'srgb',pageIds:n.type==='page'?[n.id]:[p.id],nodes:n.type==='page'?{[n.id]:isolated}:{[p.id]:p,[n.id]:isolated},assets:n.assetId?{[n.assetId]:doc.assets[n.assetId]}:{}});
 }
+function validPoint(point:Point):void {if(!point||![point.x,point.y].every(Number.isFinite))throw new Error('Invalid point');}
+function validMatrix(matrix:Matrix):void {if(!Array.isArray(matrix)||matrix.length!==6||!matrix.every(Number.isFinite))throw new Error('Invalid transform');invert(matrix);}
+function equalArray<T>(a:T[],b:T[]):boolean{return a.length===b.length&&a.every((value,index)=>value===b[index]);}
+function sameBytes(a:Uint8Array|undefined,b:Uint8Array):boolean{return !!a&&a.length===b.length&&a.every((value,index)=>value===b[index]);}
 
 /** One document authority. Immutable nodes, bounded difference history, and gesture transactions. */
 export class Editor {
@@ -63,10 +73,14 @@ export class Editor {
     const referenced=new Set(Object.values(this._document.nodes).flatMap(n=>n.assetId?[n.assetId]:[]));
     if(Object.keys(this._document.assets).some(id=>!referenced.has(id))){const assets=Object.fromEntries(Object.entries(this._document.assets).filter(([id])=>referenced.has(id)));this.setDocument({...this._document,assets});}
   }
-  private setDocument(d:DesignDocument):void{this._document=freezeDocument(d);this.documentRevision++;if(!d.pageIds.includes(this.pageId))this.pageId=d.pageIds[0];this.selection=this.selection.filter(id=>!!d.nodes[id]&&id!==this.pageId&&this.rootPage(id)===this.pageId&&effectiveState(d,id).visible&&!effectiveState(d,id).locked);}
-  private change(label:string,fn:(doc:DesignDocument)=>DesignDocument):void {
+  private setView(pageId:string,ids:string[]):void {
+    this.pageId=this._document.pageIds.includes(pageId)?pageId:this._document.pageIds[0];
+    this.selection=[...new Set(ids)].filter(id=>{const n=this._document.nodes[id];return n&&n.type!=='page'&&this.rootPage(id)===this.pageId&&effectiveState(this._document,id).visible&&!effectiveState(this._document,id).locked;});
+  }
+  private setDocument(d:DesignDocument):void{this._document=freezeDocument(d);this.documentRevision++;this.setView(this.pageId,this.selection);}
+  private change(label:string,fn:(doc:DesignDocument)=>DesignDocument,after?:()=>void):void {
     const own=!this.transaction;if(own)this.beginTransaction(label);
-    try{const result=fn(this._document);if(result!==this._document){this.setDocument(result);this.emit();}if(own)this.commitTransaction();}
+    try{const result=fn(this._document),changed=result!==this._document;if(changed)this.setDocument(result);after?.();if(changed||after)this.emit();if(own)this.commitTransaction();}
     catch(e){if(own)this.cancelTransaction();throw e;}
   }
   beginTransaction(label='Edit'):void {
@@ -76,7 +90,7 @@ export class Editor {
   commitTransaction():void {
     const tx=this.transaction;if(!tx)return;this.pruneDocumentAssets();this.transaction=null;
     if(tx.before!==this._document){
-      const entry:HistoryEntry={label:tx.label,nodes:diff(tx.before.nodes,this._document.nodes),assets:diff(tx.before.assets,this._document.assets),before:{name:tx.before.name,pageIds:tx.before.pageIds},after:{name:this._document.name,pageIds:this._document.pageIds},fromState:tx.state,toState:this.nextState++,bytes:0};
+      const entry:HistoryEntry={label:tx.label,nodes:diff(tx.before.nodes,this._document.nodes),assets:diff(tx.before.assets,this._document.assets),before:{name:tx.before.name,pageIds:tx.before.pageIds},after:{name:this._document.name,pageIds:this._document.pageIds},beforeView:{pageId:tx.pageId,selection:[...tx.selection]},afterView:{pageId:this.pageId,selection:[...this.selection]},fromState:tx.state,toState:this.nextState++,bytes:0};
       // Comparing actual values removes a drag that returns to its starting point.
       entry.nodes=entry.nodes.filter(c=>JSON.stringify(c.before)!==JSON.stringify(c.after));
       entry.assets=entry.assets.filter(c=>JSON.stringify(c.before)!==JSON.stringify(c.after));
@@ -93,7 +107,7 @@ export class Editor {
     const nodes={...this._document.nodes},assets={...this._document.assets};
     for(const c of entry.nodes){const n=c[direction];if(n)nodes[c.id]=n;else delete nodes[c.id];}
     for(const c of entry.assets){const a=c[direction];if(a)assets[c.id]=a;else delete assets[c.id];}
-    this.setDocument({...this._document,...entry[direction],nodes,assets});this.state=direction==='before'?entry.fromState:entry.toState;this.emit();
+    this.setDocument({...this._document,...entry[direction],nodes,assets});const view=direction==='before'?entry.beforeView:entry.afterView;this.setView(view.pageId,view.selection);this.state=direction==='before'?entry.fromState:entry.toState;this.emit();
   }
   undo():void{if(this.transaction)this.cancelTransaction();const e=this.undoStack.pop();if(!e)return;this.redoStack.push(e);this.applyHistory(e,'before');}
   redo():void{if(this.transaction)this.cancelTransaction();const e=this.redoStack.pop();if(!e)return;this.undoStack.push(e);this.applyHistory(e,'after');}
@@ -101,7 +115,7 @@ export class Editor {
   markUnsaved():void {this.savedState=-1;this.emit();}
   /** Call only after native/browser save completed; avoids clearing dirty state if editing continued. */
   markSavedRevision(revision:number):boolean {if(revision!==this.documentRevision||this.transaction)return false;this.markSaved();return true;}
-  select(ids:string[]):void {this.selection=[...new Set(ids)].filter(id=>{const n=this._document.nodes[id];return n&&n.type!=='page'&&effectiveState(this._document,id).visible&&!effectiveState(this._document,id).locked&&this.rootPage(id)===this.pageId;});this.emit();}
+  select(ids:string[]):void {this.setView(this.pageId,ids);this.emit();}
   setPage(id:string):void {if(!this._document.pageIds.includes(id))throw new Error('Unknown page');if(this.transaction)this.cancelTransaction();this.pageId=id;this.selection=[];this.emit();}
   private assertNodeCapacity(extra:number):void {if(Object.keys(this._document.nodes).length+extra>100000)throw new Error('Document exceeds the current 100,000-node budget');}
   private assertPlacement(parentId:string,id?:string,extraLevels=0):void {
@@ -110,18 +124,75 @@ export class Editor {
     if(depth+1+childDepth+extraLevels>128)throw new Error('Scene graph exceeds supported nesting depth');
   }
   private rootPage(id:string):string|undefined {let n=this._document.nodes[id];while(n?.parentId)n=this._document.nodes[n.parentId];return n?.id;}
+  private editableRoots(ids=this.selection):string[] {
+    for(const id of ids){const n=this._document.nodes[id];if(!n||n.type==='page'||this.rootPage(id)!==this.pageId)throw new Error('Invalid selection');if(effectiveState(this._document,id).locked)throw new Error('Object is locked');if(!effectiveState(this._document,id).visible)throw new Error('Object is hidden');}
+    return topLevelSelection(this._document,ids);
+  }
+  private inSceneOrder(ids:string[]):string[]{
+    const wanted=new Set(ids),ordered:string[]=[];
+    const visit=(id:string)=>{if(wanted.has(id))ordered.push(id);for(const child of this._document.nodes[id].children)visit(child);};
+    for(const id of this._document.pageIds)visit(id);return ordered;
+  }
+  private page(id=this.pageId,editable=true):SceneNode {
+    const page=this._document.nodes[id];if(page?.type!=='page'||!this._document.pageIds.includes(id))throw new Error('Unknown page');if(editable&&page.locked)throw new Error('Page is locked');return page;
+  }
   addPage(name=`Page ${this._document.pageIds.length+1}`):string {
     this.assertNodeCapacity(1);if(this._document.pageIds.length>=10000)throw new Error('Document exceeds the current page budget');const node=createNode('page',{name,width:0,height:0});validPatch(node,this._document);
-    this.change('Add page',d=>({...d,pageIds:[...d.pageIds,node.id],nodes:{...d.nodes,[node.id]:node}}));this.setPage(node.id);return node.id;
+    this.change('Add page',d=>({...d,pageIds:[...d.pageIds,node.id],nodes:{...d.nodes,[node.id]:node}}),()=>this.setView(node.id,[]));return node.id;
   }
+  renamePage(id:string,name:string):void {
+    const page=this.page(id),next={...page,name};validPatch(next,this._document);if(name===page.name)return;
+    this.change('Rename page',d=>({...d,nodes:{...d.nodes,[id]:next}}));
+  }
+  duplicatePage(id=this.pageId):string {
+    const page=this.page(id),all=descendants(this._document,id);this.assertNodeCapacity(all.length);
+    if(this._document.pageIds.length>=10000)throw new Error('Document exceeds the current page budget');
+    const mapping=new Map(all.map(old=>[old,newId()])),copyId=mapping.get(id)!,nodes={...this._document.nodes};
+    for(const old of all){const source=this._document.nodes[old],copy=clones(source);copy.id=mapping.get(old)!;copy.parentId=source.parentId?mapping.get(source.parentId)!:null;copy.children=source.children.map(child=>mapping.get(child)!);
+      if(old===id){copy.name=`${page.name.slice(0,1019)} copy`;copy.guides=(page.guides??[]).map(guide=>({...guide,id:newId()}));}nodes[copy.id]=copy;}
+    const pageIds=[...this._document.pageIds];pageIds.splice(pageIds.indexOf(id)+1,0,copyId);
+    const next={...this._document,pageIds,nodes};validateDocument(next);
+    const selection=this.pageId===id?this.selection.map(selected=>mapping.get(selected)!).filter(Boolean):[];
+    this.change('Duplicate page',()=>next,()=>this.setView(copyId,selection));return copyId;
+  }
+  deletePage(id=this.pageId):void {
+    this.page(id);if(this._document.pageIds.length<=1)throw new Error('Cannot delete the final page');
+    const pageIds=this._document.pageIds.filter(pageId=>pageId!==id),index=this._document.pageIds.indexOf(id);
+    const target=this.pageId===id?pageIds[Math.min(index,pageIds.length-1)]:this.pageId;
+    const selection=this.pageId===id?[]:[...this.selection];
+    this.change('Delete page',d=>{const nodes={...d.nodes};for(const child of descendants(d,id))delete nodes[child];return {...d,pageIds,nodes};},()=>this.setView(target,selection));
+  }
+  /** Final page index; an index equal to page count appends. */
+  reorderPage(id:string,index:number):void {
+    this.page(id);if(!Number.isInteger(index)||index<0||index>this._document.pageIds.length)throw new Error('Invalid page index');
+    const pageIds=this._document.pageIds.filter(pageId=>pageId!==id);pageIds.splice(Math.min(index,pageIds.length),0,id);
+    if(equalArray(pageIds,this._document.pageIds))return;this.change('Reorder page',d=>({...d,pageIds}));
+  }
+  private assertGuideCollection(pageId:string,guides:Guide[]=[]):void {
+    const ids=new Set<string>();for(const id of this._document.pageIds)for(const guide of id===pageId?guides:this._document.nodes[id].guides??[]){if(ids.has(guide.id))throw new Error('Duplicate guide');ids.add(guide.id);if(ids.size>MAX_GUIDES)throw new Error('Document exceeds guide budget');}
+  }
+  private changeGuides(label:string,pageId:string,guides:Guide[]):void {
+    const page=this.page(pageId),next={...page,guides};validPatch(next,this._document);this.assertGuideCollection(pageId,guides);
+    this.change(label,d=>({...d,nodes:{...d.nodes,[pageId]:next}}));
+  }
+  addGuide(axis:'x'|'y',position:number,pageId=this.pageId):string {
+    const page=this.page(pageId),guide:Guide={id:newId(),axis,position};this.changeGuides('Add guide',pageId,[...(page.guides??[]),guide]);return guide.id;
+  }
+  updateGuide(id:string,position:number,pageId=this.pageId):void {
+    const page=this.page(pageId),guides=page.guides??[],guide=guides.find(item=>item.id===id);if(!guide)throw new Error('Unknown guide');if(guide.position===position)return;
+    this.changeGuides('Move guide',pageId,guides.map(item=>item.id===id?{...item,position}:item));
+  }
+  removeGuide(id:string,pageId=this.pageId):void {
+    const page=this.page(pageId),guides=page.guides??[];if(!guides.some(guide=>guide.id===id))throw new Error('Unknown guide');this.changeGuides('Remove guide',pageId,guides.filter(guide=>guide.id!==id));
+  }
+  clearGuides(pageId=this.pageId):void {const page=this.page(pageId);if(page.guides?.length)this.changeGuides('Clear guides',pageId,[]);}
   renameDocument(name:string):void {if(typeof name!=='string'||name.length>1024)throw new Error('Invalid document name');if(name===this._document.name)return;this.change('Rename document',d=>({...d,name}));}
   create(type:NodeKind,options:Partial<SceneNode>={}):string {
     if(type==='page')return this.addPage(options.name);
     const parentId=options.parentId??this.pageId,parent=this._document.nodes[parentId];
     if(!parent||!['page','frame','group'].includes(parent.type))throw new Error('Invalid parent');if(effectiveState(this._document,parentId).locked)throw new Error('Parent is locked');
     this.assertNodeCapacity(1);this.assertPlacement(parentId);const node=createNode(type,{...clones(options),parentId,children:[],id:newId()});validPatch(node,this._document);
-    this.change('Create object',d=>({...d,nodes:{...d.nodes,[parentId]:{...d.nodes[parentId],children:[...d.nodes[parentId].children,node.id]},[node.id]:node}}));
-    this.select([node.id]);return node.id;
+    this.change('Create object',d=>({...d,nodes:{...d.nodes,[parentId]:{...d.nodes[parentId],children:[...d.nodes[parentId].children,node.id]},[node.id]:node}}),()=>this.setView(this.rootPage(node.id)!,[node.id]));return node.id;
   }
   update(id:string,patch:Partial<SceneNode>):void {
     const node=this._document.nodes[id];if(!node)throw new Error('Unknown node');
@@ -131,33 +202,108 @@ export class Editor {
     if(node.parentId&&effectiveState(this._document,node.parentId).locked)throw new Error('Parent is locked');
     const next={...node,...clones(patch)};validPatch(next,this._document);
     if(JSON.stringify(node)===JSON.stringify(next))return;
+    if(Object.hasOwn(patch,'guides'))this.assertGuideCollection(id,next.guides);
     this.change('Update object',d=>({...d,nodes:{...d.nodes,[id]:next}}));
+  }
+  private updateTransforms(label:string,transforms:Map<string,Matrix>):void {
+    const changed:Record<string,SceneNode>={};
+    for(const [id,transform] of transforms){const node=this._document.nodes[id];if(equalArray(node.transform,transform))continue;const next={...node,transform};validPatch(next,this._document);changed[id]=next;}
+    if(!Object.keys(changed).length)return;
+    this.change(label,d=>({...d,nodes:{...d.nodes,...changed}}));
+  }
+  /** Apply a world-space affine delta. Gesture snapshots are original local matrices. */
+  transformSelection(matrix:Matrix,options:TransformSelectionOptions={}):void {
+    validMatrix(matrix);const ids=this.editableRoots(options.nodeIds??this.selection),transforms=new Map<string,Matrix>();
+    const unchanged=equalArray(matrix,identity());
+    for(const id of ids){const node=this._document.nodes[id];let initial=node.transform;
+      if(options.initialTransforms){if(!Object.hasOwn(options.initialTransforms,id))throw new Error('Missing initial transform');initial=options.initialTransforms[id];validMatrix(initial);}
+      const parent=worldMatrix(this._document,node.parentId!);
+      transforms.set(id,unchanged?[...initial]:multiply(invert(parent),multiply(matrix,multiply(parent,initial))));
+    }
+    this.updateTransforms('Transform selection',transforms);
+  }
+  private translatedTransform(id:string,x:number,y:number):Matrix {
+    const n=this._document.nodes[id];if(x===0&&y===0)return n.transform;
+    return multiply(invert(worldMatrix(this._document,n.parentId!)),multiply([1,0,0,1,x,y],worldMatrix(this._document,id)));
+  }
+  alignSelection(direction:'left'|'center'|'right'|'top'|'middle'|'bottom'):void {
+    if(!['left','center','right','top','middle','bottom'].includes(direction))throw new Error('Invalid alignment');
+    const ids=this.editableRoots();if(!ids.length)return;
+    const bounds=ids.map(id=>nodeBounds(this._document,id));let target:Bounds;
+    if(ids.length===1){const parent=this._document.nodes[this._document.nodes[ids[0]].parentId!];if(parent.type!=='frame')return;target=nodeBounds(this._document,parent.id);}else target=unionBounds(bounds);
+    const transforms=new Map<string,Matrix>();
+    ids.forEach((id,index)=>{const b=bounds[index];let x=0,y=0;
+      if(direction==='left')x=target.x-b.x;else if(direction==='center')x=target.x+target.width/2-b.x-b.width/2;else if(direction==='right')x=target.x+target.width-b.x-b.width;
+      else if(direction==='top')y=target.y-b.y;else if(direction==='middle')y=target.y+target.height/2-b.y-b.height/2;else y=target.y+target.height-b.y-b.height;
+      transforms.set(id,this.translatedTransform(id,x,y));
+    });this.updateTransforms('Align selection',transforms);
+  }
+  /** Equal edge gaps in world coordinates, with the first and last objects anchored. */
+  distributeSelection(direction:'horizontal'|'vertical'):void {
+    if(!['horizontal','vertical'].includes(direction))throw new Error('Invalid distribution');const ids=this.editableRoots();if(ids.length<3)return;
+    const position=direction==='horizontal'?'x':'y',size=direction==='horizontal'?'width':'height';
+    const items=ids.map(id=>({id,bounds:nodeBounds(this._document,id)})).sort((a,b)=>a.bounds[position]-b.bounds[position]);
+    const first=items[0].bounds,last=items[items.length-1].bounds;
+    const gap=(last[position]+last[size]-first[position]-items.reduce((sum,item)=>sum+item.bounds[size],0))/(items.length-1);
+    let cursor=first[position]+first[size]+gap;const transforms=new Map<string,Matrix>();
+    for(const item of items.slice(1,-1)){const offset=cursor-item.bounds[position];transforms.set(item.id,this.translatedTransform(item.id,direction==='horizontal'?offset:0,direction==='vertical'?offset:0));cursor+=item.bounds[size]+gap;}
+    this.updateTransforms('Distribute selection',transforms);
+  }
+  flipSelection(direction:'horizontal'|'vertical'):void {
+    if(!['horizontal','vertical'].includes(direction))throw new Error('Invalid flip');const ids=this.editableRoots();if(!ids.length)return;
+    const bounds=unionBounds(ids.map(id=>nodeBounds(this._document,id)));
+    this.transformSelection(direction==='horizontal'?[-1,0,0,1,2*bounds.x+bounds.width,0]:[1,0,0,-1,0,2*bounds.y+bounds.height],{nodeIds:ids});
+  }
+  reorderSelection(direction:'front'|'back'|'forward'|'backward'):void {
+    if(!['front','back','forward','backward'].includes(direction))throw new Error('Invalid layer order');const ids=this.editableRoots(),chosen=new Set(ids),changed:Record<string,SceneNode>={};
+    for(const parentId of new Set(ids.map(id=>this._document.nodes[id].parentId!))){const parent=this._document.nodes[parentId];let children=[...parent.children];
+      if(direction==='front')children=[...children.filter(id=>!chosen.has(id)),...children.filter(id=>chosen.has(id))];
+      else if(direction==='back')children=[...children.filter(id=>chosen.has(id)),...children.filter(id=>!chosen.has(id))];
+      else if(direction==='forward'){for(let i=children.length-2;i>=0;i--)if(chosen.has(children[i])&&!chosen.has(children[i+1]))[children[i],children[i+1]]=[children[i+1],children[i]];}
+      else for(let i=1;i<children.length;i++)if(chosen.has(children[i])&&!chosen.has(children[i-1]))[children[i],children[i-1]]=[children[i-1],children[i]];
+      if(!equalArray(children,parent.children))changed[parentId]={...parent,children};
+    }
+    if(Object.keys(changed).length)this.change('Reorder selection',d=>({...d,nodes:{...d.nodes,...changed}}));
+  }
+  /** Index is a slot in the original destination children; selected siblings are removed first. */
+  moveSelectionToParent(parentId:string,index?:number):void {
+    const ids=this.editableRoots();if(!ids.length)return;const parent=this._document.nodes[parentId],chosen=new Set(ids);
+    if(!parent||!['page','frame','group'].includes(parent.type))throw new Error('Invalid parent');const state=effectiveState(this._document,parentId);if(state.locked)throw new Error('Parent is locked');if(!state.visible)throw new Error('Parent is hidden');
+    if(index!==undefined&&(!Number.isInteger(index)||index<0||index>parent.children.length))throw new Error('Invalid layer index');
+    let ancestor:SceneNode|undefined=parent;while(ancestor){if(chosen.has(ancestor.id))throw new Error('Cannot create a cycle');ancestor=ancestor.parentId?this._document.nodes[ancestor.parentId]:undefined;}
+    const ordered=this.inSceneOrder(ids),nodes={...this._document.nodes},parentInverse=invert(worldMatrix(this._document,parentId));
+    for(const id of ids){this.assertPlacement(parentId,id);const n=this._document.nodes[id],transform=n.parentId===parentId?n.transform:multiply(parentInverse,worldMatrix(this._document,id));const next={...n,parentId,transform};validPatch(next,this._document);nodes[id]=next;
+      const previous=nodes[n.parentId!];nodes[previous.id]={...previous,children:previous.children.filter(child=>child!==id)};
+    }
+    const children=parent.children.filter(id=>!chosen.has(id));const slot=index===undefined?children.length:index-parent.children.slice(0,index).filter(id=>chosen.has(id)).length;children.splice(slot,0,...ordered);nodes[parentId]={...nodes[parentId],children};
+    if(ids.every(id=>this._document.nodes[id].parentId===parentId)&&equalArray(children,parent.children))return;
+    this.change('Move selection to parent',d=>({...d,nodes}),()=>this.setView(this.rootPage(parentId)!,ids));
   }
   deleteSelection():void {
     const ids=topLevelSelection(this._document,this.selection).filter(id=>!effectiveState(this._document,id).locked&&this._document.nodes[id].type!=='page');if(!ids.length)return;
-    this.change('Delete objects',d=>{const nodes={...d.nodes};for(const id of ids){const n=nodes[id];if(n.parentId)nodes[n.parentId]={...nodes[n.parentId],children:nodes[n.parentId].children.filter(c=>c!==id)};for(const child of descendants(d,id))delete nodes[child];}return {...d,nodes};});this.select([]);
+    this.change('Delete objects',d=>{const nodes={...d.nodes};for(const id of ids){const n=nodes[id];if(n.parentId)nodes[n.parentId]={...nodes[n.parentId],children:nodes[n.parentId].children.filter(c=>c!==id)};for(const child of descendants(d,id))delete nodes[child];}return {...d,nodes};},()=>this.setView(this.pageId,[]));
   }
-  duplicateSelection():string[]{
-    const selected=topLevelSelection(this._document,this.selection).filter(id=>!effectiveState(this._document,id).locked),created:string[]=[];if(!selected.length)return created;this.assertNodeCapacity(selected.reduce((sum,id)=>sum+descendants(this._document,id).length,0));
+  duplicateSelection(offset:Point={x:20,y:20}):string[]{
+    validPoint(offset);const selected=this.editableRoots(),created:string[]=[];if(!selected.length)return created;this.assertNodeCapacity(selected.reduce((sum,id)=>sum+descendants(this._document,id).length,0));
     this.change('Duplicate objects',d=>{const nodes={...d.nodes};for(const id of selected){const original=d.nodes[id],ids=descendants(d,id),mapping=new Map(ids.map(old=>[old,newId()]));
-      for(const oldId of ids){const source=d.nodes[oldId],copy=clones(source);copy.id=mapping.get(oldId)!;copy.parentId=mapping.get(source.parentId!)??source.parentId;copy.children=source.children.map(child=>mapping.get(child)!);if(oldId===id){copy.name=`${copy.name.slice(0,1019)} copy`;copy.transform[4]+=24;copy.transform[5]+=24;}nodes[copy.id]=copy;}
+      for(const oldId of ids){const source=d.nodes[oldId],copy=clones(source);copy.id=mapping.get(oldId)!;copy.parentId=mapping.get(source.parentId!)??source.parentId;copy.children=source.children.map(child=>mapping.get(child)!);if(oldId===id){copy.name=`${copy.name.slice(0,1019)} copy`;const parentWorld=worldMatrix(d,original.parentId!);copy.transform=multiply(invert(parentWorld),multiply([1,0,0,1,offset.x,offset.y],worldMatrix(d,id)));validPatch(copy,d);}nodes[copy.id]=copy;}
       const copyId=mapping.get(id)!;created.push(copyId);const parent=nodes[original.parentId!],children=[...parent.children];children.splice(children.indexOf(id)+1,0,copyId);nodes[parent.id]={...parent,children};
-    }return {...d,nodes};});this.select(created);return created;
+    }return {...d,nodes};},()=>this.setView(this.pageId,created));return created;
   }
   groupSelection():string|null {
     const ids=topLevelSelection(this._document,this.selection).filter(id=>!effectiveState(this._document,id).locked);if(ids.length<2)return null;
     const parentId=this._document.nodes[ids[0]].parentId;if(!parentId||ids.some(id=>this._document.nodes[id].parentId!==parentId))return null;
     const parent=this._document.nodes[parentId],ordered=parent.children.filter(id=>ids.includes(id));
     const positions=ordered.map(id=>parent.children.indexOf(id));if(positions[positions.length-1]-positions[0]+1!==positions.length)throw new Error('Group adjacent layers to preserve stacking order');
-    const b=boundsFromPoints(ordered.flatMap(id=>{const n=this._document.nodes[id];return boundsCorners({x:0,y:0,width:n.width,height:n.height}).map(p=>applyMatrix(n.transform,p));}));
+    const b=boundsFromPoints(ordered.flatMap(id=>{const n=this._document.nodes[id];return boundsCorners(localBounds(this._document,id)).map(p=>applyMatrix(n.transform,p));}));
     this.assertNodeCapacity(1);for(const id of ordered)this.assertPlacement(parentId,id,1);const group=createNode('group',{name:'Group',parentId,children:ordered,width:b.width,height:b.height,transform:[1,0,0,1,b.x,b.y]});validPatch(group,this._document);
     this.change('Group objects',d=>{const nodes={...d.nodes,[group.id]:group};for(const id of ordered)nodes[id]={...nodes[id],parentId:group.id,transform:multiply([1,0,0,1,-b.x,-b.y],nodes[id].transform)};
-      const first=parent.children.indexOf(ordered[0]),children=parent.children.filter(id=>!ordered.includes(id));children.splice(first,0,group.id);nodes[parentId]={...parent,children};return {...d,nodes};});this.select([group.id]);return group.id;
+      const first=parent.children.indexOf(ordered[0]),children=parent.children.filter(id=>!ordered.includes(id));children.splice(first,0,group.id);nodes[parentId]={...parent,children};return {...d,nodes};},()=>this.setView(this.pageId,[group.id]));return group.id;
   }
   ungroupSelection():string[]{
     const ids=topLevelSelection(this._document,this.selection).filter(id=>this._document.nodes[id].type==='group'&&!effectiveState(this._document,id).locked),selected:string[]=[];if(!ids.length)return selected;
     for(const id of ids){const g=this._document.nodes[id];if(g.opacity!==1||g.blendMode!=='normal'||g.clip)throw new Error('Ungrouping a group with opacity, blending or clipping would change appearance');}
-    this.change('Ungroup objects',d=>{const nodes={...d.nodes};for(const id of ids){const g=nodes[id],parent=nodes[g.parentId!],children=[...parent.children],i=children.indexOf(id);children.splice(i,1,...g.children);nodes[parent.id]={...parent,children};for(const child of g.children){nodes[child]={...nodes[child],parentId:parent.id,transform:multiply(g.transform,nodes[child].transform)};selected.push(child);}delete nodes[id];}return {...d,nodes};});this.select(selected);return selected;
+    this.change('Ungroup objects',d=>{const nodes={...d.nodes};for(const id of ids){const g=nodes[id],parent=nodes[g.parentId!],children=[...parent.children],i=children.indexOf(id);children.splice(i,1,...g.children);nodes[parent.id]={...parent,children};for(const child of g.children){nodes[child]={...nodes[child],parentId:parent.id,transform:multiply(g.transform,nodes[child].transform)};selected.push(child);}delete nodes[id];}return {...d,nodes};},()=>this.setView(this.pageId,selected));return selected;
   }
   reorder(id:string,direction:'up'|'down'):void {
     const n=this._document.nodes[id];if(!n?.parentId||effectiveState(this._document,id).locked)return;const p=this._document.nodes[n.parentId],children=[...p.children],i=children.indexOf(id),j=i+(direction==='up'?1:-1);if(j<0||j>=children.length)return;[children[i],children[j]]=[children[j],children[i]];
@@ -168,6 +314,59 @@ export class Editor {
     const n=this._document.nodes[id],parent=this._document.nodes[parentId];if(!n||!n.parentId||!parent||!['page','group','frame'].includes(parent.type))throw new Error('Invalid reparent');if(descendants(this._document,id).includes(parentId))throw new Error('Cannot create a cycle');if(effectiveState(this._document,id).locked||effectiveState(this._document,parentId).locked)throw new Error('Object is locked');
     this.assertPlacement(parentId,id);const transform=multiply(invert(worldMatrix(this._document,parentId)),worldMatrix(this._document,id));validPatch({...n,parentId,transform},this._document);
     this.change('Move object',d=>{const nodes={...d.nodes},old=nodes[n.parentId!];nodes[old.id]={...old,children:old.children.filter(c=>c!==id)};nodes[parentId]={...nodes[parentId],children:[...nodes[parentId].children,id]};nodes[id]={...n,parentId,transform};return {...d,nodes};});
+  }
+  /** A self-contained fragment. Transport-page guides/styles are deliberately excluded. */
+  exportSelection():SelectionFragment|null {
+    const ids=this.inSceneOrder(this.editableRoots());if(!ids.length)return null;
+    const document=createDocument(this._document.name),page=document.nodes[document.pageIds[0]],assets:AssetStore=new Map();
+    page.children=[...ids];const roots=new Set(ids),used=new Set<string>();
+    for(const root of ids)for(const id of descendants(this._document,root)){
+      const node=clones(this._document.nodes[id]);if(roots.has(id)){node.parentId=page.id;node.transform=worldMatrix(this._document,id);}document.nodes[id]=node;if(node.assetId)used.add(node.assetId);
+    }
+    for(const id of used){const descriptor=this._document.assets[id],bytes=this.assets.get(id);if(!descriptor||!bytes)throw new Error('Missing image bytes');document.assets[id]=clones(descriptor);assets.set(id,bytes.slice());}
+    validateDocument(document);return {document,assets};
+  }
+  /** Paste validated original resources atomically; `at` centers the fragment, then adds an explicit offset. */
+  async pasteDocument(fragment:DesignDocument,assets:AssetStore,options:PasteDocumentOptions={}):Promise<string[]> {
+    validateDocument(fragment);if(fragment.pageIds.length!==1)throw new Error('Clipboard fragment must contain one page');
+    if(!(assets instanceof Map))throw new Error('Invalid clipboard assets');
+    const parentId=options.parentId??this.pageId,parent=this._document.nodes[parentId];
+    if(!parent||!['page','frame','group'].includes(parent.type))throw new Error('Invalid paste parent');const parentState=effectiveState(this._document,parentId);if(parentState.locked)throw new Error('Parent is locked');if(!parentState.visible)throw new Error('Parent is hidden');
+    if(options.at)validPoint(options.at);if(options.offset)validPoint(options.offset);
+    const source=clones(fragment),sourcePage=source.nodes[source.pageIds[0]],rootIds=sourcePage.children;
+    if(!rootIds.length)return [];
+    const pageAtStart=this.pageId,generation=this.documentGeneration,revision=this.documentRevision,initialTransaction=this.transaction;
+    const targetDocument=this._document.id,targetPage=this.rootPage(parentId)!,at=options.at?{...options.at}:undefined,offset=options.offset?{...options.offset}:at?{x:0,y:0}:{x:20,y:20};
+    const sourceIds=Object.keys(source.nodes).filter(id=>id!==sourcePage.id);this.assertNodeCapacity(sourceIds.length);
+    const used=new Set(sourceIds.flatMap(id=>source.nodes[id].assetId?[source.nodes[id].assetId!]:[])),copies:AssetStore=new Map();let sourceBytes=0;
+    if(Object.keys(source.assets).some(id=>!used.has(id)))throw new Error('Clipboard contains unused image assets');
+    for(const id of used){const bytes=assets.get(id);if(!(bytes instanceof Uint8Array))throw new Error('Missing image bytes');sourceBytes+=bytes.byteLength;if(sourceBytes>FILE_LIMITS.totalBytes)throw new Error('Clipboard assets exceed memory budget');copies.set(id,bytes.slice());}
+    for(const [id,bytes] of copies)await verifyAsset(source.assets[id],bytes);
+    if(this.documentGeneration!==generation||this._document.id!==targetDocument||this.pageId!==pageAtStart)throw new Error('Document changed during paste');
+    if(this.transaction!==initialTransaction||this.documentRevision!==revision)throw new Error('Edit changed during paste');
+
+    const assetIds=new Map<string,string>(),writes:AssetStore=new Map(),descriptors={...this._document.assets};
+    const signature=(asset:AssetDescriptor)=>`${asset.mime}:${asset.sha256}:${asset.width}:${asset.height}:${asset.byteLength}`;
+    const bySignature=new Map(Object.values(descriptors).map(asset=>[signature(asset),asset.id]));
+    for(const [sourceId,bytes] of copies){const original=source.assets[sourceId],key=signature(original),existing=bySignature.get(key);
+      if(existing&&sameBytes(writes.get(existing)??this.assets.get(existing),bytes)){assetIds.set(sourceId,existing);continue;}
+      let id=`img-${original.sha256}`;
+      if(descriptors[id]||((writes.has(id)||this.assets.has(id))&&!sameBytes(writes.get(id)??this.assets.get(id),bytes)))id=`asset-${newId()}`;
+      descriptors[id]={...original,id};if(!sameBytes(this.assets.get(id),bytes))writes.set(id,bytes);assetIds.set(sourceId,id);bySignature.set(key,id);
+    }
+    const memory=[...this.assets.values()].reduce((sum,bytes)=>sum+bytes.byteLength,0)+[...writes.values()].reduce((sum,bytes)=>sum+bytes.byteLength,0);
+    if(memory>FILE_LIMITS.totalBytes)throw new Error('Pasted images exceed 512 MiB memory budget');
+    const mapping=new Map(sourceIds.map(id=>[id,newId()])),roots=new Set(rootIds),nodes={...this._document.nodes},bounds=unionBounds(rootIds.map(id=>nodeBounds(source,id)));
+    const x=(at?at.x-bounds.x-bounds.width/2:0)+offset.x,y=(at?at.y-bounds.y-bounds.height/2:0)+offset.y;
+    const translation:Matrix=[1,0,0,1,x,y],parentInverse=invert(worldMatrix(this._document,parentId));
+    for(const id of sourceIds){const node=clones(source.nodes[id]);node.id=mapping.get(id)!;node.children=node.children.map(child=>mapping.get(child)!);node.parentId=roots.has(id)?parentId:mapping.get(node.parentId!)!;
+      if(roots.has(id))node.transform=multiply(parentInverse,multiply(translation,worldMatrix(source,id)));if(node.assetId)node.assetId=assetIds.get(node.assetId)!;nodes[node.id]=node;
+    }
+    const created=rootIds.map(id=>mapping.get(id)!);nodes[parentId]={...parent,children:[...parent.children,...created]};
+    const next={...this._document,nodes,assets:descriptors};validateDocument(next);
+    const own=!this.transaction;if(own)this.beginTransaction('Paste objects');
+    try{for(const [id,bytes] of writes)this.assets.set(id,bytes);this.change('Paste objects',()=>next,()=>this.setView(targetPage,created));if(own)this.commitTransaction();return created;}
+    catch(error){if(own)this.cancelTransaction();else this.collectAssets();throw error;}
   }
   replaceDocument(document:DesignDocument,assets:AssetStore=new Map()):void {
     validateDocument(document);for(const id of Object.keys(document.assets))if(!assets.has(id))throw new Error('Missing image bytes');

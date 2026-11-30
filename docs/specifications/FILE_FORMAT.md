@@ -30,8 +30,11 @@ The manifest has this shape:
 }
 ```
 
-`document.json` contains schema-v1 scene data. The manifest digest verifies those
-exact bytes; each asset descriptor's SHA-256 verifies its original bytes. Image
+M1 writes schema 2 scene data in `document.json` and accepts genuine schema 1
+through the migration described below. The ZIP manifest remains version 1; its
+version and the document schema version are separate compatibility boundaries.
+The manifest digest verifies the exact original document bytes; each asset
+descriptor's SHA-256 verifies its original bytes. Image
 headers/dimensions must match descriptors. These hashes detect corruption and
 identity changes; they are not a signature proving trusted authorship.
 
@@ -42,9 +45,14 @@ identity changes; they are not a signature proving trusted authorship.
    compression, encrypted or multi-disk archives and incompatible versions.
 3. Enforce entry and aggregate budgets before decoding, then inflate in bounded
    4 KiB compressed chunks while checking actual output against declared sizes.
-4. Decode and validate manifest/document JSON, complete graph and resource refs.
-5. Verify document/asset digests and image metadata.
-6. Replace the live editor only after every validation succeeds.
+4. Decode and validate the manifest, then verify the digest of the original
+   `document.json` bytes before parsing or changing the document.
+5. Parse document JSON. Strictly validate schema 1 before migrating it to schema
+   2, or strictly validate schema 2 directly; reject all other schemas. Validate
+   the complete graph, guide data and asset descriptors.
+6. Verify every manifest asset's original bytes, digest and image metadata;
+   reject missing assets and unlisted archive entries.
+7. Replace the live editor only after every validation succeeds.
 
 Limits: archive 256 MiB; total uncompressed contents 512 MiB; any entry 128 MiB;
 JSON 32 MiB; entries 10,004. Native reads have the same 256 MiB archive limit;
@@ -84,6 +92,39 @@ removed by recovery_clear.
 
 ## Migration policy
 
-M0 writes version 1 only. Future versions must define a deterministic migration
-and fixture for each supported old schema. A reader that does not understand a
-new version rejects it. No forward-compatibility claim is inferred from JSON.
+M0 writes container 1/document schema 1. M1 writes container 1/document schema 2.
+The only schema 1 → 2 change is adding an empty `guides` array to each page and
+updating `schemaVersion`; existing scene and image data remain intact. A schema
+1 document that already contains schema 2 fields is rejected as malformed, not
+silently relabeled. Saving a migrated document computes a new checksum over its
+schema 2 JSON. Original image bytes are not recompressed or modified.
+
+The regression fixture `tests/fixtures/m0-native-recovery.exdesign` is copied
+byte-for-byte from an actual M0 Linux native recovery snapshot. Its provenance
+JSON records SHA-256
+`fc6616dd7cc79387fa667ac48eef4e15aa6f51a5bf7396e6909253de99c2adc7` and source
+commit `6ee797acfca21fd5f9706ef7e173b86a14af9f18`. Tests verify the original
+document hash, strict legacy acceptance, migration, preservation of its original
+PNG asset and a current-schema save/reopen round trip. Corrupt original JSON
+fails its checksum before migration can run.
+
+Future versions must define a deterministic migration and fixture for each
+supported old schema. A reader that does not understand a new version rejects
+it; M0 therefore safely refuses a schema 2 document. No forward-compatibility
+claim is inferred from JSON.
+
+## Clipboard transport
+
+The application clipboard encodes a self-contained single-page EXDESIGN archive
+as base64 text after `DESIGN_EX_CLIPBOARD_V1\n`. The envelope version does not
+change the ZIP or document compatibility rules. Read bounds are checked before
+base64 decoding, and the normal archive decoder validates the resulting bytes.
+The clipboard fragment contains selected roots, their descendants and only used
+asset descriptors/bytes. Transport-page guides and appearance are excluded.
+
+`Editor.pasteDocument` also validates its direct input and asynchronously checks
+every incoming image before mutation. It remaps node IDs and resource references,
+copies original image bytes, and can deduplicate identical destination resources.
+Its document/revision/transaction guard rejects a paste if editing or document
+navigation changed while verification was pending. See COMMAND_SYSTEM.md for
+positioning, history and asynchronous Cut behavior.

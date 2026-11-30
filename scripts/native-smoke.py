@@ -144,6 +144,10 @@ class Driver:
     def click(self, selector):
         self.call("POST", f"/element/{self.element(selector)}/click", {})
 
+    def edit_action(self, action):
+        self.click('[data-testid="edit-menu"]')
+        self.click(f'[data-testid="action-{action}"]')
+
     def fill(self, selector, value):
         element = self.element(selector)
         self.call("POST", f"/element/{element}/click", {})
@@ -308,7 +312,8 @@ def validate_recovery(data, output):
         document_bytes = archive.read("document.json")
         document = json.loads(document_bytes)
         assert hashlib.sha256(document_bytes).hexdigest() == manifest["documentSha256"]
-        assert document["schemaVersion"] == 1
+        assert document["schemaVersion"] == 2, "M1 recovery must persist the current document schema"
+        assert manifest["version"] == 1, "M1 retains the EXDESIGN container version"
         nodes = list(document["nodes"].values())
         counts = {kind: sum(node["type"] == kind for node in nodes) for kind in ("ellipse", "text", "raster")}
         assert all(counts.values()), f"Expected edited objects are missing: {counts}"
@@ -323,10 +328,11 @@ def validate_recovery(data, output):
             assert pixels["orangePixels"] > 1000, "Raster export did not preserve orange artwork pixels"
             images.append({"bytes": len(resource), **pixels})
         assert images, "Rasterize did not export and preserve a PNG asset"
-    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "nodes": counts, "pngAssets": images}
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "schemaVersion": document["schemaVersion"],
+            "pages": len(document["pageIds"]), "nodes": counts, "pngAssets": images}
 
 
-def latest_recovery(driver):
+def latest_recovery(driver, predicate=None):
     """Wait for this edit sequence, since a status icon may refer to an older write."""
     def read_if_current():
         loaded = driver.invoke("recovery_load")
@@ -338,8 +344,96 @@ def latest_recovery(driver):
         nodes = list(document["nodes"].values())
         current = any(node.get("text") == TEXT for node in nodes)
         current = current and all(any(node["type"] == kind for node in nodes) for kind in ("raster", "ellipse"))
-        return data if current else None
+        return data if current and (predicate is None or predicate(document)) else None
     return wait_until(read_if_current, "latest native recovery archive", 30)
+
+
+def archive_document(data):
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return json.loads(archive.read("document.json"))
+
+
+def archived_images(data):
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+        return sorted(archive.read(asset["path"]) for asset in manifest["assets"])
+
+
+def exercise_m1(driver, output):
+    """Daily-editor flows through production controls and the real OS clipboard.
+
+    The only clipboard reads are the application handlers for the two Paste
+    actions below. Neither the test nor startup probes the user's clipboard.
+    This display and profile are isolated by the workflow.
+    """
+    source_bytes = latest_recovery(driver)
+    source = archive_document(source_bytes)
+    source_ids = set(source["nodes"])
+    source_images = archived_images(source_bytes)
+    assert len(source["pageIds"]) == 1 and source_images
+
+    driver.edit_action("selectAll")
+    driver.click('[data-testid="align-left"]')
+    driver.edit_action("copy")
+    wait_until(lambda: driver.count(".busy-shield") == 0, "native system clipboard Copy")
+    assert driver.count('[role="alert"]') == 0, driver.script("return document.body.innerText")
+
+    # A replacement document cannot access the original editor's node/asset map.
+    # Successful Paste therefore exercises the real native clipboard transport.
+    driver.click('[data-testid="file-menu"]')
+    driver.click('[data-testid="new-document"]')
+    wait_until(lambda: driver.count('[data-testid="discard-changes"]') == 1, "new-document confirmation")
+    driver.click('[data-testid="discard-changes"]')
+    wait_until(lambda: driver.count(".layer-row") == 0 and driver.count('[data-testid="discard-changes"]') == 0,
+               "empty replacement document")
+    driver.edit_action("pasteInPlace")
+    wait_until(lambda: driver.count(".layer-row") == 3 and driver.count(".busy-shield") == 0,
+               "native Paste into a different document")
+    driver.edit_action("cut")
+    wait_until(lambda: driver.count(".layer-row") == 0 and driver.count(".busy-shield") == 0,
+               "native Cut after completed clipboard write")
+    driver.edit_action("pasteInPlace")
+    wait_until(lambda: driver.count(".layer-row") == 3 and driver.count(".busy-shield") == 0,
+               "native Paste after Cut")
+
+    driver.click('[data-testid="add-guide-x"]')
+    wait_until(lambda: driver.count('[data-testid="guide-position"]') == 1, "new page guide")
+    driver.fill('[data-testid="guide-position"]', "96")
+    driver.click('[data-testid="tool-select"]')
+    driver.click('[data-testid="page-actions-0"]')
+    driver.click('[data-testid="action-pageDuplicate"]')
+    wait_until(lambda: driver.count(".page-select") == 2, "duplicate page")
+    driver.click('[data-testid="undo"]')
+    assert driver.count(".page-select") == 1, "Page duplication was not a single undo action"
+    driver.click('[data-testid="redo"]')
+    wait_until(lambda: driver.count(".page-select") == 2, "redo page duplication")
+    driver.click('[data-testid="page-0"]')
+
+    def m1_state(document):
+        if document["id"] == source["id"] or len(document["pageIds"]) != 2:
+            return False
+        for page_id in document["pageIds"]:
+            page = document["nodes"][page_id]
+            guides = page.get("guides", [])
+            if len(page["children"]) != 3 or len(guides) != 1 or guides[0]["axis"] != "x" or guides[0]["position"] != 96:
+                return False
+        return True
+
+    data = latest_recovery(driver, m1_state)
+    document = archive_document(data)
+    assert not (source_ids & set(document["nodes"])), "Clipboard paste reused source document node IDs"
+    assert archived_images(data) == source_images, "Native clipboard changed the original embedded image bytes"
+    pages = [document["nodes"][page_id] for page_id in document["pageIds"]]
+    assert pages[0]["guides"][0]["id"] != pages[1]["guides"][0]["id"], "Duplicate page reused a guide ID"
+    for page in pages:
+        positions = [document["nodes"][node_id]["transform"][4] for node_id in page["children"]]
+        assert max(positions)-min(positions) < 0.000001, f"Native align-left did not survive clipboard: {positions}"
+    driver.frame_barrier()
+    driver.screenshot(output / "native-m1-workbench.png")
+    return data, {"systemClipboardAcrossDocuments": True, "cutPasteRoundTrip": True,
+                  "originalImageBytesPreserved": True, "freshNodeIds": True, "alignLeftPersisted": True,
+                  "guidePersisted": {"axis": "x", "position": 96}, "duplicatedGuideHasNewId": True,
+                  "pageDuplicateUndoRedo": True, "schemaVersion": document["schemaVersion"], "pages": len(pages)}
 
 
 def wait_ready(driver, recovery=False):
@@ -419,7 +513,7 @@ def main():
             report["presentation"] = {"beforeText": before_text, "afterText": after_text,
                                       "editedCanvasChanged": before_text["pixelSha256"] != after_text["pixelSha256"]}
             wait_until(lambda: driver.count(".recovery-status") == 1, "automatic native recovery write", 30)
-            data = latest_recovery(driver)
+            data, report["m1"] = exercise_m1(driver, output)
             report["recovery"] = validate_recovery(data, output)
             matches = list((profile / "data").rglob("recovery.exdesign"))
             assert len(matches) == 1 and matches[0].read_bytes() == data, "IPC did not match actual native recovery file"
@@ -458,6 +552,9 @@ def main():
             driver.click('[data-testid="resume-recovery"]')
             for kind in ("raster", "ellipse", "text"):
                 wait_until(lambda kind=kind: driver.count(f'[data-testid="layer-{kind}"]') == 1, f"restored {kind}", 20)
+            assert driver.count(".page-select") == 2, "M1 pages did not survive process recovery"
+            assert driver.count('[data-testid="guide-position"]') == 1 and driver.value('[data-testid="guide-position"]') == "96", "M1 guide did not survive process recovery"
+            report["m1"]["pagesAndGuideRestoredInNewProcess"] = True
             driver.click('[data-testid="layer-text"]')
             assert driver.value('[data-testid="text-content"]') == TEXT
             report["frameBarriers"]["afterProcessRestore"] = driver.frame_barrier()
