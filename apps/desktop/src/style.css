@@ -31,3 +31,6 @@
 .action-menu button{width:100%;min-height:29px;font-size:11px;justify-content:flex-start;padding:5px 7px;gap:7px;line-height:1.4}.menu-check{width:14px;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:var(--accent)}.menu-label{flex:1;text-align:start}.action-menu kbd{font-size:9px;white-space:nowrap}.action-menu hr{margin:5px 7px}
 @media(max-width:1100px){.tool-buttons{gap:0}.tool-button{width:29px}.workspace-label{min-width:0;font-size:10px}.toolbar{gap:5px;padding:0 9px}.export-button{min-width:80px;padding-inline:9px}.titlebar{gap:4px}.document-title{left:51%;max-width:24%}.document-title input{width:155px}.preview-badge{display:none}.alignment-buttons{gap:2px}.alignment-buttons .icon-button{width:26px}}
 @media(max-width:900px){.workspace-label{display:none}.titlebar{padding-inline:8px}.document-title{position:static;transform:none;max-width:none;flex:1;min-width:40px}.document-title input{width:100%;min-width:40px}.title-actions{gap:2px}}
+
+.boolean-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.boolean-actions button{min-width:0;padding:7px 4px;border:1px solid var(--border-strong);white-space:normal}.boolean-hint{color:var(--muted);font-size:11px;line-height:1.4;margin:7px 0 0}
+@media(max-width:1100px){.tool-button{width:26px}.workspace-label{display:none}}

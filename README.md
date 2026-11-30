@@ -9,18 +9,24 @@ Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
 to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M1 preview · 0.2.0-alpha.1.** Implemented workflows and actual platform
-> evidence are recorded in [M1 acceptance](docs/milestones/M1_ACCEPTANCE.md).
-> [M0 acceptance](docs/milestones/M0_ACCEPTANCE.md) preserves the earlier
-> performance baseline and outstanding manual platform gates.
-> [Preview installers](docs/milestones/M1_ACCEPTANCE.md#preview-installers) ·
-> [SHA-256 checksums](docs/milestones/M1_INSTALLERS.sha256).
+> **M2 preview · 0.3.0-alpha.1.** See [M2 acceptance](docs/milestones/M2_ACCEPTANCE.md).
+> Earlier [M1 acceptance and installers](docs/milestones/M1_ACCEPTANCE.md) and
+> [M0 acceptance](docs/milestones/M0_ACCEPTANCE.md) remain historical evidence.
+
+## What M2 adds
+
+- Free-form pen with corner/cubic anchors, open and closed paths, and cancellable drafts.
+- Editable anchors and control handles, smooth/corner conversion, segment insertion,
+  deletion, keyboard nudging and contour opening/closing.
+- Rectangle/ellipse conversion and CanvasKit union, subtract, intersect and exclude
+  for adjacent closed vector siblings, with atomic undo.
+- Compatible schema-2 save/reopen, with no additional runtime dependency.
 
 ## What M1 adds
 
 - Line, arrow, triangle, polygon and star tools, plus a curve preset.
   Shift constrains geometry; Alt draws from the center. Polygon/star counts are
-  creation settings. Free-form pen and node editing belong to M2.
+  creation settings. Free-form pen and node editing are now provided by M2.
 - Combined selection resize/rotation, Alt-drag duplication, six alignments,
   equal-gap distribution, flips and batch layer ordering, with one-step undo.
 - Rulers and page-owned guides, numeric guide positions, guide locking and

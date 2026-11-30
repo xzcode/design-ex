@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, watch, markRaw, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { MousePointer2, Frame, Square, Circle, Spline, PenTool, Type, Hand, ImagePlus, Undo2, Redo2, Download, FolderOpen, Save, Plus, ChevronDown, ChevronRight, Layers, Eye, EyeOff, LockKeyhole, LockKeyholeOpen, SlidersHorizontal, X, Minus, Maximize2, Scan, Copy, Trash2, Group, Ungroup, ArrowUp, ArrowDown, Keyboard, Image, FilePlus2, Check, Palette, Globe, Grid2X2, MoreHorizontal, Cpu, RotateCw, MoveRight, Triangle, Pentagon, Star, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, FlipHorizontal2, FlipVertical2, Search, Ruler } from '@lucide/vue';
+import { MousePointer2, MousePointerClick, Frame, Square, Circle, Spline, PenTool, Type, Hand, ImagePlus, Undo2, Redo2, Download, FolderOpen, Save, Plus, ChevronDown, ChevronRight, Layers, Eye, EyeOff, LockKeyhole, LockKeyholeOpen, SlidersHorizontal, X, Minus, Maximize2, Scan, Copy, Trash2, Group, Ungroup, ArrowUp, ArrowDown, Keyboard, Image, FilePlus2, Check, Palette, Globe, Grid2X2, MoreHorizontal, Cpu, RotateCw, MoveRight, Triangle, Pentagon, Star, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, FlipHorizontal2, FlipVertical2, Search, Ruler } from '@lucide/vue';
 import { Editor } from '@design-ex/editor-core';
 import { exportBounds } from '@design-ex/render-engine';
-import { createDocument, createSampleDocument, worldMatrix, invert, applyMatrix, multiply, nodeBounds, localBounds, unionBounds, topLevelSelection, effectiveState } from '@design-ex/document-model';
-import type { SceneNode, Matrix, Point } from '@design-ex/document-model';
+import { createDocument, createSampleDocument, worldMatrix, invert, applyMatrix, multiply, nodeBounds, localBounds, unionBounds, topLevelSelection, effectiveState, pathKinds, editableContours } from '@design-ex/document-model';
+import type { SceneNode, Matrix, Point, BooleanOperation } from '@design-ex/document-model';
 import { encodeDocument, decodeDocument, validateImageBytes as inspectImage } from '@design-ex/file-format';
 import EditorCanvas from './EditorCanvas.vue';
 import type { Tool, CanvasContextMenu } from './EditorCanvas.vue';
@@ -40,11 +40,18 @@ const busy=ref(false),saving=ref(false),toast=ref(''),error=ref(''),diagnostics=
 const recoveryStatus=ref(false),recoveryCandidate=ref<Uint8Array|null>(null),recoveryPrompt=ref(false),confirmPrompt=ref(false);
 let pendingAction:(()=>void|Promise<void>)|null=null,autosaveTimer:ReturnType<typeof setTimeout>|undefined,toastTimer:ReturnType<typeof setTimeout>|undefined,recoveryReady=false,recoveryEpoch=0,lastRevision=-1,recoveryQueue=Promise.resolve(),unlistenClose:(()=>void)|undefined;
 const fileInput=ref<HTMLInputElement>(),imageInput=ref<HTMLInputElement>(),exportScale=ref(1),exportTarget=ref<'page'|'selection'>('page');
-const tools=[{id:'select',icon:MousePointer2,key:'V'},{id:'frame',icon:Frame,key:'F'},{id:'rectangle',icon:Square,key:'R'},{id:'ellipse',icon:Circle,key:'O'},{id:'line',icon:Minus,key:'L'},{id:'arrow',icon:MoveRight,key:'A'},{id:'triangle',icon:Triangle,key:''},{id:'polygon',icon:Pentagon,key:''},{id:'star',icon:Star,key:''},{id:'path',icon:Spline,key:'P'},{id:'text',icon:Type,key:'T'},{id:'hand',icon:Hand,key:'H'}] as const;
+const tools=[{id:'select',icon:MousePointer2,key:'V'},{id:'frame',icon:Frame,key:'F'},{id:'rectangle',icon:Square,key:'R'},{id:'ellipse',icon:Circle,key:'O'},{id:'line',icon:Minus,key:'L'},{id:'arrow',icon:MoveRight,key:'A'},{id:'triangle',icon:Triangle,key:''},{id:'polygon',icon:Pentagon,key:''},{id:'star',icon:Star,key:''},{id:'path',icon:Spline,key:''},{id:'pen',icon:PenTool,key:'P'},{id:'nodes',icon:MousePointerClick,key:'N'},{id:'text',icon:Type,key:'T'},{id:'hand',icon:Hand,key:'H'}] as const;
 const alignButtons=[{id:'left',label:'alignLeft',icon:AlignStartVertical},{id:'center',label:'alignCenter',icon:AlignCenterVertical},{id:'right',label:'alignRight',icon:AlignEndVertical},{id:'top',label:'alignTop',icon:AlignStartHorizontal},{id:'middle',label:'alignMiddle',icon:AlignCenterHorizontal},{id:'bottom',label:'alignBottom',icon:AlignEndHorizontal}] as const;
 const doc=computed(()=>{revision.value;return editor.document;}),selection=computed(()=>{revision.value;return editor.selection;}),dirty=computed(()=>{revision.value;return editor.isDirty;}),canUndo=computed(()=>{revision.value;return editor.canUndo;}),canRedo=computed(()=>{revision.value;return editor.canRedo;});
 const single=computed(()=>selection.value.length===1?doc.value.nodes[selection.value[0]]:null);
 const selectedRoots=computed(()=>topLevelSelection(doc.value,selection.value));
+const canBoolean=computed(()=>{
+ const nodes=selectedRoots.value.map(id=>doc.value.nodes[id]),parent=doc.value.nodes[nodes[0]?.parentId??''];
+ if(nodes.length<2||!parent||nodes.some(n=>n.parentId!==parent.id||!pathKinds.has(n.type)))return false;
+ const ids=parent.children.filter(id=>selectedRoots.value.includes(id)),first=parent.children.indexOf(ids[0]);
+ if(ids.some((id,i)=>parent.children[first+i]!==id))return false;
+ try{return nodes.every(n=>{const contours=editableContours(n);return contours.length>0&&contours.every(c=>c.closed&&c.anchors.length>=2);});}catch{return false;}
+});
 const selectionBounds=computed(()=>unionBounds(selectedRoots.value.map(id=>nodeBounds(doc.value,id))));
 const canAlign=computed(()=>selectedRoots.value.length>1||(selectedRoots.value.length===1&&doc.value.nodes[doc.value.nodes[selectedRoots.value[0]].parentId!]?.type==='frame'));
 const currentGuides=computed(()=>doc.value.nodes[editor.pageId]?.guides??[]);
@@ -198,7 +205,7 @@ async function openBytes(bytes:Uint8Array,path:string|null){
 }
 async function onFile(e:Event){const input=e.target as HTMLInputElement,file=input.files?.[0];input.value='';if(file)await openBytes(new Uint8Array(await file.arrayBuffer()),null);}
 async function save(as=false):Promise<boolean>{
- if(saving.value)return false;stage.value?.cancel();showFile.value=false;saving.value=true;
+ if(saving.value)return false;if(stage.value&&!stage.value.finishPen())return false;stage.value?.cancel();showFile.value=false;saving.value=true;
  const revision=editor.documentRevision,id=editor.document.id,snapshot=editor.document,assets=new Map(editor.assets),savePath=as?null:currentPath.value;
  try{const bytes=await encodeDocument(snapshot,assets);const path=await saveDocument(bytes,snapshot.name,savePath);
  if(path===null)return false;if(editor.document.id===id){if(native)currentPath.value=path;const clean=editor.markSavedRevision(revision);if(clean)await invalidateRecovery();notify(t(native?'saveDone':'savedBrowser'));return clean;}return false;
@@ -239,6 +246,7 @@ function nudge(dx:number,dy:number){safe(()=>{editor.beginTransaction('Nudge');t
 function keydown(e:KeyboardEvent){
  if(e.defaultPrevented||busy.value||recoveryPrompt.value||confirmPrompt.value)return;
  const input=(e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable=true]');
+ if(!input&&stage.value?.handlePathKey(e)){e.preventDefault();e.stopImmediatePropagation();return;}
  if(e.key==='Escape'){stage.value?.cancel();if(editor.inTransaction)editor.cancelTransaction();showFile.value=false;showSettings.value=false;showExport.value=false;showHelp.value=false;menu.value=null;if(!input)editor.select([]);return;}
  const key=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey;
  if(mod&&(key==='s'||key==='o')){e.preventDefault();if(editor.inTransaction)editor.commitTransaction();if(key==='s')void save(e.shiftKey);else void open();return;}
@@ -334,6 +342,8 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
    <aside class="right-panel" data-testid="properties-panel">
     <div class="properties-heading"><span>{{t('properties')}}</span><SlidersHorizontal :size="14"/></div>
     <div v-if="tool==='polygon'||tool==='star'" class="property-section"><h3>{{t(tool)}}</h3><label class="shape-count"><span>{{t(tool==='polygon'?'polygonSides':'starPoints')}}</span><CommitInput type="number" min="3" max="12" step="1" :data-testid="tool==='polygon'?'polygon-sides':'star-points'" :value="tool==='polygon'?polygonSides:starPoints" @change="tool==='polygon'?polygonSides=Math.max(3,Math.min(12,Math.round(numeric($event)))):starPoints=Math.max(3,Math.min(12,Math.round(numeric($event))))"/></label><p class="hint compact">{{t('shapeHint')}}</p></div>
+    <div v-if="single&&pathKinds.has(single.type)" class="property-section"><h3>{{t('nodes')}}</h3><button class="subtle-button" data-testid="edit-vector-nodes" @click="safe(()=>{editor.convertToPath(single!.id);chooseTool('nodes')})">{{t(single.type==='path'?'nodes':'convertPath')}}</button></div>
+    <div v-if="selectedRoots.length>=2&&selectedRoots.every(id=>pathKinds.has(doc.nodes[id].type))" class="property-section"><h3>{{t('booleanOps')}}</h3><div class="boolean-actions"><button v-for="op in (['union','subtract','intersect','exclude'] as BooleanOperation[])" :key="op" class="subtle-button" :disabled="!canBoolean" :data-testid="`boolean-${op}`" @click="safe(()=>stage?.booleanPaths(op))">{{t(op)}}</button></div><p class="boolean-hint">{{t('booleanHint')}}</p></div>
     <div v-if="selection.length" class="property-section alignment-section"><h3>{{t(selectedRoots.length>1?'selectionAlignment':canAlign?'frameAlignment':'align')}}</h3><div class="alignment-buttons"><button v-for="item in alignButtons" :key="item.id" class="icon-button" :disabled="!canAlign" :title="t(item.label)" :aria-label="t(item.label)" :data-testid="`align-${item.id}`" @click="safe(()=>editor.alignSelection(item.id))"><component :is="item.icon" :size="16"/></button></div><div class="alignment-buttons"><button class="icon-button" :disabled="selectedRoots.length<3" :aria-label="t('distributeHorizontal')" :title="t('distributeHorizontal')" data-testid="distribute-horizontal" @click="safe(()=>editor.distributeSelection('horizontal'))"><AlignHorizontalDistributeCenter :size="16"/></button><button class="icon-button" :disabled="selectedRoots.length<3" :aria-label="t('distributeVertical')" :title="t('distributeVertical')" data-testid="distribute-vertical" @click="safe(()=>editor.distributeSelection('vertical'))"><AlignVerticalDistributeCenter :size="16"/></button><span class="toolbar-spacer"/><button class="icon-button" :aria-label="t('flipHorizontal')" :title="t('flipHorizontal')" data-testid="flip-horizontal" @click="safe(()=>editor.flipSelection('horizontal'))"><FlipHorizontal2 :size="16"/></button><button class="icon-button" :aria-label="t('flipVertical')" :title="t('flipVertical')" data-testid="flip-vertical" @click="safe(()=>editor.flipSelection('vertical'))"><FlipVertical2 :size="16"/></button></div></div>
     <div v-if="!selection.length" class="properties-empty"><MousePointer2 :size="28" stroke-width="1.2"/><p>{{t('noSelection')}}</p><div class="document-summary"><span>{{t('localOnly')}}</span><strong>{{doc.name}}</strong><span>{{t('objects',{count:nodeCount})}} · sRGB</span></div></div>
     <template v-else-if="single" :key="single.id">

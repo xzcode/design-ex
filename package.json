@@ -1,8 +1,8 @@
 {
   "name": "design-ex",
-  "version": "0.2.0-alpha.1",
+  "version": "0.3.0-alpha.1",
   "private": true,
-  "description": "Local-first graphics and UI design studio — M1 vector editor",
+  "description": "Local-first graphics and UI design studio — M2 professional paths",
   "type": "module",
   "license": "Apache-2.0",
   "packageManager": "pnpm@11.25.0",

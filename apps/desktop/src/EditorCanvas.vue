@@ -3,10 +3,10 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } 
 import { useI18n } from 'vue-i18n';
 import { Editor } from '@design-ex/editor-core';
 import { initRenderer, type Renderer } from '@design-ex/render-engine';
-import { applyMatrix, invert, multiply, worldMatrix, nodeBounds, documentBounds, localBounds, boundsCorners, unionBounds, topLevelSelection, descendants, boxSelect, hitTest, effectiveState, identity, drawBounds, shapeGeometry, collectSnapTargets, snapPoint, snapBounds } from '@design-ex/document-model';
-import type { Point, Matrix, SceneNode, Bounds, NodeKind, ShapeTool, SnapTargets, SnapLine, SnapAxis } from '@design-ex/document-model';
+import { applyMatrix, invert, multiply, worldMatrix, nodeBounds, documentBounds, localBounds, boundsCorners, unionBounds, topLevelSelection, descendants, boxSelect, hitTest, effectiveState, identity, drawBounds, shapeGeometry, collectSnapTargets, snapPoint, snapBounds, editableContours, mapContours, serializePath, pathPatch, moveAnchor, moveControl, setAnchorMode, splitSegment, nearestSegment, pathKinds } from '@design-ex/document-model';
+import type { Point, Matrix, SceneNode, Bounds, NodeKind, ShapeTool, SnapTargets, SnapLine, SnapAxis, Anchor, Contour, PathAddress, BooleanOperation } from '@design-ex/document-model';
 
-export type Tool = 'select' | 'frame' | 'rectangle' | 'ellipse' | 'path' | 'text' | 'hand' | 'line' | 'arrow' | 'triangle' | 'polygon' | 'star';
+export type Tool = 'select' | 'frame' | 'rectangle' | 'ellipse' | 'path' | 'text' | 'hand' | 'line' | 'arrow' | 'triangle' | 'polygon' | 'star' | 'pen' | 'nodes';
 export interface CanvasContextMenu { clientX: number; clientY: number; world: Point; selection: string[]; guideId?: string }
 const props = withDefaults(defineProps<{
  editor: Editor; revision: number; tool: Tool; theme: string; backend: 'auto' | 'gpu' | 'cpu'; busy: boolean;
@@ -42,6 +42,115 @@ function screen(p: Point): Point { return { x: p.x * viewport.zoom + viewport.x,
 function world(p: Point): Point { return { x: (p.x - viewport.x) / viewport.zoom, y: (p.y - viewport.y) / viewport.zoom }; }
 function eventPoint(e: Pick<MouseEvent, 'clientX' | 'clientY'>): Point { const b = wrapper.value!.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; }
 function select(ids: string[]): void { props.editor.select(ids); emit('select', [...props.editor.selection]); }
+// Pen drafts are intentionally outside the saved document until completion.
+const penDraft = ref<{parentId:string;anchors:Anchor[];hover:Point|null}|null>(null);
+const pathAnchor = ref<PathAddress|null>(null);
+type PathDrag = {kind:'pen';pointerId:number;start:Point;index:number} | {kind:'node';pointerId:number;id:string;address:PathAddress;side:'point'|'incoming'|'outgoing';source:Contour[];basis:Matrix;inverse:Matrix;offset:Point;start:Point;changed:boolean};
+let pathDrag:PathDrag|null=null;
+const pathNode = computed(()=>{const id=selected.value.length===1?selected.value[0]:null;const n=id?doc.value.nodes[id]:null;return props.tool==='nodes'&&n?.type==='path'?n:null;});
+const pathOverlay = computed(()=>{
+ const n=pathNode.value;if(!n)return [];
+ try{return mapContours(editableContours(n),p=>screen(applyMatrix(worldMatrix(doc.value,n.id),p)));}catch{return [];}
+});
+const penOverlay = computed(()=>{
+ const draft=penDraft.value;if(!draft)return '';
+ const anchors=draft.anchors.map(a=>({point:{...a.point},...(a.incoming?{incoming:{...a.incoming}}:{}),...(a.outgoing?{outgoing:{...a.outgoing}}:{})}));
+ if(draft.hover&&anchors.length)anchors.push({point:{...draft.hover}});
+ return serializePath(mapContours([{anchors,closed:false}],screen));
+});
+const penAnchors = computed(()=>penDraft.value?mapContours([{anchors:penDraft.value.anchors,closed:false}],screen)[0].anchors:[]);
+const selectedPathAnchor = computed(()=>{const a=pathAnchor.value;return a?pathOverlay.value[a.contour]?.anchors[a.anchor]:undefined;});
+function releasePathPointer(id:number){pathDrag=null;if(wrapper.value?.hasPointerCapture(id))wrapper.value.releasePointerCapture(id);}
+function cancelPathDrag(){const d=pathDrag;if(!d)return;pathDrag=null;if(d.kind==='node'&&props.editor.inTransaction)props.editor.cancelTransaction();if(d.kind==='pen'&&penDraft.value)penDraft.value.anchors.splice(d.index,1);if(wrapper.value?.hasPointerCapture(d.pointerId))wrapper.value.releasePointerCapture(d.pointerId);}
+function finishPen(closed=false):boolean {
+ const draft=penDraft.value;if(!draft)return true;
+ if(draft.anchors.length<(closed?3:2)){emit('error',t('penMinimum'));return false;}
+ if(pathDrag){releasePathPointer(pathDrag.pointerId);}
+ try{
+  const parent=doc.value.nodes[draft.parentId];if(!parent||effectiveState(doc.value,parent.id).locked||!effectiveState(doc.value,parent.id).visible)throw Error('Path parent unavailable');
+  const local=mapContours([{anchors:draft.anchors,closed}],p=>applyMatrix(invert(worldMatrix(doc.value,parent.id)),p));
+  props.editor.create('path',{...pathPatch(local),name:t('pen'),parentId:parent.id,fill:closed?'#6485e8':'transparent',stroke:closed?'transparent':'#6485e8',strokeWidth:closed?0:2});
+  penDraft.value=null;snapLines.value=[];pathAnchor.value=null;emit('tool','select');return true;
+ }catch(error){emit('error',String(error));return false;}
+}
+function penDown(e:PointerEvent,p:Point,w:Point){
+ const draft=penDraft.value;
+ if(draft&&draft.anchors.length>=3&&Math.hypot(p.x-screen(draft.anchors[0].point).x,p.y-screen(draft.anchors[0].point).y)<=8){finishPen(true);if(wrapper.value?.hasPointerCapture(e.pointerId))wrapper.value.releasePointerCapture(e.pointerId);return;}
+ let q=snappedEndpoint(w,snapTargets(),e);
+ if(e.shiftKey&&draft?.anchors.length){const last=draft.anchors.at(-1)!.point,dx=q.x-last.x,dy=q.y-last.y,angle=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*Math.PI/4,len=Math.hypot(dx,dy);q={x:last.x+Math.cos(angle)*len,y:last.y+Math.sin(angle)*len};}
+ if(!draft){penDraft.value={parentId:chooseParent(w,'pen'),anchors:[],hover:null};}
+ const current=penDraft.value!;current.anchors.push({point:q});current.hover=null;
+ pathDrag={kind:'pen',pointerId:e.pointerId,start:p,index:current.anchors.length-1};
+}
+function startPathHandle(e:PointerEvent,ci:number,ai:number,side:'point'|'incoming'|'outgoing'='point'){
+ const n=pathNode.value;if(!n||props.busy||e.button!==0||pathDrag||drag)return;
+ e.preventDefault();e.stopPropagation();wrapper.value?.focus();
+ try{const source=editableContours(n),basis=[...n.transform] as Matrix,inverse=invert(worldMatrix(doc.value,n.id)),address={contour:ci,anchor:ai},a=source[ci].anchors[ai],p=applyMatrix(inverse,world(eventPoint(e))),q=a[side]!;
+  props.editor.beginTransaction('Edit path node');pathAnchor.value=address;
+  pathDrag={kind:'node',pointerId:e.pointerId,id:n.id,address,side,source,basis,inverse,offset:{x:q.x-p.x,y:q.y-p.y},start:eventPoint(e),changed:false};wrapper.value!.setPointerCapture(e.pointerId);
+ }catch(error){cancelPathDrag();emit('error',String(error));}
+}
+function pathPointerMove(e:PointerEvent):boolean{
+ const d=pathDrag,p=eventPoint(e),w=world(p);
+ if(!d){if(props.tool==='pen'&&penDraft.value&&!drag){penDraft.value.hover=w;return true;}return false;}
+ if(d.pointerId!==e.pointerId)return true;
+ try{
+  if(d.kind==='pen'){
+   const a=penDraft.value?.anchors[d.index];if(a&&Math.hypot(p.x-d.start.x,p.y-d.start.y)>=3){let dx=(p.x-d.start.x)/viewport.zoom,dy=(p.y-d.start.y)/viewport.zoom;if(e.shiftKey){const angle=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*Math.PI/4,len=Math.hypot(dx,dy);dx=Math.cos(angle)*len;dy=Math.sin(angle)*len;}a.outgoing={x:a.point.x+dx,y:a.point.y+dy};a.incoming={x:a.point.x-dx,y:a.point.y-dy};}
+  }else{
+   if(!d.changed&&Math.hypot(p.x-d.start.x,p.y-d.start.y)<1)return true;
+   d.changed=true;const contours=mapContours(d.source,p=>({...p})),a=contours[d.address.contour].anchors[d.address.anchor];
+   const target=applyMatrix(d.inverse,d.side==='point'?snappedEndpoint(w,snapTargets([d.id]),e):w),q={x:target.x+d.offset.x,y:target.y+d.offset.y};
+   if(d.side==='point')moveAnchor(a,q);else moveControl(a,d.side,q,e.altKey);
+   props.editor.editPath(d.id,contours,d.basis);
+  }
+ }catch(error){cancelPathDrag();emit('error',String(error));}
+ return true;
+}
+function pathPointerUp(e:PointerEvent):boolean{
+ const d=pathDrag;if(!d||d.pointerId!==e.pointerId)return false;
+ pathPointerMove(e);if(!pathDrag)return true;
+ if(d.kind==='node')props.editor.commitTransaction();releasePathPointer(e.pointerId);snapLines.value=[];return true;
+}
+function mutatePath(action:(c:Contour[],a:PathAddress)=>void){
+ const n=pathNode.value;if(!n)return;
+ try{const contours=editableContours(n),address=pathAnchor.value??{contour:0,anchor:0};if(!contours[address.contour]?.anchors[address.anchor])throw Error('Select a path node');action(contours,address);props.editor.editPath(n.id,contours);}
+ catch(error){emit('error',String(error));}
+}
+function pathMode(mode:'corner'|'smooth'){mutatePath((c,a)=>setAnchorMode(c[a.contour],a.anchor,mode));}
+function togglePathClosed(){mutatePath((c,a)=>{const contour=c[a.contour];if(!contour.closed&&contour.anchors.length<3&&!contour.anchors.some(n=>n.incoming||n.outgoing))throw Error(t('penMinimum'));contour.closed=!contour.closed;if(!contour.closed){delete contour.anchors[0].incoming;delete contour.anchors.at(-1)!.outgoing;}});}
+function deletePathAnchor(){if(!pathAnchor.value)return;mutatePath((c,a)=>{const contour=c[a.contour];if(contour.anchors.length<=(contour.closed?3:2)){if(c.length===1)throw Error(t('penMinimum'));c.splice(a.contour,1);}else contour.anchors.splice(a.anchor,1);pathAnchor.value=null;});}
+function insertPathAnchor(e:MouseEvent){
+ const n=pathNode.value;if(!n)return;
+ try{const hit=nearestSegment(pathOverlay.value,eventPoint(e));if(!hit||hit.distance>9)return;const c=editableContours(n),index=splitSegment(c[hit.contour],hit.index,hit.t);props.editor.editPath(n.id,c);pathAnchor.value={contour:hit.contour,anchor:index};}
+ catch(error){emit('error',String(error));}
+}
+function booleanPaths(operation:BooleanOperation){
+ if(!renderer)throw Error('Renderer not ready');
+ const ed=props.editor,ids=topLevelSelection(ed.document,ed.selection),nodes=ids.map(id=>ed.document.nodes[id]),parent=ed.document.nodes[nodes[0]?.parentId??''];
+ if(!parent||nodes.some(n=>n.parentId!==parent.id||!pathKinds.has(n.type)))throw Error(t('booleanHint'));
+ const ordered=parent.children.filter(id=>ids.includes(id)).map(id=>ed.document.nodes[id]);const contours=renderer.combinePaths(ordered,operation);ed.replaceVectorSelection(contours,t(operation));emit('tool','select');
+}
+function handlePathKey(e:KeyboardEvent):boolean{
+ const key=e.key;
+ if(props.tool==='pen'&&penDraft.value){
+  if(key==='Escape'){cancelPathDrag();penDraft.value=null;snapLines.value=[];return true;}
+  if(key==='Enter'){finishPen();return true;}
+  if(key==='Backspace'||key==='Delete'){if(pathDrag)cancelPathDrag();else penDraft.value?.anchors.pop();if(!penDraft.value?.anchors.length)penDraft.value=null;return true;}
+  if((e.ctrlKey||e.metaKey)&&key.toLowerCase()==='z'){if(pathDrag)cancelPathDrag();else penDraft.value.anchors.pop();if(!penDraft.value.anchors.length)penDraft.value=null;return true;}
+ }
+ if(props.tool==='nodes'){
+  if(key==='Escape'){if(pathDrag)cancelPathDrag();else if(pathAnchor.value)pathAnchor.value=null;else emit('tool','select');return true;}
+  if(key==='Delete'||key==='Backspace'){if(!pathDrag)deletePathAnchor();return true;}
+  if(key.startsWith('Arrow')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+   if(pathAnchor.value&&!pathDrag){const n=pathNode.value!;const m=invert(worldMatrix(doc.value,n.id)),step=e.shiftKey?10:1,dx=key==='ArrowLeft'?-step:key==='ArrowRight'?step:0,dy=key==='ArrowUp'?-step:key==='ArrowDown'?step:0;
+    mutatePath((c,a)=>{const node=c[a.contour].anchors[a.anchor];moveAnchor(node,{x:node.point.x+m[0]*dx+m[2]*dy,y:node.point.y+m[1]*dx+m[3]*dy});});
+   }return true;
+  }
+ }
+ return false;
+}
+watch(()=>pathNode.value?.id,()=>{pathAnchor.value=null;});
 const outlines = computed(() => selected.value.map(id => {
  const bounds = localBounds(doc.value, id), matrix = worldMatrix(doc.value, id);
  return { id, node: doc.value.nodes[id], bounds, points: boundsCorners(bounds).map(p => screen(applyMatrix(matrix, p))) };
@@ -147,11 +256,13 @@ function enterGroup(id: string) {
 }
 function exitGroup() { const id = editingGroup.value; editingGroup.value = null; if (id && doc.value.nodes[id]) select([id]); }
 function doubleClick(e: MouseEvent) {
+ if(props.tool==='nodes'&&!props.busy){insertPathAnchor(e);return;}
  if (props.busy || loading.value || props.tool !== 'select') return;
  const p = world(eventPoint(e)); let hit = pick(p, e.ctrlKey || e.metaKey);
  if (!hit) { exitGroup(); return; }
  if (doc.value.nodes[hit].type === 'group') { enterGroup(hit); hit = pick(p); if (hit) select([hit]); }
  if (hit && doc.value.nodes[hit].type === 'text') { select([hit]); emit('editText', hit); }
+ if(hit&&doc.value.nodes[hit].type==='path'){select([hit]);emit('tool','nodes');}
 }
 function chooseParent(p: Point, type: Tool): string {
  if (type === 'frame') return props.editor.pageId;
@@ -171,11 +282,18 @@ function beginMove(e: PointerEvent, p: Point, label = 'Move') {
 }
 function operationFailed(error: unknown) { cancel(); emit('error', error instanceof Error ? error.message : String(error)); }
 function pointerDown(e: PointerEvent) {
- if (props.busy || loading.value || failure.value || e.button === 2 || drag) return;
+ if (props.busy || loading.value || failure.value || e.button === 2 || drag || pathDrag) return;
  wrapper.value?.focus(); e.preventDefault(); const p = eventPoint(e), w = world(p), ed = props.editor;
  wrapper.value!.setPointerCapture(e.pointerId); activeGuide.value = null; snapLines.value = [];
  try {
   if (e.button === 1 || space.value || props.tool === 'hand') { drag = { kind: 'pan', start: p, last: p, initial: { x: viewport.x, y: viewport.y }, nodes: [], pointerId: e.pointerId }; return; }
+  if(props.tool==='pen'){penDown(e,p,w);return;}
+  if(props.tool==='nodes'){
+   const n=pathNode.value;
+   const nearest=n?nearestSegment(pathOverlay.value,p):null;
+   if(!n||!nearest||nearest.distance>9){const hit=pick(w,true);if(hit&&pathKinds.has(doc.value.nodes[hit].type))select([hit]);else if(!n)select([]);}
+   pathAnchor.value=null;wrapper.value!.releasePointerCapture(e.pointerId);return;
+  }
   if (props.tool === 'select') {
    let hit = pick(w, e.ctrlKey || e.metaKey);
    const frameHit = hit && doc.value.nodes[hit].type === 'frame' && !ed.selection.includes(hit) ? hit : undefined;
@@ -237,6 +355,7 @@ function applyResize(d: Drag, p: Point, e: PointerEvent) {
 }
 function outsideCanvas(p: Point): boolean { return p.x < rulerInset.value || p.y < rulerInset.value || p.x > size.width || p.y > size.height; }
 function pointerMove(e: PointerEvent) {
+ if (pathPointerMove(e)) return;
  if (!drag) return;
  const d = drag, p = eventPoint(e), w = world(p), ed = props.editor; d.last = p;
  try {
@@ -268,6 +387,7 @@ function pointerMove(e: PointerEvent) {
  } catch (error) { operationFailed(error); }
 }
 function pointerUp(e: PointerEvent) {
+ if (pathPointerUp(e)) return;
  if (!drag) return;
  const p = eventPoint(e); if (p.x !== drag.last.x || p.y !== drag.last.y) pointerMove(e);
  if (!drag) return;
@@ -296,6 +416,7 @@ function pointerUp(e: PointerEvent) {
  } catch (error) { operationFailed(error); }
 }
 function cancel() {
+ cancelPathDrag();penDraft.value=null;
  const pointerId = drag?.pointerId;
  if (gestureTransaction && props.editor.inTransaction) props.editor.cancelTransaction();
  gestureTransaction = false;
@@ -303,6 +424,7 @@ function cancel() {
  if (activeGuide.value && !pageGuides.value.some(g => g.id === activeGuide.value)) activeGuide.value = null;
  if (pointerId !== undefined && wrapper.value?.hasPointerCapture(pointerId)) wrapper.value.releasePointerCapture(pointerId);
 }
+function captureLost(e:PointerEvent){if(pathDrag?.pointerId===e.pointerId||drag?.pointerId===e.pointerId)cancel();}
 function startFrameDrag(e: PointerEvent, id: string) {
  if (props.busy || loading.value || effectiveState(doc.value, id).locked || drag) return;
  e.preventDefault(); e.stopPropagation(); wrapper.value?.focus(); wrapper.value!.setPointerCapture(e.pointerId); activeGuide.value = null;
@@ -340,7 +462,7 @@ function contextMenu(e: MouseEvent, guideId?: string) {
  emit('contextmenu', { clientX: e.clientX, clientY: e.clientY, world: point, selection: [...props.editor.selection], ...(guideId ? { guideId } : {}) });
 }
 function wheel(e: WheelEvent) {
- e.preventDefault(); if (drag) return;
+ e.preventDefault(); if (drag||pathDrag) return;
  if (e.shiftKey) { viewport.x -= e.deltaY; viewport.y -= e.deltaX; schedule(); }
  else zoomTo(viewport.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.008 : 0.0015)), eventPoint(e));
 }
@@ -356,10 +478,10 @@ function keyDown(e: KeyboardEvent) {
  if ((e.key === 'Delete' || e.key === 'Backspace') && activeGuide.value && !props.busy && !props.guidesLocked) { e.preventDefault(); e.stopImmediatePropagation(); deleteGuide(); }
 }
 function keyUp(e: KeyboardEvent) { if (e.code === 'Space') space.value = false; }
-function blur() { space.value = false; cancel(); }
+function blur() { space.value = false; if(drag||pathDrag)cancel(); }
 watch(() => [props.revision, props.theme, props.showGrid], schedule);
 watch(() => props.backend, () => { if (canvas.value) void initialize(); });
-watch(() => props.tool, () => { if (drag) cancel(); });
+watch(() => props.tool, () => { if (drag||pathDrag||penDraft.value) cancel();pathAnchor.value=null; });
 watch(() => props.busy, busy => { if (busy) cancel(); });
 watch(() => `${doc.value.id}:${props.editor.pageId}`, () => { cancel(); editingGroup.value = null; activeGuide.value = null; fit(); });
 watch(() => props.revision, () => {
@@ -371,11 +493,11 @@ watch(() => props.revision, () => {
 });
 onMounted(async () => { resizeObserver = new ResizeObserver(measure); resizeObserver.observe(wrapper.value!); window.addEventListener('keydown', keyDown); window.addEventListener('keyup', keyUp); window.addEventListener('blur', blur); window.addEventListener('resize', measure); await initialize(); await nextTick(); fit(); });
 onBeforeUnmount(() => { disposed = true; initGeneration++; cancel(); cancelAnimationFrame(animation); resizeObserver?.disconnect(); renderer?.dispose(); window.removeEventListener('keydown', keyDown); window.removeEventListener('keyup', keyUp); window.removeEventListener('blur', blur); window.removeEventListener('resize', measure); });
-defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => renderer, center: () => world({ x: size.width / 2, y: size.height / 2 }), schedule, deleteGuide, clearGuides, getActiveGuide: () => activeGuide.value, enterGroup, exitGroup });
+defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => renderer, center: () => world({ x: size.width / 2, y: size.height / 2 }), schedule, deleteGuide, clearGuides, getActiveGuide: () => activeGuide.value, enterGroup, exitGroup, handlePathKey, finishPen, pathMode, togglePathClosed, deletePathAnchor, booleanPaths });
 </script>
 <template>
  <div ref="wrapper" class="canvas-viewport" data-testid="canvas-viewport" tabindex="0" :class="{ 'pan-cursor': space || tool === 'hand', 'draw-cursor': !['hand', 'select'].includes(tool) }"
-  @pointerdown="pointerDown" @pointermove="pointerMove" @pointerup="pointerUp" @pointercancel="cancel" @lostpointercapture="cancel"
+  @pointerdown="pointerDown" @pointermove="pointerMove" @pointerup="pointerUp" @pointercancel="cancel" @lostpointercapture="captureLost"
   @dblclick="doubleClick" @wheel="wheel" @dragover.prevent @drop.prevent="emit('drop', Array.from($event.dataTransfer?.files ?? []))" @contextmenu="contextMenu($event)">
   <canvas ref="canvas" class="artwork-canvas" data-testid="artwork-canvas" :aria-label="t('design')" />
   <svg class="canvas-overlay" :width="size.width" :height="size.height" :viewBox="`0 0 ${size.width} ${size.height}`">
@@ -388,12 +510,36 @@ defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => r
     </g>
    </g>
    <line v-for="line in renderedSnapLines" :key="line.id" :x1="line.x1" :y1="line.y1" :x2="line.x2" :y2="line.y2" class="snap-line" data-testid="snap-line" />
-   <polygon v-for="outline in outlines" :key="outline.id" :points="outline.points.map(p => `${p.x},${p.y}`).join(' ')" class="selection-outline" :class="{ 'member-outline': outlines.length > 1 }" />
+   <polygon v-for="outline in (tool==='nodes'?[]:outlines)" :key="outline.id" :points="outline.points.map(p => `${p.x},${p.y}`).join(' ')" class="selection-outline" :class="{ 'member-outline': outlines.length > 1 }" />
    <template v-if="selectionFrame && tool === 'select'">
     <polygon v-if="selectionFrame.multi" :points="selectionFrame.points.map(p => `${p.x},${p.y}`).join(' ')" class="selection-outline combined-outline" data-testid="combined-selection" />
     <line v-if="rotatePoint" :x1="rotatePoint.base.x" :y1="rotatePoint.base.y" :x2="rotatePoint.x" :y2="rotatePoint.y" class="selection-outline" />
     <circle v-if="rotatePoint" :cx="rotatePoint.x" :cy="rotatePoint.y" r="4.5" class="transform-handle rotation-handle" data-testid="rotate-handle" @pointerdown.stop="startHandle($event, 'rotate')" />
     <rect v-for="(p, i) in selectionFrame.points" :key="i" :x="p.x - 4" :y="p.y - 4" width="8" height="8" class="transform-handle" :style="{ cursor: i % 2 ? 'nesw-resize' : 'nwse-resize' }" :data-testid="`resize-handle-${i}`" @pointerdown.stop="startHandle($event, 'resize', i)" />
+   </template>
+   <template v-if="tool==='pen'&&penDraft">
+    <path :d="penOverlay" class="path-edit-outline" data-testid="pen-preview"/>
+    <g v-for="(a,i) in penAnchors" :key="i">
+     <line v-if="a.incoming" :x1="a.point.x" :y1="a.point.y" :x2="a.incoming.x" :y2="a.incoming.y" class="path-control-line"/>
+     <line v-if="a.outgoing" :x1="a.point.x" :y1="a.point.y" :x2="a.outgoing.x" :y2="a.outgoing.y" class="path-control-line"/>
+     <circle :cx="a.point.x" :cy="a.point.y" :r="i===0?5:3.5" class="path-anchor" :class="{ chosen:i===0 }" data-testid="pen-anchor"/>
+    </g>
+   </template>
+   <template v-if="tool==='nodes'&&pathNode">
+    <path :d="serializePath(pathOverlay)" class="path-edit-outline" data-testid="node-outline"/>
+    <g v-for="(c,ci) in pathOverlay" :key="ci">
+     <g v-for="(a,ai) in c.anchors" :key="ai">
+      <rect :x="a.point.x-4" :y="a.point.y-4" width="8" height="8" class="path-anchor interactive" :class="{chosen:pathAnchor?.contour===ci&&pathAnchor?.anchor===ai}" :data-testid="`anchor-${ci}-${ai}`" @pointerdown.stop="startPathHandle($event,ci,ai)"/>
+     </g>
+    </g>
+    <g v-if="selectedPathAnchor&&pathAnchor">
+     <g v-for="side in (['incoming','outgoing'] as const)" :key="side">
+      <template v-if="selectedPathAnchor[side]&&Math.hypot(selectedPathAnchor[side]!.x-selectedPathAnchor.point.x,selectedPathAnchor[side]!.y-selectedPathAnchor.point.y)>1">
+       <line :x1="selectedPathAnchor.point.x" :y1="selectedPathAnchor.point.y" :x2="selectedPathAnchor[side]!.x" :y2="selectedPathAnchor[side]!.y" class="path-control-line"/>
+       <circle :cx="selectedPathAnchor[side]!.x" :cy="selectedPathAnchor[side]!.y" r="5" class="path-control interactive" :data-testid="`control-${side}`" @pointerdown.stop="startPathHandle($event,pathAnchor!.contour,pathAnchor!.anchor,side)"/>
+      </template>
+     </g>
+    </g>
    </template>
    <rect v-if="marquee" v-bind="marquee" class="marquee" />
   </svg>
@@ -408,11 +554,17 @@ defineExpose({ fit, fitSelection, zoomTo, cancel, viewport, getRenderer: () => r
    <div class="ruler-corner" @pointerdown.stop />
   </template>
   <button v-if="editingGroup && doc.nodes[editingGroup]" class="group-exit" :style="{ top: `${rulerInset + 8}px`, left: `${rulerInset + 8}px` }" @pointerdown.stop @click="exitGroup" data-testid="exit-group">← {{ t('exitGroup') }} · {{ doc.nodes[editingGroup].name }}</button>
-  <div v-if="!doc.nodes[editor.pageId]?.children.length && !loading" class="canvas-empty"><span class="empty-symbol">＋</span><h2>{{ t('empty') }}</h2><p>{{ t('emptyHint') }}</p><div class="empty-keys"><kbd>F</kbd><kbd>R</kbd><kbd>O</kbd><kbd>T</kbd></div></div>
+  <div v-if="tool!=='pen'&&!doc.nodes[editor.pageId]?.children.length && !loading" class="canvas-empty"><span class="empty-symbol">＋</span><h2>{{ t('empty') }}</h2><p>{{ t('emptyHint') }}</p><div class="empty-keys"><kbd>F</kbd><kbd>R</kbd><kbd>O</kbd><kbd>T</kbd></div></div>
+  <div v-if="tool==='pen'||tool==='nodes'" class="path-hint" data-testid="path-hint">
+   {{t(tool==='pen'?'penHint':'nodesHint')}}
+   <template v-if="tool==='pen'&&penDraft"><button @pointerdown.stop @click="finishPen(false)" data-testid="finish-pen">{{t('finishPath')}}</button><button @pointerdown.stop @click="finishPen(true)" :disabled="penDraft.anchors.length<3" data-testid="close-pen">{{t('closePath')}}</button></template>
+   <template v-if="tool==='nodes'&&pathNode"><button @pointerdown.stop :disabled="!pathAnchor" @click="pathMode('corner')" data-testid="corner-node">{{t('cornerNode')}}</button><button @pointerdown.stop :disabled="!pathAnchor" @click="pathMode('smooth')" data-testid="smooth-node">{{t('smoothNode')}}</button><button @pointerdown.stop @click="togglePathClosed()" data-testid="toggle-path-closed">{{t('togglePath')}}</button></template>
+  </div>
   <div v-if="loading" class="canvas-loading"><span class="spinner" />{{ t('loading') }}</div>
   <div v-if="failure" class="canvas-error"><strong>{{ t('renderingError') }}</strong><p>{{ failure }}</p><button @pointerdown.stop @click="initialize">{{ t('retry') }}</button></div>
  </div>
 </template>
 <style scoped>
 .canvas-ruler{position:absolute;z-index:9;background:var(--panel);color:var(--muted);touch-action:none;user-select:none}.canvas-ruler line{stroke:var(--border-strong);stroke-width:1}.canvas-ruler text{fill:currentColor;font-size:9px;font-family:var(--font-mono);pointer-events:none}.horizontal-ruler{top:0;left:0;border-bottom:1px solid var(--border);cursor:ns-resize}.vertical-ruler{top:0;left:0;border-right:1px solid var(--border);cursor:ew-resize}.ruler-corner{position:absolute;top:0;left:0;width:22px;height:22px;background:var(--panel);z-index:10;border-right:1px solid var(--border);border-bottom:1px solid var(--border)}.page-guide{stroke:#25a9c1;stroke-width:1;fill:none;pointer-events:none;vector-effect:non-scaling-stroke}.page-guide.active{stroke:#56d8ed}.page-guide.locked{stroke-dasharray:5 3;opacity:.7}.page-guide.removing{stroke:var(--danger);stroke-dasharray:4 3}.guide-hit{stroke:transparent;stroke-width:10;fill:none}.snap-line{stroke:#e16d99;stroke-width:1;stroke-dasharray:3 2;pointer-events:none;vector-effect:non-scaling-stroke}.member-outline{opacity:.5}.editing-group-outline{stroke:var(--accent);stroke-dasharray:5 4;stroke-width:1;fill:none;opacity:.5;pointer-events:none}.guide-coordinate{position:absolute;z-index:8;background:#164c57;color:#dcfaff;border-radius:3px;padding:3px 5px;font:10px var(--font-mono);pointer-events:none;white-space:nowrap}.guide-coordinate.removing{background:var(--danger);color:#fff}.group-exit{position:absolute;z-index:8;padding:5px 8px;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--panel);border:1px solid var(--border);box-shadow:0 2px 5px #0002;font-size:10px}
+.path-edit-outline{fill:none;stroke:var(--selection,#6485e8);stroke-width:1.5;pointer-events:none;vector-effect:non-scaling-stroke}.path-anchor,.path-control{fill:var(--panel);stroke:var(--selection,#6485e8);stroke-width:1.5;pointer-events:none}.path-anchor.chosen{fill:var(--selection,#6485e8);stroke:var(--panel)}.path-anchor.interactive,.path-control.interactive{pointer-events:all;cursor:crosshair}.path-control-line{stroke:var(--selection,#6485e8);stroke-width:1;pointer-events:none}.path-hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:8;max-width:95%;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--text);box-shadow:0 2px 8px #0003;font-size:11px}.path-hint button{padding:4px 7px;border:1px solid var(--border-strong);white-space:nowrap}
 </style>
