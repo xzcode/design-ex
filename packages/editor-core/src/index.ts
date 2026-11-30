@@ -1,6 +1,6 @@
-import { applyMatrix, boundsCorners, boundsFromPoints, createDocument, createNode, descendants, effectiveState, identity, invert, localBounds, MAX_GUIDES, multiply, newId, nodeBounds, topLevelSelection, unionBounds, validateDocument, worldMatrix, editableContours, pathPatch, pathKinds } from '@design-ex/document-model';
+import { applyMatrix, boundsCorners, boundsFromPoints, createDocument, createNode, descendants, effectiveState, identity, invert, localBounds, MAX_GUIDES, multiply, newId, nodeBounds, topLevelSelection, unionBounds, validateDocument, worldMatrix, editableContours, pathPatch, pathKinds, applyCharacterStyle, rebaseTextRuns } from '@design-ex/document-model';
 import { FILE_LIMITS, validateImageBytes, verifyAsset } from '@design-ex/file-format';
-import type { AssetDescriptor, AssetStore, Bounds, DesignDocument, Guide, Matrix, NodeKind, Point, SceneNode, Contour } from '@design-ex/document-model';
+import type { AssetDescriptor, AssetStore, Bounds, DesignDocument, Guide, Matrix, NodeKind, Point, SceneNode, Contour, CharacterStyle } from '@design-ex/document-model';
 
 export interface TransformSelectionOptions { nodeIds?:string[]; initialTransforms?:Record<string,Matrix> }
 export interface PasteDocumentOptions { parentId?:string; offset?:Point; at?:Point }
@@ -18,7 +18,7 @@ interface Transaction { label:string;before:DesignDocument;selection:string[];pa
 function diff<T>(a:Record<string,T>,b:Record<string,T>):Change<T>[] {
   const result:Change<T>[]=[];for(const id of new Set([...Object.keys(a),...Object.keys(b)]))if(a[id]!==b[id])result.push({id,before:a[id],after:b[id]});return result;
 }
-function freezeNode(n:SceneNode):SceneNode{Object.freeze(n.children);Object.freeze(n.transform);if(n.guides){for(const guide of n.guides)Object.freeze(guide);Object.freeze(n.guides);}return Object.freeze(n);}
+function freezeNode(n:SceneNode):SceneNode{Object.freeze(n.children);Object.freeze(n.transform);if(n.guides){for(const guide of n.guides)Object.freeze(guide);Object.freeze(n.guides);}if(n.fillGradient){Object.freeze(n.fillGradient.start);Object.freeze(n.fillGradient.end);for(const stop of n.fillGradient.stops)Object.freeze(stop);Object.freeze(n.fillGradient.stops);Object.freeze(n.fillGradient);}if(n.characterStyle)Object.freeze(n.characterStyle);if(n.paragraphFormat)Object.freeze(n.paragraphFormat);if(n.textRuns){for(const run of n.textRuns){Object.freeze(run.style);Object.freeze(run);}Object.freeze(n.textRuns);}return Object.freeze(n);}
 function freezeDocument(d:DesignDocument):DesignDocument{
   for(const n of Object.values(d.nodes))if(!Object.isFrozen(n))freezeNode(n);
   for(const a of Object.values(d.assets))Object.freeze(a);
@@ -29,7 +29,7 @@ function validPatch(n:SceneNode,doc:DesignDocument):void {
   // Validate the changed node in a tiny isolated graph: hot pointer updates stay O(1).
   const p=createNode('page',{id:'validation-page',name:'Validation',children:n.type==='page'?[]:[n.id]});
   const isolated={...n,parentId:n.type==='page'?null:p.id,children:[]};
-  validateDocument({schemaVersion:2,id:'validation-document',name:'Validation',colorSpace:'srgb',pageIds:n.type==='page'?[n.id]:[p.id],nodes:n.type==='page'?{[n.id]:isolated}:{[p.id]:p,[n.id]:isolated},assets:n.assetId?{[n.assetId]:doc.assets[n.assetId]}:{}});
+  validateDocument({schemaVersion:3,id:'validation-document',name:'Validation',colorSpace:'srgb',pageIds:n.type==='page'?[n.id]:[p.id],nodes:n.type==='page'?{[n.id]:isolated}:{[p.id]:p,[n.id]:isolated},assets:n.assetId?{[n.assetId]:doc.assets[n.assetId]}:{}});
 }
 function validPoint(point:Point):void {if(!point||![point.x,point.y].every(Number.isFinite))throw new Error('Invalid point');}
 function validMatrix(matrix:Matrix):void {if(!Array.isArray(matrix)||matrix.length!==6||!matrix.every(Number.isFinite))throw new Error('Invalid transform');invert(matrix);}
@@ -200,10 +200,17 @@ export class Editor {
     const selfUnlock=Object.keys(patch).length===1&&patch.locked===false;
     if(effectiveState(this._document,id).locked&&!selfUnlock)throw new Error('Object is locked');
     if(node.parentId&&effectiveState(this._document,node.parentId).locked)throw new Error('Parent is locked');
-    const next={...node,...clones(patch)};validPatch(next,this._document);
+    const next={...node,...clones(patch)};
+    if(node.type==='text'&&typeof patch.text==='string'&&node.textRuns&&!Object.hasOwn(patch,'textRuns'))next.textRuns=rebaseTextRuns(node.text??'',patch.text,node.textRuns);
+    validPatch(next,this._document);
     if(JSON.stringify(node)===JSON.stringify(next))return;
     if(Object.hasOwn(patch,'guides'))this.assertGuideCollection(id,next.guides);
     this.change('Update object',d=>({...d,nodes:{...d.nodes,[id]:next}}));
+  }
+  styleText(id:string,start:number,end:number,style:CharacterStyle):void {
+    const n=this._document.nodes[id];if(!n||n.type!=='text')throw Error('Select a text layer');
+    if(start===end){this.update(id,{characterStyle:{...n.characterStyle,...style}});return;}
+    this.update(id,{textRuns:applyCharacterStyle(n.text??'',n.textRuns??[],start,end,style)});
   }
   /** Convert one editable primitive without changing its layer identity or paint. */
   convertToPath(id:string):void {
@@ -225,7 +232,7 @@ export class Editor {
     if(ids.some(id=>d.nodes[id].parentId!==parentId))throw Error('Boolean shapes must share a parent');
     const first=parent.children.indexOf(ids[0]);if(ids.some((id,i)=>parent.children[first+i]!==id))throw Error('Select adjacent layers for boolean operations');
     if(!contours.length||contours.some(c=>!c.closed||c.anchors.length<2))throw Error('Boolean result is empty or invalid');
-    const top=d.nodes[ids.at(-1)!],node=createNode('path',{...pathPatch(contours),parentId,name,fill:top.fill,stroke:top.stroke,strokeWidth:top.strokeWidth,opacity:top.opacity,blendMode:top.blendMode});
+    const top=d.nodes[ids.at(-1)!],node=createNode('path',{...pathPatch(contours),parentId,name,fill:top.fill,fillGradient:top.fillGradient?clones(top.fillGradient):undefined,stroke:top.stroke,strokeWidth:top.strokeWidth,opacity:top.opacity,blendMode:top.blendMode});
     validPatch(node,d);const nodes={...d.nodes};for(const id of ids)delete nodes[id];const children=[...parent.children];children.splice(first,ids.length,node.id);nodes[parentId]={...parent,children};nodes[node.id]=node;
     this.change('Boolean operation',()=>({...d,nodes}),()=>this.setView(this.pageId,[node.id]));return node.id;
   }

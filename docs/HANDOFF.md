@@ -1,10 +1,19 @@
 # Design EX handoff
 
-Milestone: M2 professional paths. Branch: milestone/m2-paths.
-Version: 0.3.0-alpha.1. Date: 2026-11-30 (Asia/Taipei).
-Based on milestone/m1-vector; review remains separate from merging/releasing M1.
-See [M2 contract](milestones/M2_PLAN.md), [M2 acceptance](milestones/M2_ACCEPTANCE.md)
-and historical [M1 acceptance](milestones/M1_ACCEPTANCE.md).
+Milestone: M3 typography, styles and SVG exchange. Branch: milestone/m3-styles.
+Version: 0.4.0-alpha.1. Date: 2026-11-30.
+Based on M2 ed2b471; review remains separate from merging/releasing earlier milestones.
+See [M3 contract](milestones/M3_PLAN.md) and [M3 acceptance](milestones/M3_ACCEPTANCE.md).
+
+## M3 contract
+
+Schema 3 stores normalized fill gradients, paragraph format, sparse UTF-16 character runs
+and optional path fill rule. Deep-freeze nested style objects. All modifications remain
+editor commands; gradient drags are one transaction. Font selection is limited to bundled
+families with fallback. SVG is a safe editable subset, not universal interchange; import
+uses detached XML parsing/strict whitelists, with no network or code execution.
+Native SVG file dialogs use bounded reads and atomic writes. Keep M2's native smoke
+recovery predicate independent of M1 fixtures. Retain unresolved platform gates.
 
 ## M2 contract
 
@@ -19,7 +28,7 @@ contract for keyboard behavior, style policy and rejection rules.
 
 ## Architecture
 
-TypeScript owns document schema 2 and all command/history state. Vue presents
+TypeScript owns document schema 3 and all command/history state. Vue presents
 that editor; CanvasKit reads it. Rust manages native dialogs, exact-path grants,
 conflict-aware atomic saves and recovery. The EXDESIGN ZIP container remains
 version 1. Files and clipboard fragments share strict archive/resource validation.
@@ -72,7 +81,7 @@ Core editing needs no account, server or runtime CDN.
 Validate the original document-byte hash before parsing/migrating schema 1.
 Validate the original graph before adding guide defaults and verify every
 original resource before replacing live state. New saves use
-schema 2; M0 rejects these documents instead of silently removing guides. The
+schema 3; M0–M2 reject these documents rather than silently dropping styles. The
 container version stays 1. Transport details are in
 [the file format](specifications/FILE_FORMAT.md) and
 [decision 0004](decisions/0004-m1-guides-and-clipboard.md).
@@ -124,16 +133,16 @@ cargo fmt --all -- --check
 pnpm desktop:dev
 ```
 
-The Desktop build workflow runs on M0/M1/M2 feature-branch pushes or manual dispatch.
+The Desktop build workflow runs on M0/M1/M2/M3 feature-branch pushes or manual dispatch.
 It creates Windows x64 EXE/MSI, macOS ARM64/Intel DMG and Linux x64 DEB/AppImage
 artifacts, plus native Linux and Mac ARM64 evidence. No public release is created.
-MSI numeric version `0.3.0.1` maps to application version `0.3.0-alpha.1`.
+MSI numeric version `0.4.0.1` maps to application version `0.4.0-alpha.1`.
 Keep exact JS/Rust clipboard-manager versions aligned at 2.5.0 and preserve the
 existing Tauri 2.12 framework line; the clipboard capability grants only text read
 and text write.
 
 ## Next phase
 
-M3: rich text/paragraph behavior, gradients and SVG exchange. Preserve the M2
-path geometry and history contracts. Keep the historical M0/M1 platform gates
-visible. Do not advance PSD, painting or collaboration without their phase contract.
+M4: UI layout, constraints, automatic layout and frame presets. Specify layout
+semantics before adding a solver, retain the current vector/text/raster rendering and
+undo architecture, and continue platform verification without relabeling earlier evidence.

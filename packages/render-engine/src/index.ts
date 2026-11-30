@@ -1,10 +1,10 @@
 import CanvasKitInit, {
   type CanvasKit, type Canvas, type Surface, type GrDirectContext,
-  type Image, type Path, type Paragraph, type FontMgr, type Paint,
+  type Image, type Path, type Paragraph, type FontMgr, type Paint, type Shader, type TextStyle,
 } from 'canvaskit-wasm/full';
 import type { AssetStore, Bounds, DesignDocument, Matrix, SceneNode, Viewport } from '@design-ex/document-model';
 import { combineVectorPaths } from './path-boolean';
-import type { BooleanOperation } from '@design-ex/document-model';
+import { styledSegments, type BooleanOperation, type CharacterStyle } from '@design-ex/document-model';
 import { IDENTITY, exportBounds, intersects, multiply, selectionAncestors, skiaMatrix, transformedBounds } from './geometry';
 export { exportBounds } from './geometry';
 
@@ -298,7 +298,7 @@ export class Renderer {
     } finally {canvas.restoreToCount(count);layerPaint?.delete();}
   }
   private drawShape(canvas:Canvas,node:SceneNode,context:DrawContext):void {
-    const kit=this.kit,paint=new kit.Paint();
+    const kit=this.kit,paint=new kit.Paint();let shader:Shader|undefined;
     paint.setAntiAlias(true);
     try {
       const rect=kit.XYWHRect(0,0,node.width,node.height);
@@ -319,22 +319,28 @@ export class Renderer {
         } else if(node.cornerRadius && node.cornerRadius>0) canvas.drawRRect(kit.RRectXY(rect,Math.min(node.cornerRadius,node.width/2),Math.min(node.cornerRadius,node.height/2)),paint);
         else canvas.drawRect(rect,paint);
       };
-      if(node.fill && node.fill!=='transparent') {paint.setColor(kit.parseColorString(node.fill));paint.setStyle(kit.PaintStyle.Fill);draw();}
+      if(node.fillGradient&&node.width>0&&node.height>0){
+        const g=node.fillGradient,colors=g.stops.map(stop=>kit.parseColorString(stop.color)),positions=g.stops.map(stop=>stop.offset),matrix=[node.width,0,0,0,node.height,0,0,0,1];
+        shader=g.kind==='linear'?kit.Shader.MakeLinearGradient([g.start.x,g.start.y],[g.end.x,g.end.y],colors,positions,kit.TileMode.Clamp,matrix):
+          kit.Shader.MakeRadialGradient([g.start.x,g.start.y],Math.hypot(g.end.x-g.start.x,g.end.y-g.start.y),colors,positions,kit.TileMode.Clamp,matrix);
+        paint.setShader(shader);paint.setStyle(kit.PaintStyle.Fill);draw();paint.setShader(null);
+      }else if(node.fill && node.fill!=='transparent') {paint.setColor(kit.parseColorString(node.fill));paint.setStyle(kit.PaintStyle.Fill);draw();}
       if(node.strokeWidth>0 && node.stroke && node.stroke!=='transparent') {
         paint.setColor(kit.parseColorString(node.stroke));paint.setStyle(kit.PaintStyle.Stroke);
         paint.setStrokeWidth(node.strokeWidth);
         paint.setStrokeJoin(kit.StrokeJoin.Round);paint.setStrokeCap(kit.StrokeCap.Round);
         draw();
       }
-    } finally {paint.delete();}
+    } finally {paint.delete();shader?.delete();}
   }
   private getPath(node:SceneNode):Path | null {
-    const key=JSON.stringify([node.pathData,node.width,node.height]);
+    const key=JSON.stringify([node.pathData,node.width,node.height,node.fillRule]);
     const old=this.paths.get(node.id);
     if(old?.key===key) return old.value;
     old?.value.delete();this.paths.delete(node.id);
     const normalized=this.kit.Path.MakeFromSVGString(node.pathData || '');
     if(!normalized) return null;
+    if(node.fillRule==='evenodd')normalized.setFillType(this.kit.FillType.EvenOdd);
     const builder=new this.kit.PathBuilder(normalized);
     let path:Path;
     try {builder.transform([node.width/100,0,0,0,node.height/100,0,0,0,1]);path=builder.snapshot();}
@@ -370,25 +376,35 @@ export class Renderer {
     }
     return image;
   }
+  /** CanvasKit line breaks/baselines for editable SVG text. The SVG viewer still owns font shaping. */
+  svgTextLines(node:SceneNode):{start:number;end:number;baseline:number;left:number}[]{
+    return this.getParagraph(node).getLineMetrics().map(line=>({start:line.startIndex,end:line.endExcludingWhitespaces,baseline:line.baseline,left:line.left}));
+  }
   private getParagraph(node:SceneNode):Paragraph {
-    const key=JSON.stringify([node.text,node.fontSize,node.fontFamily,node.fill,node.width]);
+    const key=JSON.stringify([node.text,node.fontSize,node.fontFamily,node.fill,node.width,node.characterStyle,node.paragraphFormat,node.textRuns]);
     const old=this.paragraphs.get(node.id);
-    if(old?.key===key) return old.value;
+    if(old?.key===key)return old.value;
     old?.value.delete();this.paragraphs.delete(node.id);
-    const families=[node.fontFamily || 'Noto Sans',...this.familyNames];
-    const builder=this.kit.ParagraphBuilder.Make(new this.kit.ParagraphStyle({
-      textStyle:{color:this.kit.parseColorString(node.fill || '#000000'),fontFamilies:[...new Set(families)],fontSize:node.fontSize || 24},
-      textAlign:this.kit.TextAlign.Left,
-      textDirection:/^[\s\d\p{P}]*[\u0600-\u06ff]/u.test(node.text || '') ? this.kit.TextDirection.RTL : this.kit.TextDirection.LTR,
-    }),this.fontManager);
+    const kit=this.kit,p=node.paragraphFormat??{};
+    const textStyle=(override:CharacterStyle={}):TextStyle=>{
+      const c={...node.characterStyle,...override};
+      return {color:kit.parseColorString(c.color??node.fill??'#000000'),fontFamilies:[...new Set([c.fontFamily??node.fontFamily??'Noto Sans',...this.familyNames])],fontSize:c.fontSize??node.fontSize??24,
+       ...(p.lineHeight!==undefined?{heightMultiplier:p.lineHeight,halfLeading:true}:{}),...(p.letterSpacing!==undefined?{letterSpacing:p.letterSpacing}:{}),...(p.wordSpacing!==undefined?{wordSpacing:p.wordSpacing}:{}),
+       decoration:(c.underline?1:0)|(c.strike?4:0)};
+    };
+    const aligns={left:kit.TextAlign.Left,center:kit.TextAlign.Center,right:kit.TextAlign.Right,justify:kit.TextAlign.Justify};
+    const rtl=p.direction==='rtl'||(p.direction!=='ltr'&&/^[\s\d\p{P}]*[\u0600-\u06ff]/u.test(node.text||''));
+    const builder=kit.ParagraphBuilder.Make(new kit.ParagraphStyle({textStyle:textStyle(),textAlign:aligns[p.align??'left'],textDirection:rtl?kit.TextDirection.RTL:kit.TextDirection.LTR}),this.fontManager);
     try {
-      builder.addText(node.text || '');
+      if(node.textRuns?.length)for(const segment of styledSegments(node.text??'',node.textRuns)){builder.pushStyle(new kit.TextStyle(textStyle(segment.style)));builder.addText(segment.text);builder.pop();}
+      else builder.addText(node.text||'');
       const paragraph=builder.build();paragraph.layout(Math.max(1,node.width));
       this.paragraphs.set(node.id,{key,value:paragraph});
-      if(this.paragraphs.size>1024) {const first=this.paragraphs.keys().next().value!;this.paragraphs.get(first)!.value.delete();this.paragraphs.delete(first);}
+      if(this.paragraphs.size>1024){const first=this.paragraphs.keys().next().value!;this.paragraphs.get(first)!.value.delete();this.paragraphs.delete(first);}
       return paragraph;
-    } finally {builder.delete();}
+    }finally{builder.delete();}
   }
+
 }
 
 const DEFAULT_FONTS=['/fonts/NotoSans-Regular.ttf','/fonts/NotoSansCJKsc-Regular.otf','/fonts/NotoSansArabic-Regular.ttf'];

@@ -2,7 +2,9 @@ import type { AssetDescriptor, Bounds, DesignDocument, LegacyDesignDocument, Mat
 export * from './types';
 export * from './shapes';
 export * from './snapping';
-export const CURRENT_SCHEMA_VERSION = 2;
+import { validateGradient, validateCharacterStyle, validateParagraphFormat, validateTextRuns } from './styles';
+export * from './styles';
+export const CURRENT_SCHEMA_VERSION = 3;
 export const MAX_GUIDES = 10000;
 export const identity = (): Matrix => [1, 0, 0, 1, 0, 0];
 export const newId = (): string => globalThis.crypto?.randomUUID?.() ?? `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
@@ -32,7 +34,7 @@ export function createNode(type:NodeKind,overrides:Partial<SceneNode>={}):SceneN
 }
 export function createDocument(name='Untitled'):DesignDocument {
   const p=createNode('page',{name:'Page 1',width:0,height:0});
-  return {schemaVersion:2,id:newId(),name,colorSpace:'srgb',pageIds:[p.id],nodes:{[p.id]:p},assets:{}};
+  return {schemaVersion:3,id:newId(),name,colorSpace:'srgb',pageIds:[p.id],nodes:{[p.id]:p},assets:{}};
 }
 export function createSampleDocument():DesignDocument {
   const d=createDocument('First canvas');const page=d.nodes[d.pageIds[0]];
@@ -131,7 +133,7 @@ function localContains(n:SceneNode,p:Point,tolerance=3):boolean {
     let winding=0;const q=p,tol=tolerance+n.strokeWidth/2;
     for(const c of contours){const pts=c.points;if(!pts.length)continue;for(let i=0;i<pts.length;i++){const pa=pts[i],pb=pts[(i+1)%pts.length],a={x:pa.x*n.width/100,y:pa.y*n.height/100},b={x:pb.x*n.width/100,y:pb.y*n.height/100};const cross=(b.x-a.x)*(q.y-a.y)-(q.x-a.x)*(b.y-a.y);if(a.y<=q.y){if(b.y>q.y&&cross>0)winding++;}else if(b.y<=q.y&&cross<0)winding--;
       if(n.stroke!=='transparent'&&n.strokeWidth>0&&(i<pts.length-1||c.closed)){const dx=b.x-a.x,dy=b.y-a.y,den=dx*dx+dy*dy,t=den?Math.min(1,Math.max(0,((q.x-a.x)*dx+(q.y-a.y)*dy)/den)):0;if(Math.hypot(q.x-a.x-t*dx,q.y-a.y-t*dy)<=tol)return true;}
-    }}return n.fill!=='transparent'&&winding!==0;
+    }}return (n.fill!=='transparent'||!!n.fillGradient)&&(n.fillRule==='evenodd'?Math.abs(winding)%2!==0:winding!==0);
   }
   return true;
 }
@@ -162,7 +164,7 @@ function text(value:unknown,max=1024):value is string{return typeof value==='str
 function safeId(value:unknown):value is string{return typeof value==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(value)&&!['__proto__','prototype','constructor'].includes(value);}
 function num(value:unknown,min=-1e9,max=1e9):value is number{return typeof value==='number'&&Number.isFinite(value)&&value>=min&&value<=max;}
 function color(value:unknown):boolean{return typeof value==='string'&&(value==='transparent'||/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value));}
-function validateDocumentVersion(input:unknown,version:1|2):void {
+function validateDocumentVersion(input:unknown,version:1|2|3):void {
   assert(record(input),'Invalid document');assert(Object.keys(input).every(k=>['schemaVersion','id','name','colorSpace','pageIds','nodes','assets'].includes(k)),'Unsupported document field');
   assert(input.schemaVersion===version,'Unsupported document version');assert(safeId(input.id)&&text(input.name),'Invalid document identity');assert(input.colorSpace==='srgb','Unsupported color space');
   assert(Array.isArray(input.pageIds)&&input.pageIds.length>0&&input.pageIds.length<=10000&&input.pageIds.every(safeId),'Invalid pages');assert(new Set(input.pageIds).size===input.pageIds.length,'Duplicate page');
@@ -170,9 +172,9 @@ function validateDocumentVersion(input:unknown,version:1|2):void {
   const nodes=input.nodes as unknown as Record<string,SceneNode>;const assets=input.assets as unknown as Record<string,AssetDescriptor>;
   const guideIds=new Set<string>();
   for(const [id,n] of Object.entries(nodes)){
-    assert(safeId(id)&&record(n)&&n.id===id,'Invalid node identity');assert(Object.keys(n).every(k=>nodeKeys.has(k)||(version===2&&k==='guides')),'Unsupported node field');assert(kinds.has(n.type),'Unsupported node type');assert(text(n.name),'Invalid node name');
+    assert(safeId(id)&&record(n)&&n.id===id,'Invalid node identity');assert(Object.keys(n).every(k=>nodeKeys.has(k)||(version>=2&&k==='guides')||(version===3&&['fillGradient','characterStyle','paragraphFormat','textRuns','fillRule'].includes(k))),'Unsupported node field');assert(kinds.has(n.type),'Unsupported node type');assert(text(n.name),'Invalid node name');
     if(Object.hasOwn(n,'guides')){
-      assert(version===2&&n.type==='page','Guides are only supported on schema 2 pages');
+      assert(version>=2&&n.type==='page','Guides are only supported on schema 2 pages');
       if(n.guides!==undefined){assert(Array.isArray(n.guides),'Invalid page guides');for(const guide of n.guides){
         assert(record(guide)&&Object.keys(guide).every(k=>['id','axis','position'].includes(k))&&safeId(guide.id)&&(guide.axis==='x'||guide.axis==='y')&&num(guide.position),'Invalid guide');
         assert(!guideIds.has(guide.id),'Duplicate guide');guideIds.add(guide.id);assert(guideIds.size<=MAX_GUIDES,'Document exceeds guide budget');
@@ -183,6 +185,14 @@ function validateDocumentVersion(input:unknown,version:1|2):void {
     assert(num(n.width,0,1e6)&&num(n.height,0,1e6),'Invalid dimensions');assert(typeof n.visible==='boolean'&&typeof n.locked==='boolean','Invalid node flags');assert(num(n.opacity,0,1)&&['normal','multiply','screen'].includes(n.blendMode),'Invalid appearance');
     assert(color(n.fill)&&color(n.stroke)&&num(n.strokeWidth,0,10000),'Invalid paint');assert(n.cornerRadius===undefined||num(n.cornerRadius,0,1e6),'Invalid radius');assert(n.clip===undefined||typeof n.clip==='boolean','Invalid clipping');
     if(n.type==='text'){assert(text(n.text,1e6)&&num(n.fontSize,0.1,10000)&&text(n.fontFamily,256),'Invalid text');}
+    if(n.fillGradient!==undefined){assert(version===3&&['frame','rectangle','ellipse','path'].includes(n.type),'Gradient requires a vector fill');validateGradient(n.fillGradient);}
+    if(n.characterStyle!==undefined||n.paragraphFormat!==undefined||n.textRuns!==undefined){
+      assert(version===3&&n.type==='text','Text styles require a text node');
+      if(n.characterStyle!==undefined)validateCharacterStyle(n.characterStyle);
+      if(n.paragraphFormat!==undefined)validateParagraphFormat(n.paragraphFormat);
+      if(n.textRuns!==undefined)validateTextRuns(n.text!,n.textRuns);
+    }
+    if(n.fillRule!==undefined)assert(version===3&&n.type==='path'&&['nonzero','evenodd'].includes(n.fillRule),'Invalid path fill rule');
     if(n.type==='path'){assert(text(n.pathData,1000000),'Invalid path');flattenPath(n.pathData!);}
     if(n.type==='image'||n.type==='raster')assert(safeId(n.assetId)&&Object.hasOwn(assets,n.assetId),'Missing image asset');
     for(const child of n.children)assert(Object.hasOwn(nodes,child)&&nodes[child].parentId===id&&nodes[child].type!=='page','Inconsistent parent/child relationship');
@@ -197,7 +207,7 @@ function validateDocumentVersion(input:unknown,version:1|2):void {
 }
 
 /** Strict current-schema validation. Migrations must be requested explicitly. */
-export function validateDocument(input:unknown):asserts input is DesignDocument {validateDocumentVersion(input,2);}
+export function validateDocument(input:unknown):asserts input is DesignDocument {validateDocumentVersion(input,3);}
 /** Strict M0 validation, including rejection of fields introduced in schema 2. */
 export function validateLegacyDocument(input:unknown):asserts input is LegacyDesignDocument {validateDocumentVersion(input,1);}
 /** Validate before migration and never mutate the caller's original document. */
@@ -205,9 +215,10 @@ export function migrateDocument(input:unknown):DesignDocument {
   assert(record(input),'Invalid document');
   if(input.schemaVersion===1){
     validateLegacyDocument(input);const result=structuredClone(input) as unknown as DesignDocument;
-    result.schemaVersion=2;for(const id of result.pageIds)result.nodes[id].guides=[];
+    result.schemaVersion=3;for(const id of result.pageIds)result.nodes[id].guides=[];
     validateDocument(result);return result;
   }
+  if(input.schemaVersion===2){validateDocumentVersion(input,2);const result={...structuredClone(input),schemaVersion:3};validateDocument(result);return result;}
   validateDocument(input);return structuredClone(input);
 }
 

@@ -128,3 +128,11 @@ copies original image bytes, and can deduplicate identical destination resources
 Its document/revision/transaction guard rejects a paste if editing or document
 navigation changed while verification was pending. See COMMAND_SYSTEM.md for
 positioning, history and asynchronous Cut behavior.
+
+## M3 document schema 3
+
+The ZIP container version remains 1. Validate schema 1/2 before migration to 3; new fields
+are optional: vector fillGradient, path fillRule, and text characterStyle, paragraphFormat,
+textRuns. Text ranges are sorted, non-overlapping, bounded UTF-16 code-point ranges.
+Gradient positions are normalized local coordinates with 2–32 sorted finite stops. Older
+editors reject schema 3; no lossy downgrade is provided.

@@ -9,9 +9,16 @@ Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
 to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M2 preview · 0.3.0-alpha.1.** See [M2 acceptance](docs/milestones/M2_ACCEPTANCE.md).
-> Earlier [M1 acceptance and installers](docs/milestones/M1_ACCEPTANCE.md) and
-> [M0 acceptance](docs/milestones/M0_ACCEPTANCE.md) remain historical evidence.
+> **M3 preview · 0.4.0-alpha.1.** See [M3 acceptance](docs/milestones/M3_ACCEPTANCE.md).
+> Historical [M2](docs/milestones/M2_ACCEPTANCE.md), [M1](docs/milestones/M1_ACCEPTANCE.md)
+> and [M0](docs/milestones/M0_ACCEPTANCE.md) evidence remains available.
+
+## What M3 adds
+
+- Rich character ranges, bundled font selection, alignment, direction, line height and spacing.
+- Linear and radial gradient fills with editable stops and canvas handles.
+- Editable SVG exchange for a bounded, safe subset of vector artwork and embedded images.
+- Schema 3 with validated migration from versions 1 and 2; older apps reject new files.
 
 ## What M2 adds
 
@@ -126,7 +133,7 @@ through native IPC.
 
 ## Scope and next steps
 
-M2 focuses on pen/node editing and boolean operations; M3 covers rich typography,
+M2 delivered pen/node editing and boolean operations; M3 adds rich typography,
 gradients and SVG interchange. Later
 milestones add layout/components, prototypes, professional raster operations,
 interchange, game-asset workflows, plugins/MCP and collaboration. PSD support,

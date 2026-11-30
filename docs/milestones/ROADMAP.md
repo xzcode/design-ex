@@ -47,3 +47,8 @@ cross-platform runtime gate remains visible on M0 rather than being renamed
 
 See [M2 plan](M2_PLAN.md) and [M2 acceptance](M2_ACCEPTANCE.md) for the
 implemented pen, node and boolean contracts, test evidence and limits.
+
+## M3 work streams
+
+See [M3 plan](M3_PLAN.md) and [M3 acceptance](M3_ACCEPTANCE.md) for typography,
+gradients, safe SVG exchange, migration and verification boundaries.
