@@ -27,3 +27,15 @@ test('production PDF import renders text using offline resources under native CS
  expect(await page.evaluate(()=>(window as any).__pdfActionExecuted)).toBeUndefined();expect(await page.evaluate(()=>(window as any).__DESIGN_EX__)).toBeUndefined();
  expect(await page.evaluate(()=>(window as any).__cspViolations)).toEqual([]);expect(errors).toEqual([]);expect(external).toEqual([]);
 });
+
+test('shipped game asset workbench creates a preset and exports a ZIP under native CSP',async({page})=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(()=>{localStorage.setItem('design-ex.locale','en');localStorage.setItem('design-ex.backend','cpu');Object.assign(window,{__cspViolations:[]});document.addEventListener('securitypolicyviolation',e=>(window as any).__cspViolations.push(e.violatedDirective));});
+ await page.goto('/');await expect(page.locator('.canvas-loading')).toBeHidden({timeout:30000});
+ const open=async()=>{await page.getByTestId('file-menu').click();await page.getByTestId('open-game-assets').click();};
+ await open();await page.getByTestId('game-preset-button').click();await open();await page.getByTestId('game-add-selection').click();await expect(page.getByTestId('game-sprite-row')).toHaveCount(1);
+ await page.getByTestId('game-preview-atlas').click();await expect(page.getByTestId('game-preview-image')).toBeVisible();
+ const dl=page.waitForEvent('download');await page.getByTestId('game-export').click();const d=await dl;expect(d.suggestedFilename()).toMatch(/game-assets.zip$/);
+ const data=new Uint8Array(await readFile((await d.path())!)),{unzipSync}=await import('fflate');const files=unzipSync(data);expect(files['1x/atlas.png']).toBeDefined();expect(files['1x/atlas.json']).toBeDefined();
+ expect(await page.evaluate(()=>(window as any).__DESIGN_EX__)).toBeUndefined();expect(await page.evaluate(()=>(window as any).__cspViolations)).toEqual([]);expect(errors).toEqual([]);
+});

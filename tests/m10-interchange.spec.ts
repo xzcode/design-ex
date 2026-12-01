@@ -38,7 +38,7 @@ test('real GIMP ORA imports editable named layers, exports accurate pixels and p
  await ready(page);const bytes=await readFile('tests/fixtures/m10-gimp-openraster.ora');await openExchange(page,'gimp.ora',bytes);
  const before=await state(page),layers=Object.values(before.document.nodes).filter((n:any)=>n.type==='raster') as any[];
  expect(layers).toHaveLength(2);expect(layers.map(n=>n.name)).toEqual(['Bottom blue','Hidden red']);expect(layers[1].visible).toBe(false);expect(layers[1].blendMode).toBe('multiply');expect(layers[1].transform.slice(4)).toEqual([2,-1]);
- expect(await pixel(page,1,1)).toEqual([30,80,200,255]);expect(before.dirty).toBe(true);expect(before.document.schemaVersion).toBe(10);
+ expect(await pixel(page,1,1)).toEqual([30,80,200,255]);expect(before.dirty).toBe(true);expect(before.document.schemaVersion).toBe(11);
  const ora=await exported(page,'ora'),decoded=await readOra(ora);expect(decoded.value.layers.map(n=>n.name)).toEqual(['Bottom blue','Hidden red']);expect(decoded.value.layers[1].visible).toBe(false);
  expect([decoded.value.layers[1].x,decoded.value.layers[1].y,decoded.value.layers[1].width,decoded.value.layers[1].height]).toEqual([2,-1,8,8]);
  expect((await state(page)).document).toEqual(before.document);

@@ -10,11 +10,22 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 共用的文档、命令和渲染基础上加入日常矢量排版与组织能力，核心编辑无需账号、服务端
 或运行时 CDN。
 
-> **M10 预览版 · 0.11.0-alpha.1。** 详见 [M10 验收记录](docs/milestones/M10_ACCEPTANCE.md) 与[格式能力矩阵](docs/specifications/INTERCHANGE.md)。
+> **M11 预览版 · 0.12.0-alpha.1。** 详见 [M11 验收记录](docs/milestones/M11_ACCEPTANCE.md) 与[游戏资源规范](docs/specifications/GAME_ASSETS.md)。
+> [M10](docs/milestones/M10_ACCEPTANCE.md) 及[格式能力矩阵](docs/specifications/INTERCHANGE.md)保留历史证据。
 > [M9](docs/milestones/M9_ACCEPTANCE.md)、[M8](docs/milestones/M8_ACCEPTANCE.md) 保留历史验收证据。
 > [M7](docs/milestones/M7_ACCEPTANCE.md)、[M6](docs/milestones/M6_ACCEPTANCE.md)、[M5](docs/milestones/M5_ACCEPTANCE.md)、[M4](docs/milestones/M4_ACCEPTANCE.md)、[M3](docs/milestones/M3_ACCEPTANCE.md)、
 > [M2](docs/milestones/M2_ACCEPTANCE.md)、[M1](docs/milestones/M1_ACCEPTANCE.md)
 > 与 [M0](docs/milestones/M0_ACCEPTANCE.md) 保留历史证据。
+
+## M11 新增能力
+
+- 游戏资源工作台：选取可编辑设计对象，登记命名精灵、等分网格切片、设置裁剪区域与九宫格边界，预览拉伸结果。
+- 确定性纹理图集打包、透明边裁剪、间隔、边缘扩展、像素去重及通用模式旋转；支持 1×/2×/3× PNG 图集、清单及可选独立图片 ZIP 导出。
+- 帧动画排序、帧率、循环播放与定位预览；可编辑的按钮、血条及背包网格预设。
+- Phaser 图集和动画 JSON、Godot 4 资源、Unity 运行时导入助手、Cocos plist、Unreal Paper2D 描述文件。已独立验证 Phaser 3.90 实际加载及动画播放，其余引擎实际导入仍待验证。
+- 文档结构 11 保存精灵及动画配置，支持历史回退、引用清理及 1–10 迁移。
+
+详细边界见[游戏资源规范](docs/specifications/GAME_ASSETS.md)。
 
 ## M10 新增能力
 

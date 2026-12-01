@@ -25,6 +25,9 @@ import PhotoPanel from './PhotoPanel.vue';
 import InterchangeImportDialog from './InterchangeImportDialog.vue';
 import ConversionReportDialog from './ConversionReportDialog.vue';
 import ColorSettingsDialog from './ColorSettingsDialog.vue';
+import GameAssetDialog from './GameAssetDialog.vue';
+import { exportGame, renderGameAtlas, renderSprite, spriteBounds } from './game-workflow';
+import type { GameSprite } from '@design-ex/document-model';
 import { importInterchange, exportInterchange, interchangeFormat, type ConversionReport, type InterchangeImportOptions } from './interchange';
 import { INTERCHANGE_LIMITS } from '../../../packages/file-format/src/interchange-types';
 import { embedPngSrgb } from '../../../packages/file-format/src/color-profile';
@@ -36,8 +39,9 @@ import { importSvg, exportSvg, MAX_SVG_BYTES } from './svg-exchange';
 import type { MenuItem } from './ActionMenu.vue';
 import { encodeSelectionClipboard, decodeSelectionClipboard, CLIPBOARD_PREFIX } from './clipboard';
 import { initialLanguage, resolveLocale, languageOptions } from './i18n';
-import { native, openNativeDocument, importNativeImage, saveDocument, exportImage, loadRecovery, writeRecovery, clearRecovery, readPreference, writePreference, readClipboardText, writeClipboardText, importNativeSvg, exportSvgFile, importNativeInterchange, exportInterchangeFile } from './platform';
+import { native, openNativeDocument, importNativeImage, saveDocument, exportImage, loadRecovery, writeRecovery, clearRecovery, readPreference, writePreference, readClipboardText, writeClipboardText, importNativeSvg, exportSvgFile, importNativeInterchange, exportInterchangeFile, exportGameFile } from './platform';
 const {t,locale}=useI18n();
+const showGame=ref(false),gameExportError=ref('');
 const panelMode=ref<'design'|'prototype'|'inspect'|'pixel'>('design');
 const pixelPanel=ref<'paint'|'adjust'|'photo'>('paint'),pixelTarget=ref<'pixels'|'mask'|'retouch'>('pixels'),effectPreview=ref<EffectPreview>();
 const adjustmentId=ref<string>(),retouchId=ref<string>(),photoInput=ref<HTMLInputElement>();
@@ -364,12 +368,12 @@ function editableTarget(target:EventTarget|null){return target instanceof HTMLEl
 // Cocoa's native Edit menu dispatches clipboard events as well as keyboard
 // shortcuts. Preserve native text editing; handle only the object clipboard.
 function clipboardEvent(event:ClipboardEvent){
- if(preview.value||editableTarget(event.target)||editableTarget(document.activeElement)||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||!!interchangePending.value||showConversionReport.value||showColorSettings.value)return;
+ if(preview.value||editableTarget(event.target)||editableTarget(document.activeElement)||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||!!interchangePending.value||showConversionReport.value||showColorSettings.value||showGame.value)return;
  event.preventDefault();if(busy.value)return;
  if(event.type==='paste')void pasteSelection(false,undefined,event.clipboardData?.getData('text/plain')||undefined);else void copySelection(event.type==='cut');
 }
 function clipboardAvailability(event:Event){
- if(preview.value||busy.value||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||!!interchangePending.value||showConversionReport.value||showColorSettings.value||editableTarget(event.target)||editableTarget(document.activeElement))return;
+ if(preview.value||busy.value||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||!!interchangePending.value||showConversionReport.value||showColorSettings.value||showGame.value||editableTarget(event.target)||editableTarget(document.activeElement))return;
  if(event.type==='beforepaste'||selection.value.length)event.preventDefault();
 }
 function newDocument(example=false){if(busy.value)return;showFile.value=false;void withUnsaved(async()=>{await invalidateRecovery();clearAssetUrls();editor.replaceDocument(example?createSampleDocument():createDocument(t('untitled')));currentPath.value=null;collapsed.value=new Set();if(example)editor.markUnsaved();await nextTick();stage.value?.fit();});}
@@ -433,6 +437,30 @@ async function confirmInterchangeImport(options:InterchangeImportOptions){
   });
  }catch(e){fail(e);}finally{busy.value=false;}
 }
+function openGame(){if(busy.value)return;stage.value?.cancel();showFile.value=false;menu.value=null;gameExportError.value='';showGame.value=true;}
+function gameRenderer(){const renderer=stage.value?.getRenderer();if(!renderer)throw Error(t('renderingError'));return renderer;}
+function gameBounds(s:GameSprite){return spriteBounds(editor.document,s);}
+function gameRender(s:GameSprite){return renderSprite(gameRenderer(),editor.document,editor.assets,s,1);}
+function gameAtlas(){return renderGameAtlas(gameRenderer(),editor.document,editor.assets,1).result;}
+async function saveGameBundle(){
+ if(busy.value)return;busy.value=true;gameExportError.value='';
+ try{await nextTick();const bytes=exportGame(gameRenderer(),editor.document,new Map(editor.assets)),path=await exportGameFile(bytes,editor.document.name);if(path!==null)notify(t('gameExportDone'));}
+ catch(e){gameExportError.value=e instanceof Error?e.message:String(e);fail(e);}finally{busy.value=false;}
+}
+function gamePreset(kind:'button'|'health'|'inventory'){
+ safe(()=>{
+  stage.value?.cancel();editor.beginTransaction('Game UI preset');
+  try{
+   const center=stage.value?.center()??{x:400,y:300},w=kind==='inventory'?232:240,h=kind==='inventory'?120:kind==='health'?32:64;
+   const frame=editor.create('frame',{name:t('gamePreset_'+kind),width:w,height:h,fill:'transparent',clip:true,transform:[1,0,0,1,center.x-w/2,center.y-h/2]});
+   const rect=(name:string,x:number,y:number,width:number,height:number,fill:string,radius=6)=>editor.create('rectangle',{name,parentId:frame,width,height,fill,cornerRadius:radius,transform:[1,0,0,1,x,y]});
+   if(kind==='button'){rect('Background',0,0,w,h,'#183045',12);rect('Face',3,3,w-6,h-9,'#347fb0',10);editor.create('text',{parentId:frame,name:'Label',text:t('gamePreset_button'),fontSize:20,fill:'#ffffff',width:w-24,height:28,transform:[1,0,0,1,12,18]});}
+   else if(kind==='health'){rect('Track',0,0,w,h,'#182331');rect('Fill',4,4,Math.round((w-8)*.72),h-8,'#43b66a');}
+   else for(let y=0;y<2;y++)for(let x=0;x<4;x++){rect('Slot '+(y*4+x+1),x*58+3,y*58+3,52,52,'#35485f',6);}
+   editor.select([frame]);editor.commitTransaction();showGame.value=false;void nextTick(()=>stage.value?.fitSelection());
+  }catch(e){editor.cancelTransaction();throw e;}
+ });
+}
 async function exportArtwork(){
  if(exportFormat.value==='png'){await exportPng();return;}if(busy.value)return;const renderer=stage.value?.getRenderer();
  if(!renderer){fail(t('renderingError'));return;}
@@ -475,6 +503,7 @@ function nudge(dx:number,dy:number){safe(()=>{editor.beginTransaction('Nudge');t
 function keydown(e:KeyboardEvent){
  if(preview.value){if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();closePreview();}return;}
  if(e.defaultPrevented||busy.value||recoveryPrompt.value||confirmPrompt.value)return;
+ if(showGame.value){if(e.key==='Escape'){e.preventDefault();showGame.value=false;}return;}
  if(interchangePending.value||showConversionReport.value||showColorSettings.value){if(e.key==='Escape'){e.preventDefault();interchangePending.value=null;showConversionReport.value=false;showColorSettings.value=false;}return;}
  const input=(e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable=true]');
  if(!input&&stage.value?.handlePathKey(e)){e.preventDefault();e.stopImmediatePropagation();return;}
@@ -534,6 +563,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
      <button @click="importImage"><ImagePlus/><span>{{t('import')}}</span></button>
      <button data-testid="import-svg" @click="importSvgFile"><ImagePlus/><span>{{t('importSvg')}}</span></button>
      <button data-testid="import-interchange" @click="chooseInterchange"><FolderOpen/><span>{{t('exchangeImport')}}</span></button>
+     <button data-testid="open-game-assets" @click="openGame"><Grid2X2/><span>{{t('gameAssets')}}</span></button>
      <button data-testid="color-settings" @click="showColorSettings=true;showFile=false"><Palette/><span>{{t('colorSettings')}}</span></button>
      <button v-if="conversionReport" data-testid="show-conversion-report" @click="showConversionReport=true;showFile=false"><SlidersHorizontal/><span>{{t('conversionReport')}}</span></button>
      <button @click="showExport=true;showFile=false"><Download/><span>{{t('export')}}</span></button>
@@ -584,7 +614,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
 
    </aside>
    <div class="panel-resizer left-resizer" @pointerdown="panelResize($event,'left')"/>
-   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt||!!preview||!!interchangePending||showConversionReport||showColorSettings" :prototype-mode="panelMode==='prototype'" :pixel-mode="panelMode==='pixel'" :pixel-tool="pixelTool" :brush="brush" :pixel-target="pixelTarget" :retouch-id="retouchId" :effect-preview="effectPreview" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @prototype-link="connectPrototype" @pixel-selection="pixelSelection=$event" @pixel-busy="busy=$event" @error="fail"/>
+   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt||!!preview||!!interchangePending||showConversionReport||showColorSettings||showGame" :prototype-mode="panelMode==='prototype'" :pixel-mode="panelMode==='pixel'" :pixel-tool="pixelTool" :brush="brush" :pixel-target="pixelTarget" :retouch-id="retouchId" :effect-preview="effectPreview" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @prototype-link="connectPrototype" @pixel-selection="pixelSelection=$event" @pixel-busy="busy=$event" @error="fail"/>
     <div v-if="effectPreview" class="effects-preview-indicator" data-testid="effects-preview-indicator">{{t('effectsPreview')}}</div>
     <div class="canvas-bottom-tools"><button class="icon-button" :title="t('fit')" data-testid="fit-canvas" @click="stage?.fit()"><Scan :size="15"/></button><span class="zoom-divider"/><button class="icon-button" :aria-label="t('zoom')+' −'" @click="stage?.zoomTo(zoom/1.2)"><Minus :size="14"/></button><CommitInput :value="Math.round(zoom*100)+'%'" :aria-label="t('zoom')" @change="stage?.zoomTo(parseFloat(($event.target as HTMLInputElement).value)/100||1)"/><button class="icon-button" :aria-label="t('zoom')+' +'" @click="stage?.zoomTo(zoom*1.2)"><Plus :size="14"/></button></div>
    </section>
@@ -675,6 +705,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
   <input ref="interchangeInput" type="file" accept=".psd,.ora,.pdf" class="hidden-input" data-testid="interchange-file-input" @change="onInterchange"/>
   <InterchangeImportDialog v-if="interchangePending" :key="interchangePending.name" :name="interchangePending.name" :busy="busy" :default-profile="doc.colorSettings?.untaggedProfile??'srgb'" @close="interchangePending=null" @import="confirmInterchangeImport"/>
   <ConversionReportDialog v-if="showConversionReport&&conversionReport" :report="conversionReport" @close="showConversionReport=false"/>
+  <GameAssetDialog v-if="showGame" :doc="doc" :selection="selection" :busy="busy" :can-undo="canUndo" :can-redo="canRedo" :export-error="gameExportError" :bounds="gameBounds" :render="gameRender" :atlas="gameAtlas" @close="showGame=false" @change="safe(()=>editor.setGameSettings($event))" @export="saveGameBundle" @undo="editor.undo()" @redo="editor.redo()" @preset="gamePreset"/>
   <ColorSettingsDialog v-if="showColorSettings" :settings="doc.colorSettings" @close="showColorSettings=false" @change="safe(()=>editor.setColorSettings($event))"/>
   <input ref="photoInput" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" class="hidden-input" data-testid="photo-file-input" @change="onPhotoFile"/>
   <input ref="imageInput" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" multiple class="hidden-input" data-testid="image-file-input" @change="onImage"/>

@@ -108,7 +108,7 @@ native recovery archive; its adjacent provenance file records the original
 runtime commit, artifact and SHA-256. Migration tests also verify exact original
 PNG bytes and a schema 2 save/reopen round trip.
 
-## Current schema 10 extension
+## Schema 10 extension
 
 The schema-2 sections above describe the historical baseline. Current schema
 and migration rules are specified in FILE_FORMAT.md and milestone plans.
@@ -126,3 +126,10 @@ ICC bytes are inert bounded provenance. Explicit isolation is a compositing
 boundary, included in component blend overrides and protected during ungroup.
 See FILE_FORMAT.md and INTERCHANGE.md for the exact serialization and conversion
 contracts.
+
+## Current schema 11 extension
+
+Optional `game` contains sprites bound to scene node IDs, animations bound
+to sprite IDs, and export settings. Editor history owns this metadata.
+Source deletion prunes dependent sprites/frames, while undo restores them.
+Document clipboard fragments detach game metadata. See [game asset contract](GAME_ASSETS.md).

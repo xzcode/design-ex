@@ -1,3 +1,4 @@
+import { m11Messages } from './m11-locales';
 import { createI18n } from 'vue-i18n';
 import { extraMessages } from './locales-extra';
 import { m1Messages } from './m1-locales';
@@ -128,7 +129,8 @@ for(const [code,extra] of Object.entries(m9PhotoMessages))Object.assign(messages
 for(const [code,extra] of Object.entries(m9Messages))Object.assign(messages[code]??={},extra);
 for(const [code,extra] of Object.entries(m8Messages)){Object.assign(messages[code]??={},extra);messages[code].preview=messages[code].preview.replace("M7","M9");}
 for(const [code,extra] of Object.entries(m10Messages))Object.assign(messages[code]??={},extra);
-for(const value of Object.values(messages))value.preview=value.preview.replace('M9','M10');
+for(const [code,extra] of Object.entries(m11Messages))Object.assign(messages[code]??={},extra);
+for(const value of Object.values(messages))value.preview=value.preview.replace('M9','M11');
 export { messages as localeMessages };
 export function resolveLocale(value:string){
  const code=value==='system'?(navigator.language||'en'):value;

@@ -71,11 +71,12 @@ export interface AssetDescriptor {
   sha256: string;
 }
 export interface DesignDocument {
-  schemaVersion: 10;
+  schemaVersion: 11;
   id: string;
   name: string;
   colorSpace: 'srgb';
   colorSettings?: ColorSettings;
+  game?: import("./game").GameSettings;
   pageIds: string[];
   nodes: Record<string, SceneNode>;
   assets: Record<string, AssetDescriptor>;

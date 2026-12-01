@@ -343,6 +343,31 @@ async fn native_export_interchange(
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn native_export_game_bundle(
+    app: AppHandle,
+    bytes: Vec<u8>,
+    suggested_name: Option<String>,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        validate_document_header(&bytes).map_err(|e| e.to_string())?;
+        let Some(file) = app
+            .dialog()
+            .file()
+            .add_filter("Game asset ZIP", &["zip"])
+            .set_file_name(suggested_file_name(suggested_name, "design-game-assets.zip"))
+            .blocking_save_file()
+        else {
+            return Ok(None);
+        };
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        atomic_write(&path, &bytes, MAX_EXPORT_BYTES).map_err(|e| e.to_string())?;
+        Ok(Some(path.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 const MAX_SVG_BYTES: usize = 16 * 1024 * 1024;
 
 #[tauri::command]
@@ -491,6 +516,7 @@ pub fn run() {
             native_export_svg,
             native_import_interchange,
             native_export_interchange,
+            native_export_game_bundle,
             recovery_save,
             recovery_load,
             recovery_clear,

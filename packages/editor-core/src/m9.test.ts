@@ -56,7 +56,7 @@ describe('M9 photo object commands',()=>{
  it('validates and freezes independent ordered adjustments, preserves schema 8 migration, and rejects future fields in old files',async()=>{
   const {defaultImageEffects,migrateDocument,validateDocument}=await import('@design-ex/document-model');
   const e=new Editor(),id=e.createRasterLayer(16,16),legacy={...structuredClone(e.document),schemaVersion:8};
-  expect(migrateDocument(legacy).schemaVersion).toBe(10);
+  expect(migrateDocument(legacy).schemaVersion).toBe(11);
   const a=e.addAdjustmentLayer(id,'Tone'),b=e.addAdjustmentLayer(id,'Invert');
   const before=e.document;
   e.updatePhotoLayer(id,a,{effects:{...defaultImageEffects(),brightness:20},opacity:.4});

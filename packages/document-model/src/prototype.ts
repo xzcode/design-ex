@@ -135,5 +135,5 @@ export function prototypeScene(doc:DesignDocument,frameId:string):DesignDocument
   const nodes:Record<string,SceneNode>={[page.id]:page};
   for(const id of descendants(doc,frameId))nodes[id]=doc.nodes[id];
   nodes[frameId]={...frame,parentId:page.id,transform:identity(),clip:true};
-  return {schemaVersion:10,id:doc.id,name:doc.name,colorSpace:doc.colorSpace,...(doc.colorSettings?{colorSettings:doc.colorSettings}:{}),pageIds:[page.id],nodes,assets:doc.assets};
+  return {schemaVersion:11,id:doc.id,name:doc.name,colorSpace:doc.colorSpace,...(doc.colorSettings?{colorSettings:doc.colorSettings}:{}),pageIds:[page.id],nodes,assets:doc.assets};
 }

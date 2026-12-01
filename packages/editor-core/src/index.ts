@@ -1,3 +1,4 @@
+import { validateGameSettings, freezeGameSettings, pruneGameSettings, type GameSettings } from '@design-ex/document-model';
 import { validateColorSettings, freezeColorSettings, type ColorSettings } from '@design-ex/document-model';
 import { RasterDraft, alphaEmpty } from './raster-edit';
 export * from './raster-edit';
@@ -18,7 +19,7 @@ interface ViewState {pageId:string;selection:string[]}
 interface Change<T>{id:string;before?:T;after?:T}
 interface HistoryEntry {
   label:string;nodes:Change<SceneNode>[];assets:Change<AssetDescriptor>[];
-  before:{name:string;pageIds:string[];designSystem?:DesignSystem;prototype?:PrototypeGraph;colorSettings?:ColorSettings};after:{name:string;pageIds:string[];designSystem?:DesignSystem;prototype?:PrototypeGraph;colorSettings?:ColorSettings};
+  before:{name:string;pageIds:string[];designSystem?:DesignSystem;prototype?:PrototypeGraph;colorSettings?:ColorSettings;game?:GameSettings};after:{name:string;pageIds:string[];designSystem?:DesignSystem;prototype?:PrototypeGraph;colorSettings?:ColorSettings;game?:GameSettings};
   beforeView:ViewState;afterView:ViewState;
   fromState:number;toState:number;bytes:number;
 }
@@ -32,7 +33,7 @@ function freezeDocument(d:DesignDocument):DesignDocument{
   for(const a of Object.values(d.assets))Object.freeze(a);
   if(d.designSystem){for(const v of Object.values(d.designSystem.variables))Object.freeze(v);for(const style of Object.values(d.designSystem.textStyles)){if(style.characterStyle)Object.freeze(style.characterStyle);if(style.paragraphFormat)Object.freeze(style.paragraphFormat);Object.freeze(style);}Object.freeze(d.designSystem.variables);Object.freeze(d.designSystem.textStyles);Object.freeze(d.designSystem);}
   if(d.prototype){for(const edge of d.prototype.interactions)Object.freeze(edge);Object.freeze(d.prototype.interactions);Object.freeze(d.prototype);}
-  if(d.colorSettings)freezeColorSettings(d.colorSettings);
+  if(d.colorSettings)freezeColorSettings(d.colorSettings);if(d.game)freezeGameSettings(d.game);
   Object.freeze(d.nodes);Object.freeze(d.assets);Object.freeze(d.pageIds);return Object.freeze(d);
 }
 function clones<T>(x:T):T{return structuredClone(x);}
@@ -40,7 +41,7 @@ function validPatch(n:SceneNode,doc:DesignDocument):void {
   // Validate the changed node in a tiny isolated graph: hot pointer updates stay O(1).
   const p=createNode('page',{id:'validation-page',name:'Validation',children:n.type==='page'?[]:[n.id]});
   validateComponentMetadata(n);const isolated={...detachMetadata(n),parentId:n.type==='page'?null:p.id,children:[]};
-  validateDocument({schemaVersion:10,id:'validation-document',name:'Validation',colorSpace:'srgb',pageIds:n.type==='page'?[n.id]:[p.id],nodes:n.type==='page'?{[n.id]:isolated}:{[p.id]:p,[n.id]:isolated},assets:Object.fromEntries(nodeAssetIds(n).map(id=>[id,doc.assets[id]]))});
+  validateDocument({schemaVersion:11,id:'validation-document',name:'Validation',colorSpace:'srgb',pageIds:n.type==='page'?[n.id]:[p.id],nodes:n.type==='page'?{[n.id]:isolated}:{[p.id]:p,[n.id]:isolated},assets:Object.fromEntries(nodeAssetIds(n).map(id=>[id,doc.assets[id]]))});
 }
 function validPoint(point:Point):void {if(!point||![point.x,point.y].every(Number.isFinite))throw new Error('Invalid point');}
 function validMatrix(matrix:Matrix):void {if(!Array.isArray(matrix)||matrix.length!==6||!matrix.every(Number.isFinite))throw new Error('Invalid transform');invert(matrix);}
@@ -98,9 +99,10 @@ export class Editor {
           const synced=synchronizeComponents(before,laidOut,newId);
           result=reflowLayout(laidOut,resolveDesignBindings(synced));
         }else result=reflowLayout(before,raw);
-        result=prunePrototype(result);
+        result=pruneGameSettings(prunePrototype(result));
         if(hasDesignSystem(before)||hasDesignSystem(raw))validateDocument(result);
         else if(result.prototype)validatePrototype(result);
+        if(result.game)validateGameSettings(result.game,result);
       }
       const changed=result!==before;if(changed)this.setDocument(result);after?.();if(changed||after)this.emit();if(own)this.commitTransaction();}
     catch(e){if(own)this.cancelTransaction();throw e;}
@@ -112,11 +114,11 @@ export class Editor {
   commitTransaction():void {
     const tx=this.transaction;if(!tx)return;this.pruneDocumentAssets();this.transaction=null;
     if(tx.before!==this._document){
-      const entry:HistoryEntry={label:tx.label,nodes:diff(tx.before.nodes,this._document.nodes),assets:diff(tx.before.assets,this._document.assets),before:{name:tx.before.name,pageIds:tx.before.pageIds,...(tx.before.designSystem?{designSystem:tx.before.designSystem}:{}),...(tx.before.prototype?{prototype:tx.before.prototype}:{}),...(tx.before.colorSettings?{colorSettings:tx.before.colorSettings}:{})},after:{name:this._document.name,pageIds:this._document.pageIds,...(this._document.designSystem?{designSystem:this._document.designSystem}:{}),...(this._document.prototype?{prototype:this._document.prototype}:{}),...(this._document.colorSettings?{colorSettings:this._document.colorSettings}:{})},beforeView:{pageId:tx.pageId,selection:[...tx.selection]},afterView:{pageId:this.pageId,selection:[...this.selection]},fromState:tx.state,toState:this.nextState++,bytes:0};
+      const entry:HistoryEntry={label:tx.label,nodes:diff(tx.before.nodes,this._document.nodes),assets:diff(tx.before.assets,this._document.assets),before:{name:tx.before.name,pageIds:tx.before.pageIds,...(tx.before.designSystem?{designSystem:tx.before.designSystem}:{}),...(tx.before.prototype?{prototype:tx.before.prototype}:{}),...(tx.before.colorSettings?{colorSettings:tx.before.colorSettings}:{}),...(tx.before.game?{game:tx.before.game}:{})},after:{name:this._document.name,pageIds:this._document.pageIds,...(this._document.designSystem?{designSystem:this._document.designSystem}:{}),...(this._document.prototype?{prototype:this._document.prototype}:{}),...(this._document.colorSettings?{colorSettings:this._document.colorSettings}:{}),...(this._document.game?{game:this._document.game}:{})},beforeView:{pageId:tx.pageId,selection:[...tx.selection]},afterView:{pageId:this.pageId,selection:[...this.selection]},fromState:tx.state,toState:this.nextState++,bytes:0};
       // Comparing actual values removes a drag that returns to its starting point.
       entry.nodes=entry.nodes.filter(c=>JSON.stringify(c.before)!==JSON.stringify(c.after));
       entry.assets=entry.assets.filter(c=>JSON.stringify(c.before)!==JSON.stringify(c.after));
-      const metaChanged=entry.before.name!==entry.after.name||JSON.stringify(entry.before.pageIds)!==JSON.stringify(entry.after.pageIds)||JSON.stringify(entry.before.designSystem)!==JSON.stringify(entry.after.designSystem)||JSON.stringify(entry.before.prototype)!==JSON.stringify(entry.after.prototype)||JSON.stringify(entry.before.colorSettings)!==JSON.stringify(entry.after.colorSettings);
+      const metaChanged=entry.before.name!==entry.after.name||JSON.stringify(entry.before.pageIds)!==JSON.stringify(entry.after.pageIds)||JSON.stringify(entry.before.designSystem)!==JSON.stringify(entry.after.designSystem)||JSON.stringify(entry.before.prototype)!==JSON.stringify(entry.after.prototype)||JSON.stringify(entry.before.colorSettings)!==JSON.stringify(entry.after.colorSettings)||JSON.stringify(entry.before.game)!==JSON.stringify(entry.after.game);
       if(entry.nodes.length||entry.assets.length||metaChanged){entry.bytes=new TextEncoder().encode(JSON.stringify(entry)).byteLength+entry.assets.filter(c=>c.id.startsWith('tile-')).reduce((sum,c)=>sum+(c.before?.byteLength??0)+(c.after?.byteLength??0),0);this.usedBytes-=this.redoStack.reduce((sum,e)=>sum+e.bytes,0);this.redoStack=[];this.undoStack.push(entry);this.state=entry.toState;this.usedBytes+=entry.bytes;while(this.usedBytes>this.historyBudget&&this.undoStack.length>0){if(this.undoStack.length===1&&entry.assets.some(c=>c.id.startsWith("tile-")))break;this.usedBytes-=this.undoStack.shift()!.bytes;}}
     }
     this.collectAssets();this.emit();
@@ -129,7 +131,7 @@ export class Editor {
     const nodes={...this._document.nodes},assets={...this._document.assets};
     for(const c of entry.nodes){const n=c[direction];if(n)nodes[c.id]=n;else delete nodes[c.id];}
     for(const c of entry.assets){const a=c[direction];if(a)assets[c.id]=a;else delete assets[c.id];}
-    const restored={...this._document,...entry[direction],nodes,assets};if(!entry[direction].designSystem)delete restored.designSystem;if(!entry[direction].prototype)delete restored.prototype;if(!entry[direction].colorSettings)delete restored.colorSettings;this.setDocument(restored);const view=direction==='before'?entry.beforeView:entry.afterView;this.setView(view.pageId,view.selection);this.state=direction==='before'?entry.fromState:entry.toState;this.emit();
+    const restored={...this._document,...entry[direction],nodes,assets};if(!entry[direction].designSystem)delete restored.designSystem;if(!entry[direction].prototype)delete restored.prototype;if(!entry[direction].colorSettings)delete restored.colorSettings;if(!entry[direction].game)delete restored.game;this.setDocument(restored);const view=direction==='before'?entry.beforeView:entry.afterView;this.setView(view.pageId,view.selection);this.state=direction==='before'?entry.fromState:entry.toState;this.emit();
   }
   undo():void{if(this.transaction)this.cancelTransaction();const e=this.undoStack.pop();if(!e)return;this.redoStack.push(e);this.applyHistory(e,'before');}
   redo():void{if(this.transaction)this.cancelTransaction();const e=this.redoStack.pop();if(!e)return;this.undoStack.push(e);this.applyHistory(e,'after');}
@@ -235,6 +237,11 @@ export class Editor {
     if(settings!==undefined)validateColorSettings(settings);
     if(JSON.stringify(settings)===JSON.stringify(this._document.colorSettings))return;
     this.change('Color settings',doc=>{const next={...doc};if(settings)next.colorSettings=clones(settings);else delete next.colorSettings;return next;});
+  }
+  setGameSettings(settings:GameSettings|undefined):void{
+    if(settings!==undefined)validateGameSettings(settings,this._document);
+    if(JSON.stringify(settings)===JSON.stringify(this._document.game))return;
+    this.change('Game assets',doc=>{const next={...doc};if(settings)next.game=clones(settings);else delete next.game;return next;});
   }
   renameDocument(name:string):void {if(typeof name!=='string'||name.length>1024)throw new Error('Invalid document name');if(name===this._document.name)return;this.change('Rename document',d=>({...d,name}));}
   create(type:NodeKind,options:Partial<SceneNode>={}):string {

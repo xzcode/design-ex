@@ -94,3 +94,9 @@ See [M10 plan](M10_PLAN.md), [M10 acceptance](M10_ACCEPTANCE.md) and the
 [interchange matrix](../specifications/INTERCHANGE.md) for PSD/OpenRaster/PDF
 capabilities, explicit conversion reports, source profiles, canonical sRGB and
 schema 10. M11 follows with game asset workflows.
+
+## M11 work streams
+
+See [M11 plan](M11_PLAN.md), [M11 acceptance](M11_ACCEPTANCE.md) and
+[game asset contract](../specifications/GAME_ASSETS.md). M12 follows with
+the automation ecosystem.

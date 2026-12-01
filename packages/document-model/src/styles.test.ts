@@ -3,7 +3,7 @@ import { createDocument,createNode,validateDocument,migrateDocument,defaultGradi
 describe('schema 3 typography and gradients',()=>{
  it('migrates schema 2 preserving guides, rejects newly introduced data on old version',()=>{
   const old=structuredClone(createDocument()) as any;old.schemaVersion=2;old.nodes[old.pageIds[0]].guides=[{id:'guide',axis:'x',position:36}];
-  const d=migrateDocument(old);expect(d.schemaVersion).toBe(10);expect(d.nodes[d.pageIds[0]].guides).toEqual(old.nodes[old.pageIds[0]].guides);expect(old.schemaVersion).toBe(2);
+  const d=migrateDocument(old);expect(d.schemaVersion).toBe(11);expect(d.nodes[d.pageIds[0]].guides).toEqual(old.nodes[old.pageIds[0]].guides);expect(old.schemaVersion).toBe(2);
   old.nodes[old.pageIds[0]].textRuns=[];expect(()=>migrateDocument(old)).toThrow(/Unsupported node field/);
  });
  it('validates sorted stops and finite distinct gradient handles',()=>{

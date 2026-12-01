@@ -14,10 +14,10 @@ describe('schema 10 color semantics',()=>{
     editor.setColorSettings(undefined);editor.undo();expect(editor.document.colorSettings).toEqual(color);editor.redo();expect(editor.document.colorSettings).toBeUndefined();
   });
   it('migrates schema 9 exactly and rejects color/isolation fields on older documents or wrong node kinds',()=>{
-    const old={...createDocument(),schemaVersion:9},before=JSON.stringify(old),next=migrateDocument(old);expect(next.schemaVersion).toBe(10);expect(next).toEqual({...old,schemaVersion:10});expect(JSON.stringify(old)).toBe(before);
+    const old={...createDocument(),schemaVersion:9},before=JSON.stringify(old),next=migrateDocument(old);expect(next.schemaVersion).toBe(11);expect(next).toEqual({...old,schemaVersion:11});expect(JSON.stringify(old)).toBe(before);
     expect(()=>migrateDocument({...old,colorSettings:defaultColorSettings()})).toThrow(/Unsupported document field/);
     const page=old.nodes[old.pageIds[0]],group=createNode('group',{parentId:page.id,isolation:'isolate'});page.children.push(group.id);old.nodes[group.id]=group;expect(()=>migrateDocument(old)).toThrow(/Unsupported node field/);
-    const current={...old,schemaVersion:10};validateDocument(current);group.type='rectangle';expect(()=>validateDocument(current)).toThrow(/Isolation/);
+    const current={...old,schemaVersion:11};validateDocument(current);group.type='rectangle';expect(()=>validateDocument(current)).toThrow(/Isolation/);
     const invalid=createDocument();Object.assign(invalid,{colorSettings:{...defaultColorSettings(),workingSpace:'display-p3'}});expect(()=>validateDocument(invalid)).toThrow(/color settings/);
   });
   it('preserves backdrop-dependent isolation when ungrouping and allows safe source-over or nested isolated content',()=>{

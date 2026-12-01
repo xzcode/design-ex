@@ -11,11 +11,30 @@ Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
 to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M10 preview · 0.11.0-alpha.1.** See [M10 acceptance](docs/milestones/M10_ACCEPTANCE.md) and the [interchange capability matrix](docs/specifications/INTERCHANGE.md).
+> **M11 preview · 0.12.0-alpha.1.** See [M11 acceptance](docs/milestones/M11_ACCEPTANCE.md) and the [game asset contract](docs/specifications/GAME_ASSETS.md).
+> Earlier [M10](docs/milestones/M10_ACCEPTANCE.md) evidence and the [interchange capability matrix](docs/specifications/INTERCHANGE.md) remain available.
 > Earlier [M9](docs/milestones/M9_ACCEPTANCE.md) and [M8](docs/milestones/M8_ACCEPTANCE.md) evidence is also available.
 > Earlier [M7](docs/milestones/M7_ACCEPTANCE.md), [M6](docs/milestones/M6_ACCEPTANCE.md), [M5](docs/milestones/M5_ACCEPTANCE.md), [M4](docs/milestones/M4_ACCEPTANCE.md), [M3](docs/milestones/M3_ACCEPTANCE.md),
 > [M2](docs/milestones/M2_ACCEPTANCE.md), [M1](docs/milestones/M1_ACCEPTANCE.md)
 > and [M0](docs/milestones/M0_ACCEPTANCE.md) evidence remains available.
+
+## What M11 adds
+
+- Game asset workbench: select editable scene objects, register named sprites,
+  slice equal grids, set crop regions and nine-slice insets, and preview stretching.
+- Deterministic atlas packing with transparency trimming, padding, extrusion,
+  exact pixel deduplication and optional generic rotation. Export 1×/2×/3× PNG
+  atlases, manifests and optional loose sprites in a ZIP.
+- Frame clips with ordering, frame rate, looping and playback; editable button,
+  health bar and inventory grid presets.
+- Phaser atlas and animation JSON, Godot 4 resources, Unity runtime import
+  helper, Cocos plist and Unreal Paper2D descriptors. Phaser 3.90 runtime
+  loading and animation playback were independently verified; other engine
+  import/runtime verification remains separate.
+- Schema 11 stores sprite and animation metadata with undo/redo, validation,
+  source reference pruning and migration from schemas 1–10.
+
+See [the game asset contract](docs/specifications/GAME_ASSETS.md) for limits.
 
 ## What M10 adds
 

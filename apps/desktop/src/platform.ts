@@ -52,6 +52,11 @@ export async function exportInterchangeFile(bytes:Uint8Array,name:string,format:
  if(native)return invoke<string|null>('native_export_interchange',{bytes:Array.from(bytes),format,suggestedName});
  downloadBytes(bytes,suggestedName,format==='pdf'?'application/pdf':format==='ora'?'image/openraster':'image/vnd.adobe.photoshop');return suggestedName;
 }
+export async function exportGameFile(bytes:Uint8Array,name:string){
+ const suggestedName=(name.replace(/[\\/:*?"<>|]/g,'_')||'Design')+'-game-assets.zip';
+ if(native)return invoke<string|null>('native_export_game_bundle',{bytes:Array.from(bytes),suggestedName});
+ downloadBytes(bytes,suggestedName,'application/zip');return suggestedName;
+}
 export async function exportSvgFile(bytes:Uint8Array,name:string){
  const suggestedName=name.replace(/[\\/:*?"<>|]/g,'_')+'.svg';
  if(native)return invoke<string|null>('native_export_svg',{bytes:Array.from(bytes),suggestedName});

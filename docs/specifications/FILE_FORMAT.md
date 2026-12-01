@@ -226,7 +226,7 @@ under their own field rules before migration to 9. Schema 8 rejects photo
 metadata; older applications reject schema 9 rather than dropping sublayers.
 ## Schema 10: color provenance and isolation (M10)
 
-The ZIP container remains version 1. Current saves use document schema 10.
+The ZIP container remains version 1. M10 saves use document schema 10.
 Schemas 1–9 are first validated using their original field rules, then migrated
 without changing node geometry, photo stacks, assets or pixel bytes. Earlier
 applications reject schema 10 rather than dropping its semantics.
@@ -251,3 +251,13 @@ recovery and SVG exchange. It is illegal on leaf nodes and in schema 1–9 input
 PSD, ORA and PDF are separate external interchange formats, never alternative
 EXDESIGN container encodings. Their editable/lossy capability matrix and input
 limits are specified in [INTERCHANGE.md](INTERCHANGE.md).
+
+## Schema 11: game asset metadata (M11)
+
+The ZIP container stays at version 1; current document schema is 11.
+Optional document-level `game` metadata contains sprite references, frame clips
+and atlas export options. No additional binary entry or generated atlas is
+stored in the editable archive. Validate references, names, dimensions and
+budgets using the document model before opening. Schemas 1–10 migrate without
+changing scene pixels; older applications reject schema 11.
+See [game asset contract](GAME_ASSETS.md).

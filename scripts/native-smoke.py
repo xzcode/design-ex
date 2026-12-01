@@ -319,7 +319,7 @@ def validate_recovery(data, output):
         document_bytes = archive.read("document.json")
         document = json.loads(document_bytes)
         assert hashlib.sha256(document_bytes).hexdigest() == manifest["documentSha256"]
-        assert document["schemaVersion"] == 10, "Recovery must persist current schema"
+        assert document["schemaVersion"] == 11, "Recovery must persist current schema"
         assert manifest["version"] == 1, "M1 retains the EXDESIGN container version"
         nodes = list(document["nodes"].values())
         counts = {kind: sum(node["type"] == kind for node in nodes) for kind in ("ellipse", "text", "raster")}
@@ -809,7 +809,7 @@ def exercise_m10(driver, output):
     import_file(ora)
     data = latest_recovery(driver, lambda d: d["name"] == "native-m10-input" and len([n for n in d["nodes"].values() if n.get("raster")]) == 2, require_m1=False)
     doc = archive_document(data)
-    assert doc["schemaVersion"] == 10 and doc["colorSettings"]["workingSpace"] == "srgb"
+    assert doc["schemaVersion"] == 11 and doc["colorSettings"]["workingSpace"] == "srgb"
     group = next(n for n in doc["nodes"].values() if n["name"] == "Native isolated group")
     assert group["isolation"] == "isolate" and len(group["children"]) == 2
     layer = next(n for n in doc["nodes"].values() if n["name"] == "Editable orange")

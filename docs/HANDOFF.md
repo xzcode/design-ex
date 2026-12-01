@@ -1,10 +1,25 @@
 # Design EX handoff
 
-Milestone: M10 interchange and color. Branch: milestone/m10-interchange-color.
-Version: 0.11.0-alpha.1. Date: 2026-12-01.
-See [M10 contract](milestones/M10_PLAN.md), [capability matrix](specifications/INTERCHANGE.md)
-and [M10 acceptance](milestones/M10_ACCEPTANCE.md). Prior milestone evidence
+Milestone: M11 game workflow. Branch: milestone/m11-game-workflow.
+Version: 0.12.0-alpha.1. Date: 2026-12-01.
+See [M11 plan](milestones/M11_PLAN.md), [game asset contract](specifications/GAME_ASSETS.md)
+and [M11 acceptance](milestones/M11_ACCEPTANCE.md). Prior milestone evidence
 remains historical; no master merge or public release.
+
+## M11 contract
+
+Schema 11 adds optional document game metadata. Sprite sources reference
+editable scene nodes; frame clips reference sprite IDs. All mutations use the
+editor history and deletion prunes dependent frames atomically. Whole-source
+or bounded integer crop regions resolve against committed render bounds.
+GameAssetDialog handles registration, grid slicing, nine-slice guides and
+stretch preview, frame playback and engine export configuration.
+Game workflow rendering uses committed RGBA tiles with existing renderer
+effects and clipping. Deterministic MaxRects packing and exact-byte
+deduplication live in portable file-format code. Engine-specific adapters
+emit ZIP artifacts, not live engine editor projects. Phaser 3.90 runtime
+verification uses an independently obtained engine build, not a shipped
+dependency. Remaining native/engine validation is recorded separately.
 
 ## M10 contract
 
@@ -137,7 +152,7 @@ contract for keyboard behavior, style policy and rejection rules.
 
 ## Architecture
 
-TypeScript owns document schema 10 and all command/history state. Vue presents
+TypeScript owns document schema 11 and all command/history state. Vue presents
 that editor; CanvasKit reads it. Rust manages native dialogs, exact-path grants,
 conflict-aware atomic saves and recovery. The EXDESIGN ZIP container remains
 version 1. Files and clipboard fragments share strict archive/resource validation.
@@ -190,7 +205,7 @@ Core editing needs no account, server or runtime CDN.
 Validate the original document-byte hash before parsing/migrating schema 1.
 Validate the original graph before adding guide defaults and verify every
 original resource before replacing live state. New saves use
-schema 10; M0–M9 reject these documents rather than silently dropping new data. The
+schema 11; M0–M10 reject these documents rather than silently dropping new data. The
 container version stays 1. Transport details are in
 [the file format](specifications/FILE_FORMAT.md) and
 [decision 0004](decisions/0004-m1-guides-and-clipboard.md).
@@ -252,8 +267,7 @@ and text write.
 
 ## Next phase
 
-M11: game workflow. Define atlas packing and metadata contracts, nine-slice
-regions, bounded frame animation and first engine-adapter outputs. Preserve M10
-format/color provenance and explicit loss reporting. Continue tracking the
-native hardware/performance, clean-install and signing gates separately from
-portable milestone implementation.
+M12: automation ecosystem. Establish a bounded extension/command API,
+plugin manifests and permissions, MCP integration and AI-assisted operations
+through the editor's existing validated history transactions. Keep existing
+native and engine validation gates separate from new feature work.
