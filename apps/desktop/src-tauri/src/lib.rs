@@ -355,7 +355,10 @@ async fn native_export_game_bundle(
             .dialog()
             .file()
             .add_filter("Game asset ZIP", &["zip"])
-            .set_file_name(suggested_file_name(suggested_name, "design-game-assets.zip"))
+            .set_file_name(suggested_file_name(
+                suggested_name,
+                "design-game-assets.zip",
+            ))
             .blocking_save_file()
         else {
             return Ok(None);

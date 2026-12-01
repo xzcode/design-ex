@@ -27,3 +27,7 @@ Native Rust toolchain was not available on the local verification server;
 the M11 native ZIP chooser, four-platform builds and native runtime
 validation are separate GitHub Actions gates. No master merge or public
 release. M10 native evidence applies only to its recorded source commits.
+
+## Cloud verification
+
+On implementation commit `7f57abe`, the [portable CI](https://github.com/xzcode/design-ex/actions/runs/46561172482) passed, native Rust tests passed, and [all four desktop jobs](https://github.com/xzcode/design-ex/actions/runs/46561172491) passed (including Linux native workbench and macOS ARM64 launch). The persistence job failed only rustfmt on the new ZIP chooser line. This follow-up applies the exact rustfmt diff; rerun CI is required. Actual native OS ZIP chooser use and the four non-Phaser engine runtime imports remain unverified.
