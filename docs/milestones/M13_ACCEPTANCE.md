@@ -4,8 +4,8 @@ Date: 2026-12-02. Scope: [M13 plan](M13_PLAN.md),
 [collaboration protocol](../specifications/COLLABORATION.md).
 
 M12 implementation `87aa7a2` completed
-[full CI](https://github.com/xzcode/design-ex/actions/runs/46805733152)
-and [all four desktop jobs](https://github.com/xzcode/design-ex/actions/runs/46805733117).
+[full CI](https://github.com/xzcode/ex-design/actions/runs/46805733152)
+and [all four desktop jobs](https://github.com/xzcode/ex-design/actions/runs/46805733117).
 
 ## Executed M13 local verification
 
@@ -48,4 +48,4 @@ quota and recovery details.
 
 No master merge or public release.
 
-The implementation commit `6c036fb` subsequently passed [all CI jobs](https://github.com/xzcode/design-ex/actions/runs/46826062967) and [all four desktop jobs](https://github.com/xzcode/design-ex/actions/runs/46826062977), including Linux native collaboration smoke.
+The implementation commit `6c036fb` subsequently passed [all CI jobs](https://github.com/xzcode/ex-design/actions/runs/46826062967) and [all four desktop jobs](https://github.com/xzcode/ex-design/actions/runs/46826062977), including Linux native collaboration smoke.

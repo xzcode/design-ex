@@ -1,5 +1,5 @@
 // Optional independent integration check. The engine is supplied by the tester,
-// not bundled in Design EX. Run after the M11 browser test writes its ZIP:
+// not bundled in EX Design. Run after the M11 browser test writes its ZIP:
 // node scripts/check-phaser.mjs /path/to/phaser.min.js test-results/m11-phaser-bundle.zip
 import { chromium } from '@playwright/test';
 import { readFile } from 'node:fs/promises';

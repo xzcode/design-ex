@@ -203,6 +203,6 @@ export async function exportInterchange(renderer:Renderer,doc:DesignDocument,ass
   const image:ExchangeImage={name:doc.name,width:bounds.width,height:bounds.height,layers,composite,iccProfile:createSrgbIccProfile()};
   if(format==='ora'){image.compositePng=encodeRgbaPNG(composite);image.thumbnailPng=thumbnailPNG(composite);}
   const output=format==='psd'?writePsd(image):writeOra(image);warnings.push(...output.warnings);
-  warnings.push({code:'interchange-scope',message:'This export contains the selected page or selection in sRGB. Design EX components, constraints, prototypes, editing history and embedded photo sources remain available in the EXDESIGN original.'});
+  warnings.push({code:'interchange-scope',message:'This export contains the selected page or selection in sRGB. EX Design components, constraints, prototypes, editing history and embedded photo sources remain available in the EXDESIGN original.'});
   return {bytes:output.value,report:{format,direction:'export',name:doc.name,layers:layers.length,pages:1,warnings:deduplicateWarnings(warnings)}};
 }

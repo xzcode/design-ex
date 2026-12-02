@@ -1,6 +1,6 @@
 # Collaboration protocol — M13
 
-Design EX 0.14.0-alpha.1 adds an optional, revision-based collaboration
+EX Design 0.14.0-alpha.1 adds an optional, revision-based collaboration
 service. The local EXDESIGN format remains schema 11. Offline editing,
 local save/recovery, automation and export continue without a service.
 

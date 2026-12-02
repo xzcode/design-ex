@@ -65,3 +65,24 @@
 
 /* M15: preserve scroll height and actual row positions while mounting only the viewport. */
 .virtual-layer-space{position:relative;min-width:0}.virtual-layer-space>.layer-row{position:absolute;inset-inline:0;height:33px}
+
+/* M15 final chrome: actual flex geometry at every supported window width. */
+.titlebar{gap:8px}
+.wordmark{flex:none;gap:7px;font-size:14px;font-weight:680;letter-spacing:-.25px}
+.wordmark strong{font-weight:inherit;white-space:nowrap}
+.titlebar>.text-button,.file-control{flex-shrink:0}
+.document-title{position:static;left:auto;transform:none;flex:1;min-width:0;max-width:none;justify-content:center;overflow:hidden}
+.document-title input{width:min(100%,260px);max-width:100%;min-width:0;font-size:12px;text-overflow:ellipsis}
+.title-actions{flex:none;margin-inline-start:0;gap:5px}
+.preview-badge{letter-spacing:0;font-family:var(--font-mono);font-size:10px;white-space:nowrap}
+.file-menu{width:270px;max-height:calc(100dvh - 62px);overflow:auto}
+.file-menu button{height:34px;font-size:12px;gap:10px}
+.file-menu kbd{font-size:10px;white-space:nowrap}
+.file-menu button span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.settings-product{display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
+.settings-product img{width:28px;height:28px;object-fit:contain}
+.settings-product>div{display:flex;flex:1;flex-direction:column;gap:3px;min-width:0}
+.settings-product strong{font-size:12px;font-weight:650}
+.settings-product small,.settings-local-label{color:var(--muted);font-size:10px}
+.settings-local-label{text-align:end;max-width:80px}
+@media(max-width:1100px){.titlebar{gap:5px}.title-actions{gap:3px}.document-title input{max-width:100%}}

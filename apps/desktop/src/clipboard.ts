@@ -12,7 +12,7 @@ export async function encodeSelectionClipboard(document:DesignDocument, assets:A
 }
 
 export async function decodeSelectionClipboard(text:string) {
- if(!text.startsWith(CLIPBOARD_PREFIX))throw new Error('Unsupported Design EX clipboard content');
+ if(!text.startsWith(CLIPBOARD_PREFIX))throw new Error('Unsupported EX Design clipboard content');
  const payload=text.slice(CLIPBOARD_PREFIX.length);
  if(payload.length>Math.ceil(FILE_LIMITS.archiveBytes/3)*4)throw new Error('Clipboard exceeds archive memory budget');
  if(!payload.length||payload.length%4!==0)throw new Error('Invalid clipboard encoding');

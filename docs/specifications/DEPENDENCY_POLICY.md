@@ -10,7 +10,7 @@ Prefer MIT, Apache-2.0, BSD and ISC libraries for new direct dependencies. Licen
 compatibility, notices and transitive native requirements still need inspection.
 Do not import GPL implementation code simply because a graphics editor uses it.
 Record code, font and asset provenance in THIRD_PARTY_NOTICES.md and accompanying
-license files. Design EX's own license is Apache-2.0.
+license files. EX Design's own license is Apache-2.0.
 
 Bundle runtime WASM/fonts with the desktop/frontend build. Runtime CDN fetches,
 mandatory analytics and login services are outside the core product contract.

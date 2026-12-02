@@ -12,8 +12,8 @@ trap cleanup EXIT
 mkdir -p "$work/mount" "$work/Applications"
 hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$work/mount" > "$output/dmg-mount.log"
 mounted=1
-test -d "$work/mount/Design EX.app"
-ditto "$work/mount/Design EX.app" "$work/Applications/Design EX.app"
+test -d "$work/mount/EX Design.app"
+ditto "$work/mount/EX Design.app" "$work/Applications/EX Design.app"
 hdiutil detach "$work/mount" >> "$output/dmg-mount.log"
 mounted=0
-bash scripts/macos-smoke.sh "$work/Applications/Design EX.app" "$output" "$arch"
+bash scripts/macos-smoke.sh "$work/Applications/EX Design.app" "$output" "$arch"

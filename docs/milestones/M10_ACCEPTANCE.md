@@ -7,13 +7,13 @@ Document schema 10; EXDESIGN ZIP container version 1.
 **M10 implementation and its automated validation gates are complete.** This
 record distinguishes executed local checks, independent format checks, package
 builds and actual native runtime evidence. Cloud verification targets
-[`6d81cd2021a8cce7beeb73dd71a86581100f2d13`](https://github.com/xzcode/design-ex/commit/6d81cd2021a8cce7beeb73dd71a86581100f2d13).
-The [full CI run](https://github.com/xzcode/design-ex/actions/runs/46475666305)
-and [desktop run, attempt 2](https://github.com/xzcode/design-ex/actions/runs/46475666378)
+[`6d81cd2021a8cce7beeb73dd71a86581100f2d13`](https://github.com/xzcode/ex-design/commit/6d81cd2021a8cce7beeb73dd71a86581100f2d13).
+The [full CI run](https://github.com/xzcode/ex-design/actions/runs/46475666305)
+and [desktop run, attempt 2](https://github.com/xzcode/ex-design/actions/runs/46475666378)
 both completed successfully. All four desktop target jobs passed.
 
 The implementation was introduced in
-[`efdd913043188bd1395d38e0d40549b4556b3cc6`](https://github.com/xzcode/design-ex/commit/efdd913043188bd1395d38e0d40549b4556b3cc6).
+[`efdd913043188bd1395d38e0d40549b4556b3cc6`](https://github.com/xzcode/ex-design/commit/efdd913043188bd1395d38e0d40549b4556b3cc6).
 The follow-up changed only the Intel runner label and this acceptance record;
 application source, tests and dependency locks are identical between those
 commits. The final acceptance-only commit is marked `[skip ci]`: it records the
@@ -151,7 +151,7 @@ not a clean DEB/AppImage installation. Schema 10 was read back from recovery.
 Native file dialogs were explicitly excluded from this automated UI run.
 
 The complete native smoke took 61.197 seconds. The runtime evidence artifact is
-[`design-ex-native-linux-evidence`](https://github.com/xzcode/design-ex/actions/runs/46475666378/artifacts/15406980177)
+[`design-ex-native-linux-evidence`](https://github.com/xzcode/ex-design/actions/runs/46475666378/artifacts/15406980177)
 (ID `15406980177`, SHA-256
 `3fabf227bda477a4c635a17d941353882e7b6cc769ee15f3ef2a073245e9f4f6`).
 It contains screenshots, recovery documents and the assertion report.
@@ -184,7 +184,7 @@ Pages/Layers sidebar, canvas grid/rulers, empty-document prompt, property panels
 and `sRGB / Skia · Software` status, with no visible error or loading overlay.
 This establishes launch and workbench rendering; native M10 interaction,
 operating-system dialogs and hardware GPU remain outside this macOS check.
-The [evidence artifact](https://github.com/xzcode/design-ex/actions/runs/46475666378/artifacts/15406663176)
+The [evidence artifact](https://github.com/xzcode/ex-design/actions/runs/46475666378/artifacts/15406663176)
 is `15406663176` (SHA-256
 `2266f45bb2acb87be40db07040358818aa8b396b504a7bf92e99bfe242a08e97`).
 
@@ -197,10 +197,10 @@ release or evidence of clean installation on each target OS.
 
 | Target | Download | Artifact ZIP SHA-256 |
 |---|---|---|
-| Linux x86_64 | [DEB / AppImage](https://github.com/xzcode/design-ex/actions/runs/46475666378/artifacts/15405706365) | `dae07ed76aa1624fff829e313318cd19077ebd4e063f3b1b22b83b2aca02b456` |
-| Windows x86_64 | [NSIS / MSI](https://github.com/xzcode/design-ex/actions/runs/46475666378/artifacts/15405681261) | `b53b8a21419244cb06aeac21d21aec3027888b3a095c423d14cb5c8507739d12` |
-| macOS Intel | [x64 DMG](https://github.com/xzcode/design-ex/actions/runs/46475666378/artifacts/15404844879) | `33a0f2149ee86f88ac54feac05812b7aa38983db12a4ae2d07356749d81b1746` |
-| macOS ARM64 | [ARM64 DMG](https://github.com/xzcode/design-ex/actions/runs/46475666378/artifacts/15406363525) | `3e0b2b9c36d460755e6a7056d389123445de9d7e50564ee94feae2b9ef79016e` |
+| Linux x86_64 | [DEB / AppImage](https://github.com/xzcode/ex-design/actions/runs/46475666378/artifacts/15405706365) | `dae07ed76aa1624fff829e313318cd19077ebd4e063f3b1b22b83b2aca02b456` |
+| Windows x86_64 | [NSIS / MSI](https://github.com/xzcode/ex-design/actions/runs/46475666378/artifacts/15405681261) | `b53b8a21419244cb06aeac21d21aec3027888b3a095c423d14cb5c8507739d12` |
+| macOS Intel | [x64 DMG](https://github.com/xzcode/ex-design/actions/runs/46475666378/artifacts/15404844879) | `33a0f2149ee86f88ac54feac05812b7aa38983db12a4ae2d07356749d81b1746` |
+| macOS ARM64 | [ARM64 DMG](https://github.com/xzcode/ex-design/actions/runs/46475666378/artifacts/15406363525) | `3e0b2b9c36d460755e6a7056d389123445de9d7e50564ee94feae2b9ef79016e` |
 
 ## Accepted functional boundaries
 

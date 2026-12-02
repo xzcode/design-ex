@@ -30,6 +30,6 @@ release. M10 native evidence applies only to its recorded source commits.
 
 ## Cloud verification
 
-On implementation commit `7f57abe`, the [portable CI](https://github.com/xzcode/design-ex/actions/runs/46561172482) passed, native Rust tests passed, and [all four desktop jobs](https://github.com/xzcode/design-ex/actions/runs/46561172491) passed (including Linux native workbench and macOS ARM64 launch). The persistence job failed only rustfmt on the new ZIP chooser line. This follow-up applies the exact rustfmt diff; rerun CI is required. Actual native OS ZIP chooser use and the four non-Phaser engine runtime imports remain unverified.
+On implementation commit `7f57abe`, the [portable CI](https://github.com/xzcode/ex-design/actions/runs/46561172482) passed, native Rust tests passed, and [all four desktop jobs](https://github.com/xzcode/ex-design/actions/runs/46561172491) passed (including Linux native workbench and macOS ARM64 launch). The persistence job failed only rustfmt on the new ZIP chooser line. This follow-up applies the exact rustfmt diff; rerun CI is required. Actual native OS ZIP chooser use and the four non-Phaser engine runtime imports remain unverified.
 
-The formatting follow-up `d9c5421` subsequently passed [all CI jobs](https://github.com/xzcode/design-ex/actions/runs/46585169410) and [all four desktop jobs](https://github.com/xzcode/design-ex/actions/runs/46585169438).
+The formatting follow-up `d9c5421` subsequently passed [all CI jobs](https://github.com/xzcode/ex-design/actions/runs/46585169410) and [all four desktop jobs](https://github.com/xzcode/ex-design/actions/runs/46585169438).

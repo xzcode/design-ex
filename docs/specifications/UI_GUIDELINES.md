@@ -38,6 +38,6 @@ The canvas model does not replace native input fields for property/text editing.
 
 ## Branding
 
-Use neutral “Design EX” typography until the approved EX series source asset is
+Use neutral “EX Design” typography until the approved EX series source asset is
 imported. Existing approved EX corner marks and logo proportions must not be
 redrawn by guesswork. Development packaging assets are not a new logo decision.

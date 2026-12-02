@@ -1,5 +1,5 @@
 import type { ColorSettings } from './color';
-/** Serializable Design EX schema v10. Document coordinates are logical CSS pixels. */
+/** Serializable EX Design schema v11. Document coordinates are logical CSS pixels. */
 import type { ImageEffects, LayerMask, BlendMode } from './image-processing';
 export type { BlendMode } from './image-processing';
 import type { RasterData } from './raster';

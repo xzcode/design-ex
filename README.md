@@ -1,17 +1,19 @@
-# Design EX
+# EX Design
 
-<img src="assets/ex-brand/icon.png" width="80" height="80" alt="Design EX logo" />
+<img src="assets/ex-brand/icon.png" width="80" height="80" alt="EX Design logo" />
 
 **Local-first graphics and UI design studio.**
 
+Formerly Design EX; the canonical repository is [xzcode/ex-design](https://github.com/xzcode/ex-design). Existing EXDESIGN documents remain compatible.
+
 English · [简体中文](README.zh-CN.md)
 
-Design EX is an independent desktop editor built with Vue, TypeScript, Rust,
+EX Design is an independent desktop editor built with Vue, TypeScript, Rust,
 Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
 to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M15 release candidate · 0.16.0-rc.1.** See [M15 acceptance](docs/milestones/M15_ACCEPTANCE.md) and the [release gates](docs/specifications/RELEASE_GATES.md). Not a stable public release.
+> **M15 release candidate · 0.16.0-rc.2.** See [M15 acceptance](docs/milestones/M15_ACCEPTANCE.md) and the [release gates](docs/specifications/RELEASE_GATES.md). Not a stable public release.
 > Earlier [M14](docs/milestones/M14_ACCEPTANCE.md) and the [web product specification](docs/specifications/WEB_PRODUCT.md) remain available.
 > Earlier [M13](docs/milestones/M13_ACCEPTANCE.md) and the [collaboration contract](docs/specifications/COLLABORATION.md) remain available.
 > Earlier [M12](docs/milestones/M12_ACCEPTANCE.md) and the [automation contract](docs/specifications/AUTOMATION.md) remain available.
@@ -113,7 +115,7 @@ See [the game asset contract](docs/specifications/GAME_ASSETS.md) for limits.
   schema 10 strictly migrates schemas 1–9, preserving existing M9 photo stacks.
 - Native bounded file dialogs/atomic exports; imports open a new unsaved document
   and preserve the source file. PSD/ORA/PDF are exchange formats; save EXDESIGN
-  to keep the complete editable Design EX document.
+  to keep the complete editable EX Design document.
 
 See the [M10 contract](docs/milestones/M10_PLAN.md) for format and color limits.
 The supplied GIMP-generated fixtures exercise real application interchange;

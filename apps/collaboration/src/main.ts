@@ -14,4 +14,4 @@ let stopping=false;
 async function stop(){if(stopping)return;stopping=true;await new Promise<void>(resolve=>server.close(()=>resolve()));await store.close();}
 server.on('error',async()=>{await stop();process.exitCode=1;});
 process.on('SIGINT',()=>void stop());process.on('SIGTERM',()=>void stop());
-server.listen(port,host,()=>console.log('Design EX collaboration listening on '+host+':'+port));
+server.listen(port,host,()=>console.log('EX Design collaboration listening on '+host+':'+port));

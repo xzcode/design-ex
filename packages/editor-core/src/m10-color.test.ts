@@ -7,7 +7,7 @@ import { Editor } from './index';
 describe('schema 10 color semantics',()=>{
   it('retains original source profiles in archives and restores metadata through history without modifying artwork',async()=>{
     const doc=createDocument(),page=doc.nodes[doc.pageIds[0]],group=createNode('group',{parentId:page.id,isolation:'isolate'}),node=createNode('rectangle',{parentId:group.id});page.children.push(group.id);doc.nodes[group.id]=group;group.children.push(node.id);doc.nodes[node.id]=node;
-    const editor=new Editor(doc),initial=editor.document,color={...defaultColorSettings(),untaggedProfile:'display-p3' as const,source:{name:'Design EX sRGB',treatment:'converted' as const,iccBase64:profileToBase64(createSrgbIccProfile())}};
+    const editor=new Editor(doc),initial=editor.document,color={...defaultColorSettings(),untaggedProfile:'display-p3' as const,source:{name:'EX Design sRGB',treatment:'converted' as const,iccBase64:profileToBase64(createSrgbIccProfile())}};
     editor.setColorSettings(color);expect(editor.document.nodes).toBe(initial.nodes);expect(Object.isFrozen(editor.document.colorSettings?.source)).toBe(true);expect(editor.isDirty).toBe(true);
     const loaded=await decodeDocument(await encodeDocument(editor.document,editor.assets));expect(loaded.document).toEqual(editor.document);
     editor.undo();expect(editor.document.colorSettings).toBeUndefined();expect(editor.document.nodes[node.id]).toBe(initial.nodes[node.id]);editor.redo();expect(editor.document.colorSettings).toEqual(color);

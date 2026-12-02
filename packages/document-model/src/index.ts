@@ -44,7 +44,7 @@ export function createNode(type:NodeKind,overrides:Partial<SceneNode>={}):SceneN
   if(type==='rectangle')n.cornerRadius=8;
   if(type==='page')n.guides=[];
   if(type==='frame')n.clip=true;
-  if(type==='text'){n.text='Design EX';n.fontSize=28;n.fontFamily='Noto Sans';n.fill='#252e42';n.width=240;n.height=64;}
+  if(type==='text'){n.text='EX Design';n.fontSize=28;n.fontFamily='Noto Sans';n.fill='#252e42';n.width=240;n.height=64;}
   if(type==='path')n.pathData='M 50 0 L 100 100 L 0 100 Z';
   return {...n,...overrides};
 }
@@ -58,7 +58,7 @@ export function createSampleDocument():DesignDocument {
   page.children.push(frame.id);d.nodes[frame.id]=frame;
   const children=[
     createNode('text',{name:'Title',text:'Make something\nbeautiful.',fontSize:58,width:700,height:160,fill:'#252a38',transform:[1,0,0,1,60,65]}),
-    createNode('text',{name:'Subtitle',text:'DESIGN EX  /  YOUR NEXT IDEA STARTS HERE',fontSize:14,width:700,height:30,fill:'#7b7d88',transform:[1,0,0,1,64,248]}),
+    createNode('text',{name:'Subtitle',text:'EX DESIGN  /  YOUR NEXT IDEA STARTS HERE',fontSize:14,width:700,height:30,fill:'#7b7d88',transform:[1,0,0,1,64,248]}),
     createNode('rectangle',{name:'Blue card',width:244,height:230,cornerRadius:24,fill:'#687cda',transform:[1,0,0,1,60,330]}),
     createNode('ellipse',{name:'Green circle',width:230,height:230,fill:'#6c9f8a',transform:[1,0,0,1,362,330]}),
     createNode('path',{name:'Amber triangle',width:230,height:230,fill:'#d2a36b',transform:[1,0,0,1,658,330]})

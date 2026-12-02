@@ -1,7 +1,7 @@
 # M0 acceptance record
 
 Date: 2026-11-30 (Asia/Kuala_Lumpur). Branch: `milestone/m0-foundation`.
-Version: `0.1.0-alpha.1`. [Review PR](https://github.com/xzcode/design-ex/pull/1).
+Version: `0.1.0-alpha.1`. [Review PR](https://github.com/xzcode/ex-design/pull/1).
 
 **M0 is available as a working technical preview. Remaining manual platform gates stay open.**
 The portable editing and persistence workflow has been executed; native desktop
@@ -43,7 +43,7 @@ and recovering a prior session. Renderer/export output is checked with pixels.
 The portable test count is **32** across five files. The Rust count is **5**;
 running these on several OSes does not create additional unique tests. On source
 `6ee797acfca21fd5f9706ef7e173b86a14af9f18`, [CI run
-46355471311](https://github.com/xzcode/design-ex/actions/runs/46355471311)
+46355471311](https://github.com/xzcode/ex-design/actions/runs/46355471311)
 passed all **14** browser cases together, the additional **1** production-CSP
 case, portable tests, type checking, production build and Rust checks.
 
@@ -95,7 +95,7 @@ workload is leak-free or that native hardware GPU behavior is validated.
 ## Platform matrix
 
 Final runtime source: `6ee797acfca21fd5f9706ef7e173b86a14af9f18`.
-[Desktop build and native validation run 46355471292](https://github.com/xzcode/design-ex/actions/runs/46355471292)
+[Desktop build and native validation run 46355471292](https://github.com/xzcode/ex-design/actions/runs/46355471292)
 passed all four platform jobs. Full job/artifact identifiers, raw reports, screenshot
 observations and the ARM64 DMG checksum are in
 [M0_NATIVE_VALIDATION.json](M0_NATIVE_VALIDATION.json).

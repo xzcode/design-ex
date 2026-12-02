@@ -139,7 +139,7 @@ async fn native_open_document(
         let Some(file) = app
             .dialog()
             .file()
-            .add_filter("Design EX", &["exdesign"])
+            .add_filter("EX Design", &["exdesign"])
             .blocking_pick_file()
         else {
             return Ok(None);
@@ -197,7 +197,7 @@ async fn native_save_document(
         let Some(file) = app
             .dialog()
             .file()
-            .add_filter("Design EX", &["exdesign"])
+            .add_filter("EX Design", &["exdesign"])
             .set_file_name(suggested_file_name(suggested_name, "Untitled.exdesign"))
             .blocking_save_file()
         else {
@@ -529,7 +529,7 @@ pub fn run() {
 
     builder
         .build(tauri::generate_context!())
-        .expect("Design EX desktop failed to start")
+        .expect("EX Design desktop failed to start")
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { api, .. } = event {
                 if app.get_webview_window("main").is_some() {

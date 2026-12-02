@@ -1,6 +1,6 @@
 # Web product — M14
 
-Design EX 0.15.0-alpha.1 ships a separate browser build of the existing
+EX Design 0.15.0-alpha.1 ships a separate browser build of the existing
 editor. It preserves schema 11, EXDESIGN ZIP compatibility, rendering,
 local game exports, automation review and optional revision collaboration.
 There is no mandatory account, hosted database, analytics, runtime CDN,

@@ -10,6 +10,9 @@ $out = (Resolve-Path $OutputDir).Path
 $report = [ordered]@{ installer=$bundle[0].Name; installed=$false; executableFound=$false; processAlive=$false; uninstalled=$false; limitation="Runner install and process liveness only; not an interactive Windows editing or signature test" }
 $locations = @("HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*")
 function Find-Installation {
+  @(Get-ItemProperty -Path $locations -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq "EX Design" })
+}
+function Find-LegacyInstallation {
   @(Get-ItemProperty -Path $locations -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq "Design EX" })
 }
 function Invoke-Msi([string]$operation) {
@@ -20,17 +23,17 @@ function Invoke-Msi([string]$operation) {
 }
 $owned = $null
 try {
-  if ((Find-Installation).Count -ne 0) { throw "Design EX already installed; refusing to alter it" }
+  if ((Find-Installation).Count -ne 0 -or (Find-LegacyInstallation).Count -ne 0) { throw "EX Design already installed; refusing to alter it" }
   Invoke-Msi "/i"
   $report.installed = $true
   $entries = @(Find-Installation)
   if ($entries.Count -lt 1) { throw "No installed product entry" }
   $dirs = @($entries | ForEach-Object { $_.InstallLocation } | Where-Object { $_ -and (Test-Path -LiteralPath $_) })
-  $dirs += @(Join-Path $env:ProgramFiles "Design EX")
+  $dirs += @(Join-Path $env:ProgramFiles "EX Design")
   $candidates = @($dirs | Select-Object -Unique | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object {
-    Get-ChildItem -LiteralPath $_ -File -Filter "*.exe" | Where-Object { $_.BaseName -in @("design-ex-desktop","Design EX","design-ex") }
+    Get-ChildItem -LiteralPath $_ -File -Filter "*.exe" | Where-Object { $_.BaseName -in @("design-ex-desktop","EX Design","design-ex") }
   })
-  if ($candidates.Count -lt 1) { throw "Installed Design EX executable not found" }
+  if ($candidates.Count -lt 1) { throw "Installed EX Design executable not found" }
   $exe = $candidates[0].FullName
   $report.executableFound = $true
   $owned = Start-Process -FilePath $exe -PassThru

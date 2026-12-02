@@ -1,10 +1,10 @@
-# Design EX product specification
+# EX Design product specification
 
 Status: M0 implementation contract. Version: 0.1.0-alpha.1.
 
 ## Purpose
 
-Design EX is a local-first professional graphics and UI design application. It
+EX Design is a local-first professional graphics and UI design application. It
 starts with a useful vector editor and shares its document, commands, assets and
 renderer with later raster, component, prototype and collaboration capabilities.
 Core editing must work offline without an account, server or CDN.

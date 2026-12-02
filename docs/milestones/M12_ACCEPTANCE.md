@@ -4,8 +4,8 @@ Date: 2026-12-02. Scope: [M12 plan](M12_PLAN.md),
 [automation protocol](../specifications/AUTOMATION.md).
 
 M11 formatting follow-up `d9c5421` has completed successfully:
-[portable/Rust CI](https://github.com/xzcode/design-ex/actions/runs/46585169410)
-and [desktop build](https://github.com/xzcode/design-ex/actions/runs/46585169438).
+[portable/Rust CI](https://github.com/xzcode/ex-design/actions/runs/46585169410)
+and [desktop build](https://github.com/xzcode/ex-design/actions/runs/46585169438).
 
 ## Executed M12 verification
 
@@ -40,4 +40,4 @@ system-file chooser behavior, macOS/Windows manual interaction, signing,
 notarization and clean installs remain separate release gates. No master
 merge or public release.
 
-The implementation commit `87aa7a2` subsequently passed [all CI jobs](https://github.com/xzcode/design-ex/actions/runs/46805733152) and [all four desktop jobs](https://github.com/xzcode/design-ex/actions/runs/46805733117), including Linux native automation smoke.
+The implementation commit `87aa7a2` subsequently passed [all CI jobs](https://github.com/xzcode/ex-design/actions/runs/46805733152) and [all four desktop jobs](https://github.com/xzcode/ex-design/actions/runs/46805733117), including Linux native automation smoke.

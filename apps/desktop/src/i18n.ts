@@ -52,7 +52,7 @@ const en = {
  recoverError:'Recovery could not be opened. You can discard it and start a new document.',
  savedBrowser:'Document downloaded', operationChanged:'The document changed during this operation. Try again.',
  exportHint:'Exports artwork only. Canvas grid and selection handles are excluded.',
- unsupported:'This feature is not available in this preview.', exampleName:'First canvas', title:'Design EX',
+ unsupported:'This feature is not available in this preview.', exampleName:'First canvas', title:'EX Design',
  renderInfo:'Rendering details', actualBackend:'Active surface', frameTime:'Last frame', cache:'Cached images',
  localOnly:'Local document', editing:'Editing', show:'Show', hide:'Hide',
  recoverySaved:'Recovery saved locally', noRecovery:'No recovery copy', textEdit:'Edit text',
@@ -92,7 +92,7 @@ const zh: typeof en = {
  recoverError:'恢复副本无法打开，可以放弃副本并新建文档。',
  savedBrowser:'文档已下载',operationChanged:'操作期间文档已更改，请重试。',
  exportHint:'仅导出作品内容，不包含画布网格和选择控制点。',
- unsupported:'此预览版暂未提供该功能。',exampleName:'第一张画布',title:'Design EX',
+ unsupported:'此预览版暂未提供该功能。',exampleName:'第一张画布',title:'EX Design',
  renderInfo:'渲染详情',actualBackend:'当前表面',frameTime:'上一帧',cache:'已缓存图片',
  localOnly:'本地文档',editing:'编辑中',show:'显示',hide:'隐藏',
  recoverySaved:'恢复副本已保存到本机',noRecovery:'暂无恢复副本',textEdit:'编辑文字',
@@ -136,7 +136,7 @@ for(const [code,extra] of Object.entries(m11Messages))Object.assign(messages[cod
 for(const [code,extra] of Object.entries(m12Messages))Object.assign(messages[code]??={},extra);
 for(const [code,extra] of Object.entries(m13Messages))Object.assign(messages[code]??={},extra);
 for(const [code,extra] of Object.entries(m14Messages))Object.assign(messages[code]??={},extra);
-for(const value of Object.values(messages))value.preview=value.preview.replace('M9','M15');
+for(const value of Object.values(messages)){value.preview=value.preview.replace('M9','M15');value.title='EX Design';}
 export { messages as localeMessages };
 export function resolveLocale(value:string){
  const code=value==='system'?(navigator.language||'en'):value;

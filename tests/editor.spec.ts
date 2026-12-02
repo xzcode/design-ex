@@ -80,7 +80,7 @@ test('second-page rasterization preserves pixels and can be undone back to a vec
 test('text edit cancellation and save shortcut retain proper document history',async({page})=>{
  await ready(page);await draw(page,'text',150,140,0,0);const field=page.getByTestId('text-content');const original=await field.inputValue();
  await field.fill('Should be cancelled');await field.press('Escape');await expect(field).toHaveValue(original);
- await field.blur();await field.focus();await field.fill('中文 · مرحبا · Design EX');
+ await field.blur();await field.focus();await field.fill('中文 · مرحبا · EX Design');
  const download=page.waitForEvent('download');await field.press('Control+s');const file=await download;expect(file.suggestedFilename()).toMatch(/\.exdesign$/);
  await expect(page.getByTestId('save-status')).toHaveText('Saved');await field.blur();await page.getByTestId('undo').click();await expect(field).toHaveValue(original);
 });

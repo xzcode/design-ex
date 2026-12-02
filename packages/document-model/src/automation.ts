@@ -69,7 +69,7 @@ export function parseAutomationJSON(value:string):AutomationPlan|AutomationPlugi
 }
 export function exampleAutomation():AutomationPlan{return {version:1,name:'Dashboard card',commands:[
  {op:'create',kind:'frame',as:'card',props:{name:'Dashboard',x:80,y:80,width:320,height:176,fill:'#17243a',clip:true}},
- {op:'create',kind:'text',as:'title',parent:'$card',props:{name:'Title',x:20,y:20,width:280,height:38,text:'Design EX',fontSize:28,fill:'#f8fafc'}},
+ {op:'create',kind:'text',as:'title',parent:'$card',props:{name:'Title',x:20,y:20,width:280,height:38,text:'EX Design',fontSize:28,fill:'#f8fafc'}},
  {op:'create',kind:'rectangle',as:'track',parent:'$card',props:{name:'Progress track',x:20,y:102,width:280,height:20,cornerRadius:10,fill:'#334155'}},
  {op:'create',kind:'rectangle',as:'value',parent:'$card',props:{name:'Progress',x:20,y:102,width:196,height:20,cornerRadius:10,fill:'#38bdf8'}},
  {op:'create',kind:'text',as:'label',parent:'$card',props:{name:'Label',x:20,y:132,width:280,height:30,text:'70% complete',fontSize:16,fill:'#cbd5e1'}}

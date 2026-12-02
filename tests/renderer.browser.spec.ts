@@ -21,7 +21,7 @@ test('CanvasKit CPU: offline mixed document, export and DPR resizing',async({pag
       const n=createNode(type,{...options,parentId});doc.nodes[n.id]=n;doc.nodes[parentId].children.push(n.id);return n;
     };
     const frame=add('frame',{width:440,height:300,fill:'#ffffff',transform:[1,0,0,1,20,20]});
-    add('text',{width:360,height:70,text:'Design EX · 设计工作台',fontSize:26,fill:'#222222',transform:[1,0,0,1,20,15]},frame.id);
+    add('text',{width:360,height:70,text:'EX Design · 设计工作台',fontSize:26,fill:'#222222',transform:[1,0,0,1,20,15]},frame.id);
     add('text',{width:360,height:50,text:'مرحبا',fontSize:24,fill:'#225555',transform:[1,0,0,1,20,80]},frame.id);
     add('ellipse',{width:100,height:100,fill:'#00aa88',transform:[1,0,0,1,20,150]},frame.id);
     add('path',{width:100,height:100,fill:'#5577dd',pathData:'M 0 100 C 0 0 100 0 100 100 Z',transform:[1,0,0,1,160,150]},frame.id);

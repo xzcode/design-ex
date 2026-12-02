@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 const root=resolve(import.meta.dirname,'..'),dist=join(root,'apps/web/dist');
 await copyFile(join(root,'assets/ex-brand/icon.png'),join(dist,'app-icon-256.png'));
 await copyFile(join(root,'apps/desktop/src-tauri/icons/icon.png'),join(dist,'app-icon-1024.png'));
-const manifest={id:'/',name:'Design EX',short_name:'Design EX',description:'Local-first graphics and UI design studio',start_url:'/',scope:'/',display:'standalone',background_color:'#202226',theme_color:'#24262a',icons:[{src:'/app-icon-256.png',sizes:'256x256',type:'image/png',purpose:'any'},{src:'/app-icon-1024.png',sizes:'1024x1024',type:'image/png',purpose:'any'}]};
+const manifest={id:'/',name:'EX Design',short_name:'EX Design',description:'Local-first graphics and UI design studio',start_url:'/',scope:'/',display:'standalone',background_color:'#202226',theme_color:'#24262a',icons:[{src:'/app-icon-256.png',sizes:'256x256',type:'image/png',purpose:'any'},{src:'/app-icon-1024.png',sizes:'1024x1024',type:'image/png',purpose:'any'}]};
 await writeFile(join(dist,'manifest.webmanifest'),JSON.stringify(manifest,null,2)+'\n');
 const indexPath=join(dist,'index.html'),html=await readFile(indexPath,'utf8');
 if(!html.includes('</head>'))throw Error('Missing HTML head');

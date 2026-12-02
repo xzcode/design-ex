@@ -1,6 +1,6 @@
 # Automation protocol (M12)
 
-Design EX 0.13.0-alpha.1 implements a data-only automation workbench.
+EX Design 0.13.0-alpha.1 implements a data-only automation workbench.
 Document schema remains 11. Plans, plugin manifests, grants and previews
 are not executable code and are not stored in EXDESIGN archives.
 
@@ -15,12 +15,12 @@ are not executable code and are not stored in EXDESIGN archives.
    the exact reviewed snapshot as one undoable history entry. Close/cancel
    does not alter the artwork. If the page, selection, document identity or
    revision changes, a new preview is required.
-5. Save or export using existing Design EX commands.
+5. Save or export using existing EX Design commands.
 
 The **Copy page context** action copies bounded visible active-page metadata
 and up to 512 characters of each visible text object's content to the local
 clipboard. It excludes hidden objects, other pages, file paths and image
-bytes. Context is not sent to any service by Design EX. Review it before
+bytes. Context is not sent to any service by EX Design. Review it before
 pasting it into an external AI client.
 
 ## Version 1 plan

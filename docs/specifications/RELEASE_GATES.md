@@ -1,6 +1,6 @@
 # Release candidate and distribution gates
 
-Design EX 0.16.0-rc.1 is the first M15 candidate, not a stable 1.0 release.
+EX Design 0.16.0-rc.2 is the first M15 candidate, not a stable 1.0 release.
 The original roadmap's feature scope is implemented with the explicit
 limitations in each milestone acceptance and capability matrix.
 

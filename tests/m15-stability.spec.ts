@@ -71,3 +71,31 @@ test('modal Tab focus stays within the dialog and restores the opener',async({pa
  for(let i=0;i<12;i++){await page.keyboard.press('Tab');expect(await modal.evaluate(el=>el.contains(document.activeElement))).toBe(true);}
  await page.keyboard.press('Escape');await expect(modal).toBeHidden();await expect(opener).toBeFocused();
 });
+
+test('EX Design branding, old preferences and document recovery format survive the rename',async({page})=>{
+ await page.addInitScript(()=>{localStorage.setItem('design-ex.locale','zh-CN');localStorage.setItem('design-ex.theme','soft');localStorage.setItem('design-ex.backend','cpu');});
+ await page.goto('/');await expect(page.locator('.canvas-loading')).toBeHidden({timeout:45000});
+ await expect(page).toHaveTitle('EX Design');await expect(page.getByTestId('product-name')).toHaveText('EX Design');await expect(page.locator('html')).toHaveAttribute('data-theme','soft');
+ await page.getByTestId('document-file-input').setInputFiles('tests/fixtures/m0-native-recovery.exdesign');
+ const saved=await decodeDocument(new Uint8Array(await readFile('tests/fixtures/m0-native-recovery.exdesign')));
+ await expect(page.getByTestId('document-name')).toHaveValue(saved.document.name);
+ expect(await page.evaluate(()=>(window as any).__DESIGN_EX__.editor.document)).toEqual(saved.document);
+ await page.getByTestId('settings').click();await expect(page.getByTestId('settings-product')).toContainText('EX Design');
+ await expect(page.getByTestId('settings-product')).toContainText('0.16.0-rc.2');
+ const options=await page.getByTestId('language-select').locator('option').evaluateAll(els=>els.map(e=>(e as HTMLOptionElement).value).filter(v=>v!=='system'));
+ expect(options.length).toBe(13);
+ for(const lang of options){
+  await page.getByTestId('language-select').selectOption(lang);await expect(page.getByTestId('product-name')).toHaveText('EX Design');
+ }
+ await page.getByTestId('language-select').selectOption('en');await page.locator('.popover-dismiss').click({position:{x:35,y:250}});
+ // The document title must not overlap the menu or title controls at minimum desktop width.
+ for(const width of [980,1440]){
+  await page.setViewportSize({width,height:760});
+  const layout=await page.evaluate(()=>{const names=['.wordmark','.file-control','[data-testid=edit-menu]','[data-testid=view-menu]','.document-title','.title-actions'];return names.map(s=>{const r=document.querySelector(s)!.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width};});});
+  expect(layout.every(r=>r.left>=0&&r.right<=width)).toBe(true);
+  for(let i=1;i<layout.length;i++)expect(layout[i].left).toBeGreaterThanOrEqual(layout[i-1].right-1);
+ }
+ await page.getByTestId('file-menu').click();
+ const modifier=await page.evaluate(()=>/Mac|iPhone|iPad|iPod/i.test(navigator.platform)?'⌘':'Ctrl');
+ await expect(page.getByTestId('new-document').locator('kbd')).toHaveText(modifier+' N');
+});

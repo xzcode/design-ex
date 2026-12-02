@@ -11,9 +11,11 @@ const [major,minor,patch,iteration]=version.match(/^(\d+)\.(\d+)\.(\d+)-rc\.(\d+
 assert(iteration,'Expected an explicit release candidate version');
 const config=await readJSON(join(root,'apps/desktop/src-tauri/tauri.conf.json'));
 assert.equal(config.version,version);
+assert.equal(pkg.name,'ex-design');assert.equal(config.productName,'EX Design');assert.equal(config.app.windows[0].title,'EX Design');assert.equal(config.identifier,'com.ex-zone.design-ex');
+
 assert.equal((await readJSON(join(root,'apps/desktop/package.json'))).version,version);
 assert.equal(config.bundle.windows.wix.version,[major,minor,patch,iteration].join('.'));
-const cargo=await readFile(join(root,'Cargo.toml'),'utf8');assert(cargo.includes('version = "'+version+'"'));
+const cargo=await readFile(join(root,'Cargo.toml'),'utf8');assert(cargo.includes('version = "'+version+'"'));assert(cargo.includes('repository = "https://github.com/xzcode/ex-design"'));
 const lock=await readFile(join(root,'Cargo.lock'),'utf8');
 const nativePackages=lock.split('[[package]]').slice(1).map(s=>({name:s.match(/^name = "([^"]+)"$/m)?.[1],version:s.match(/^version = "([^"]+)"$/m)?.[1],source:s.match(/^source = "([^"]+)"$/m)?.[1]??null,checksum:s.match(/^checksum = "([^"]+)"$/m)?.[1]??null}));
 for(const name of ['design-ex-desktop','design-ex-native-services'])assert.equal(nativePackages.find(p=>p.name===name)?.version,version);
@@ -61,7 +63,7 @@ for(const a of assets){
  const data=await readFile(path);bytes+=data.length;assert.equal('sha256-'+digest(data,'base64'),a.integrity,'Offline integrity mismatch '+a.url);
 }
 assert.equal(bytes,info.bytes);
-const manifest=await readJSON(join(web,'manifest.webmanifest'));assert.equal(manifest.name,'Design EX');assert.equal(manifest.scope,'/');
+const manifest=await readJSON(join(web,'manifest.webmanifest'));assert.equal(manifest.name,'EX Design');assert.equal(manifest.short_name,'EX Design');assert.equal(manifest.scope,'/');
 for(const [path,name] of [['app-icon-256.png','assets/ex-brand/icon.png'],['app-icon-1024.png','apps/desktop/src-tauri/icons/icon.png']])assert.equal(digest(await readFile(join(web,path))),source.files[name].sha256);
 const js=await readJSON(join(desktop,'legal/runtime-dependencies.json'));
 assert(Array.isArray(js.packages)&&js.packages.length>0);

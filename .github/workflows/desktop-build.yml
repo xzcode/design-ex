@@ -54,7 +54,7 @@ jobs:
         run: node scripts/release-audit.mjs --bundle ${{ matrix.target }} target/${{ matrix.target }}/release/bundle test-results/release/installer-checksums.json
       - uses: actions/upload-artifact@v4
         with:
-          name: design-ex-${{ matrix.target }}-checksums
+          name: ex-design-${{ matrix.target }}-checksums
           path: test-results/release/installer-checksums.json
           if-no-files-found: error
           retention-days: 14
@@ -69,7 +69,7 @@ jobs:
         if: always() && runner.os == 'macOS'
         uses: actions/upload-artifact@v4
         with:
-          name: design-ex-native-macos-${{ matrix.target }}-evidence
+          name: ex-design-native-macos-${{ matrix.target }}-evidence
           path: test-results/native-macos/
           if-no-files-found: ignore
           retention-days: 14
@@ -81,7 +81,7 @@ jobs:
         if: always() && runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: design-ex-native-windows-evidence
+          name: ex-design-native-windows-evidence
           path: test-results/native-windows/
           if-no-files-found: ignore
           retention-days: 14
@@ -125,14 +125,14 @@ jobs:
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: design-ex-native-linux-evidence
+          name: ex-design-native-linux-evidence
           path: test-results/native-linux/
           if-no-files-found: ignore
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always() && steps.package.outcome == 'success'
         with:
-          name: design-ex-${{ matrix.target }}
+          name: ex-design-${{ matrix.target }}
           path: |
             target/${{ matrix.target }}/release/bundle/**/*.deb
             target/${{ matrix.target }}/release/bundle/**/*.AppImage

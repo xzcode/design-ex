@@ -7,7 +7,7 @@ selected artwork. A conversion report records reductions and color decisions.
 
 ## Capability matrix
 
-| Format | Read | Edit after import | Write from Design EX | Principal boundary |
+| Format | Read | Edit after import | Write from EX Design | Principal boundary |
 |---|---|---|---|---|
 | PSD | PSD v1, RGB, 8 bits/channel; supported raster layers and groups; RAW, RLE, ZIP and ZIP prediction channels | Named pixel layers and groups with offsets, visibility, opacity and mapped blending | RGB8 raster layers, RLE channels, Unicode names, transparency, real merged preview, generated sRGB ICC | Text/smart objects use saved pixels; masks may be baked; complex appearance may require the saved whole composite. PSB and other color modes/depths fail explicitly |
 | OpenRaster | Validated ZIP, stack XML and PNG resources; nested groups and supported isolation | Named pixel layers/groups; normalized pass-through opacity; PNG samples become 8-bit RGBA | 0.0.6 archive with PNG layers, `stack.xml`, `mergedimage.png` and a bounded thumbnail | Unsupported rendering extensions use a merged preview when available; otherwise recovered layers carry an approximation report |
@@ -324,7 +324,7 @@ The committed [PSD fixture provenance](../../tests/fixtures/m10-gimp-photoshop.m
 and [ORA fixture provenance](../../tests/fixtures/m10-gimp-openraster.md) document
 original synthetic artwork independently exported by GIMP 3.0.4. They establish
 specific interoperability cases without copying GIMP code or third-party art.
-The PSD evidence also records independent decoding of Design EX output. These
+The PSD evidence also records independent decoding of EX Design output. These
 are GIMP/ImageMagick checks, not Adobe Photoshop application validation.
 Executed gate results and platform qualifications are maintained separately in
 [M10_ACCEPTANCE.md](../milestones/M10_ACCEPTANCE.md).

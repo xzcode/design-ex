@@ -23,4 +23,4 @@ http.createServer(async(req,res)=>{
   if(req.method==='HEAD'){res.end();return;}
   const stream=createReadStream(path);stream.on('error',()=>res.destroy());stream.pipe(res);res.on('close',()=>stream.destroy());
  }catch{if(!res.headersSent){res.writeHead(404,headers);res.end('Not found');}else res.destroy();}
-}).listen(port,'127.0.0.1',()=>console.log('Design EX Web on http://127.0.0.1:'+port));
+}).listen(port,'127.0.0.1',()=>console.log('EX Design Web on http://127.0.0.1:'+port));

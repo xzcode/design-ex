@@ -4,8 +4,8 @@ Date: 2026-12-02. Scope: [M14 plan](M14_PLAN.md),
 [web product specification](../specifications/WEB_PRODUCT.md).
 
 M13 commit `6c036fb` completed
-[full CI](https://github.com/xzcode/design-ex/actions/runs/46826062967)
-and [all four desktop jobs](https://github.com/xzcode/design-ex/actions/runs/46826062977).
+[full CI](https://github.com/xzcode/ex-design/actions/runs/46826062967)
+and [all four desktop jobs](https://github.com/xzcode/ex-design/actions/runs/46826062977).
 
 ## Local verification
 
@@ -38,4 +38,4 @@ performed. Browser matrix beyond Chromium, mobile editing, public TLS
 deployment and native builds remain separate acceptance gates. No master
 merge or public release.
 
-The implementation commit `83a29f4` subsequently passed [all CI jobs](https://github.com/xzcode/design-ex/actions/runs/46831057451) and [all four desktop jobs](https://github.com/xzcode/design-ex/actions/runs/46831057460).
+The implementation commit `83a29f4` subsequently passed [all CI jobs](https://github.com/xzcode/ex-design/actions/runs/46831057451) and [all four desktop jobs](https://github.com/xzcode/ex-design/actions/runs/46831057460).

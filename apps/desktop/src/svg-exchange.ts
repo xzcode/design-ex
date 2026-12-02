@@ -107,7 +107,7 @@ export async function importSvg(bytes:Uint8Array,name='Imported SVG'):Promise<{d
   const clip=e.getAttribute('clip-path');
   if(tag==='g'){
    const marker=e.getAttribute('data-ex-frame');if(marker){
-    const [w,h,clipFlag]=numbers(marker),items=Array.from(e.children),background=items[0],content=items[1];if(!background||background.localName!=='rect'||!content||content.localName!=='g'||items.length!==2||!(clipFlag===0||clipFlag===1)||w<=0||h<=0||attr(background,'width')!==w||attr(background,'height')!==h)throw Error('Invalid Design EX frame');
+    const [w,h,clipFlag]=numbers(marker),items=Array.from(e.children),background=items[0],content=items[1];if(!background||background.localName!=='rect'||!content||content.localName!=='g'||items.length!==2||!(clipFlag===0||clipFlag===1)||w<=0||h<=0||attr(background,'width')!==w||attr(background,'height')!==h)throw Error('Invalid EX Design frame');
     const contentHasIsolation=content.hasAttribute('isolation')||/(?:^|;)\s*isolation\s*:/.test(content.getAttribute('style')??'');
     if(styleMap(background).isolation!==undefined||contentHasIsolation&&styleMap(content).isolation!==undefined)throw Error('SVG frame isolation must be declared on the frame group');
     const node=add(createNode('frame',{...paint(background,{...s,...styleMap(background)}),...isolationPatch(own),name,width:w,height:h,transform:base,opacity:checkedOpacity(own.opacity),blendMode:(own['mix-blend-mode']??'normal') as SceneNode['blendMode'],clip:clipFlag===1,cornerRadius:attr(background,'rx')}),parent);
@@ -128,7 +128,7 @@ export async function importSvg(bytes:Uint8Array,name='Imported SVG'):Promise<{d
    node=createNode('image',{name,width:w,height:h,assetId:id,transform:translated(attr(e,'x'),attr(e,'y')),opacity:checkedOpacity(own.opacity),visible:own.display!=='none'&&own.visibility!=='hidden',blendMode:(own['mix-blend-mode']??'normal') as SceneNode['blendMode']});
   }else if(tag==='text'){
    const metadata=e.getAttribute('data-ex-text');if(metadata){
-    let meta:unknown;try{meta=JSON.parse(metadata);}catch{throw Error('Invalid Design EX text metadata');}if(!meta||typeof meta!=='object'||Array.isArray(meta))throw Error('Invalid text metadata');
+    let meta:unknown;try{meta=JSON.parse(metadata);}catch{throw Error('Invalid EX Design text metadata');}if(!meta||typeof meta!=='object'||Array.isArray(meta))throw Error('Invalid text metadata');
     const m=meta as Record<string,unknown>;if(!Object.keys(m).every(k=>['text','width','height','fontFamily','fontSize','fill','characterStyle','paragraphFormat','textRuns'].includes(k)))throw Error('Unknown text metadata');
     node=createNode('text',{...m as Partial<SceneNode>,name,transform:base,opacity:checkedOpacity(own.opacity),visible:own.display!=='none'&&own.visibility!=='hidden',blendMode:(own['mix-blend-mode']??'normal') as SceneNode['blendMode']});
    }else{

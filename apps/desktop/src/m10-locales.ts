@@ -1,6 +1,6 @@
 const en={
  exchangeImport:'Import PSD / ORA / PDF…',
- exchangeImportHint:'Convert an external file into a new unsaved Design EX document. Review the conversion report after import.',
+ exchangeImportHint:'Convert an external file into a new unsaved EX Design document. Review the conversion report after import.',
  exchangeImportNew:'Import as a new document',
  pdfResolution:'PDF pixel resolution',pdfPages:'PDF pages',pdfPagesHint:'All pages, or 1, 3-5',pdfPassword:'PDF password (if required)',
  pdfImportHint:'Each page becomes an editable pixel layer. Physical page size is preserved; text, forms and vectors are rendered to pixels.',
@@ -20,7 +20,7 @@ const en={
  pdfExportHint:'Export rendered sRGB image pages. Text and vectors become pixels; resolution does not change the physical page size.',
 };
 const zh={
- exchangeImport:'导入 PSD / ORA / PDF…',exchangeImportHint:'将外部文件转换为新的未保存 Design EX 文档，导入后可查看转换报告。',exchangeImportNew:'导入为新文档',
+ exchangeImport:'导入 PSD / ORA / PDF…',exchangeImportHint:'将外部文件转换为新的未保存 EX Design 文档，导入后可查看转换报告。',exchangeImportNew:'导入为新文档',
  pdfResolution:'PDF 像素分辨率',pdfPages:'PDF 页码',pdfPagesHint:'全部页，或 1, 3-5',pdfPassword:'PDF 密码（如有）',pdfImportHint:'每页成为可编辑像素图层，保留物理页面大小；文字、表单和矢量内容会转换为像素。',
  untaggedProfile:'未标记 RGB 的色彩配置',colorConvertHint:'支持的 RGB ICC 配置会转换到 sRGB；所选配置用于解释未标记的 RGB 像素。',assumeSrgb:'明确将不支持的色彩配置按 sRGB 解释',
  conversionReport:'转换报告',workingProfile:'工作色彩空间',conversionReportHint:'此报告列出最近一次导入或导出的转换内容与兼容范围。',exchangeNoWarnings:'此文件在支持范围内没有额外转换提示。',
@@ -28,7 +28,7 @@ const zh={
  exchangeFileLimit:'请选择不超过 256 MiB 的 PSD、ORA 或 PDF 文件。',exchangeExported:'导出完成，可查看转换报告。',exportAllPages:'文档全部页面',layeredExportHint:'导出带名称、不透明度和支持混合模式的 sRGB 像素图层。矢量、文字、蒙版和效果会栅格化；依赖背景的组合可能合并。',pdfExportHint:'导出为 sRGB 图像页面；文字和矢量转为像素。分辨率不会改变物理页面大小。',
 };
 const zhTW={
- exchangeImport:'匯入 PSD / ORA / PDF…',exchangeImportHint:'將外部檔案轉換為新的未儲存 Design EX 文件，匯入後可查看轉換報告。',exchangeImportNew:'匯入為新文件',
+ exchangeImport:'匯入 PSD / ORA / PDF…',exchangeImportHint:'將外部檔案轉換為新的未儲存 EX Design 文件，匯入後可查看轉換報告。',exchangeImportNew:'匯入為新文件',
  pdfResolution:'PDF 像素解析度',pdfPages:'PDF 頁碼',pdfPagesHint:'全部頁面，或 1, 3-5',pdfPassword:'PDF 密碼（如有）',pdfImportHint:'每頁成為可編輯的像素圖層，保留實體頁面大小；文字、表單和向量內容會轉換為像素。',
  untaggedProfile:'未標記 RGB 的色彩描述檔',colorConvertHint:'支援的 RGB ICC 描述檔會轉換到 sRGB；所選描述檔用於解讀未標記的 RGB 像素。',assumeSrgb:'明確將不支援的色彩描述檔視為 sRGB',
  conversionReport:'轉換報告',workingProfile:'工作色彩空間',conversionReportHint:'此報告列出最近一次匯入或匯出的轉換內容與相容範圍。',exchangeNoWarnings:'此檔案在支援範圍內沒有額外的轉換提示。',
@@ -36,7 +36,7 @@ const zhTW={
  exchangeFileLimit:'請選擇不超過 256 MiB 的 PSD、ORA 或 PDF 檔案。',exchangeExported:'匯出完成，可查看轉換報告。',exportAllPages:'文件全部頁面',layeredExportHint:'匯出帶有名稱、不透明度和支援混合模式的 sRGB 像素圖層。向量、文字、遮色片和效果會點陣化；依賴背景的群組可能合併。',pdfExportHint:'匯出為 sRGB 影像頁面；文字和向量會轉為像素。解析度不會改變實體頁面大小。',
 };
 const ja={
- exchangeImport:'PSD / ORA / PDF を読み込む…',exchangeImportHint:'外部ファイルを新しい未保存の Design EX ドキュメントに変換します。読み込み後に変換レポートを確認できます。',exchangeImportNew:'新規ドキュメントとして読み込む',
+ exchangeImport:'PSD / ORA / PDF を読み込む…',exchangeImportHint:'外部ファイルを新しい未保存の EX Design ドキュメントに変換します。読み込み後に変換レポートを確認できます。',exchangeImportNew:'新規ドキュメントとして読み込む',
  pdfResolution:'PDF のピクセル解像度',pdfPages:'PDF のページ',pdfPagesHint:'全ページ、または 1, 3-5',pdfPassword:'PDF のパスワード（必要な場合）',pdfImportHint:'各ページを編集可能なピクセルレイヤーにします。用紙サイズは保持され、文字・フォーム・ベクターはピクセルに変換されます。',
  untaggedProfile:'プロファイルのない RGB の扱い',colorConvertHint:'対応する RGB ICC プロファイルは sRGB に変換されます。選択したプロファイルは、プロファイルのない RGB ピクセルに適用されます。',assumeSrgb:'非対応のカラープロファイルを明示的に sRGB として扱う',
  conversionReport:'変換レポート',workingProfile:'作業用カラースペース',conversionReportHint:'直近の読み込みまたは書き出しで行った変換と互換性の制限を表示します。',exchangeNoWarnings:'このファイルの対応機能について、追加の変換上の注意はありません。',
@@ -44,7 +44,7 @@ const ja={
  exchangeFileLimit:'256 MiB 以下の PSD、ORA、PDF ファイルを選択してください。',exchangeExported:'書き出しが完了しました。変換レポートを確認できます。',exportAllPages:'ドキュメントの全ページ',layeredExportHint:'名前、不透明度、対応する描画モードを持つ sRGB ピクセルレイヤーを書き出します。ベクター・文字・マスク・効果はラスタライズされ、背景に依存するグループは統合される場合があります。',pdfExportHint:'描画済みの sRGB 画像ページを書き出します。文字とベクターはピクセルになります。解像度を変えても用紙サイズは変わりません。',
 };
 const ko={
- exchangeImport:'PSD / ORA / PDF 가져오기…',exchangeImportHint:'외부 파일을 새로운 미저장 Design EX 문서로 변환합니다. 가져온 후 변환 보고서를 확인할 수 있습니다.',exchangeImportNew:'새 문서로 가져오기',
+ exchangeImport:'PSD / ORA / PDF 가져오기…',exchangeImportHint:'외부 파일을 새로운 미저장 EX Design 문서로 변환합니다. 가져온 후 변환 보고서를 확인할 수 있습니다.',exchangeImportNew:'새 문서로 가져오기',
  pdfResolution:'PDF 픽셀 해상도',pdfPages:'PDF 페이지',pdfPagesHint:'모든 페이지 또는 1, 3-5',pdfPassword:'PDF 암호(필요한 경우)',pdfImportHint:'각 페이지를 편집 가능한 픽셀 레이어로 만듭니다. 실제 페이지 크기는 유지되며 텍스트, 양식, 벡터는 픽셀로 변환됩니다.',
  untaggedProfile:'프로필 없는 RGB의 색상 프로필',colorConvertHint:'지원하는 RGB ICC 프로필을 sRGB로 변환합니다. 선택한 프로필은 프로필 없는 RGB 픽셀에 적용됩니다.',assumeSrgb:'지원하지 않는 색상 프로필을 명시적으로 sRGB로 해석',
  conversionReport:'변환 보고서',workingProfile:'작업 색상 공간',conversionReportHint:'최근 가져오기 또는 내보내기의 변환 내용과 호환성 제한을 표시합니다.',exchangeNoWarnings:'이 파일의 지원 기능에 관한 추가 변환 경고가 없습니다.',
@@ -52,7 +52,7 @@ const ko={
  exchangeFileLimit:'256 MiB 이하의 PSD, ORA 또는 PDF 파일을 선택하세요.',exchangeExported:'내보내기가 완료되었습니다. 변환 보고서를 확인할 수 있습니다.',exportAllPages:'문서의 모든 페이지',layeredExportHint:'이름, 불투명도, 지원 혼합 모드가 있는 sRGB 픽셀 레이어를 내보냅니다. 벡터, 텍스트, 마스크, 효과는 래스터화되며 배경에 의존하는 그룹은 병합될 수 있습니다.',pdfExportHint:'렌더링된 sRGB 이미지 페이지를 내보냅니다. 텍스트와 벡터는 픽셀이 되며 해상도를 바꿔도 실제 페이지 크기는 유지됩니다.',
 };
 const de={
- exchangeImport:'PSD / ORA / PDF importieren…',exchangeImportHint:'Eine externe Datei in ein neues, ungespeichertes Design EX-Dokument umwandeln. Anschließend können Sie den Konvertierungsbericht prüfen.',exchangeImportNew:'Als neues Dokument importieren',
+ exchangeImport:'PSD / ORA / PDF importieren…',exchangeImportHint:'Eine externe Datei in ein neues, ungespeichertes EX Design-Dokument umwandeln. Anschließend können Sie den Konvertierungsbericht prüfen.',exchangeImportNew:'Als neues Dokument importieren',
  pdfResolution:'PDF-Pixelauflösung',pdfPages:'PDF-Seiten',pdfPagesHint:'Alle Seiten oder 1, 3-5',pdfPassword:'PDF-Passwort (falls erforderlich)',pdfImportHint:'Jede Seite wird zu einer bearbeitbaren Pixelebene. Das physische Seitenformat bleibt erhalten; Text, Formulare und Vektoren werden gerastert.',
  untaggedProfile:'Profil für RGB ohne Profil',colorConvertHint:'Unterstützte RGB-ICC-Profile werden in sRGB konvertiert. Das gewählte Profil gilt für RGB-Pixel ohne eingebettetes Profil.',assumeSrgb:'Nicht unterstützte Farbprofile ausdrücklich als sRGB behandeln',
  conversionReport:'Konvertierungsbericht',workingProfile:'Arbeitsfarbraum',conversionReportHint:'Dieser Bericht beschreibt die Umwandlungen und Kompatibilitätsgrenzen des letzten Imports oder Exports.',exchangeNoWarnings:'Für die unterstützten Funktionen dieser Datei liegen keine weiteren Konvertierungshinweise vor.',
@@ -60,7 +60,7 @@ const de={
  exchangeFileLimit:'Wählen Sie eine PSD-, ORA- oder PDF-Datei mit höchstens 256 MiB.',exchangeExported:'Export abgeschlossen. Der Konvertierungsbericht ist verfügbar.',exportAllPages:'Alle Dokumentseiten',layeredExportHint:'sRGB-Pixelebenen mit Namen, Deckkraft und unterstützten Mischmodi exportieren. Vektoren, Text, Masken und Effekte werden gerastert; hintergrundabhängige Gruppen können zusammengeführt werden.',pdfExportHint:'Gerenderte sRGB-Bildseiten exportieren. Text und Vektoren werden zu Pixeln; die Auflösung verändert das physische Seitenformat nicht.',
 };
 const fr={
- exchangeImport:'Importer PSD / ORA / PDF…',exchangeImportHint:'Convertissez un fichier externe en nouveau document Design EX non enregistré. Consultez ensuite le rapport de conversion.',exchangeImportNew:'Importer comme nouveau document',
+ exchangeImport:'Importer PSD / ORA / PDF…',exchangeImportHint:'Convertissez un fichier externe en nouveau document EX Design non enregistré. Consultez ensuite le rapport de conversion.',exchangeImportNew:'Importer comme nouveau document',
  pdfResolution:'Résolution en pixels du PDF',pdfPages:'Pages du PDF',pdfPagesHint:'Toutes les pages, ou 1, 3-5',pdfPassword:'Mot de passe du PDF (si nécessaire)',pdfImportHint:'Chaque page devient un calque de pixels modifiable. Les dimensions physiques sont conservées ; textes, formulaires et éléments vectoriels sont rastérisés.',
  untaggedProfile:'Profil du RVB sans profil',colorConvertHint:'Les profils ICC RVB pris en charge sont convertis en sRGB. Le profil choisi s’applique aux pixels RVB sans profil intégré.',assumeSrgb:'Interpréter explicitement les profils non pris en charge comme sRGB',
  conversionReport:'Rapport de conversion',workingProfile:'Espace colorimétrique de travail',conversionReportHint:'Ce rapport décrit les conversions et les limites de compatibilité du dernier import ou export.',exchangeNoWarnings:'Aucun avertissement de conversion supplémentaire pour les fonctions prises en charge dans ce fichier.',
@@ -68,7 +68,7 @@ const fr={
  exchangeFileLimit:'Choisissez un fichier PSD, ORA ou PDF de 256 MiB maximum.',exchangeExported:'Export terminé. Le rapport de conversion est disponible.',exportAllPages:'Toutes les pages du document',layeredExportHint:'Exportez des calques de pixels sRGB avec leurs noms, opacités et modes de fusion pris en charge. Vecteurs, textes, masques et effets sont rastérisés ; les groupes dépendant de l’arrière-plan peuvent être fusionnés.',pdfExportHint:'Exportez les pages sous forme d’images sRGB. Textes et vecteurs deviennent des pixels ; la résolution ne change pas les dimensions physiques des pages.',
 };
 const es={
- exchangeImport:'Importar PSD / ORA / PDF…',exchangeImportHint:'Convierte un archivo externo en un nuevo documento de Design EX sin guardar. Después puedes consultar el informe de conversión.',exchangeImportNew:'Importar como documento nuevo',
+ exchangeImport:'Importar PSD / ORA / PDF…',exchangeImportHint:'Convierte un archivo externo en un nuevo documento de EX Design sin guardar. Después puedes consultar el informe de conversión.',exchangeImportNew:'Importar como documento nuevo',
  pdfResolution:'Resolución de píxeles del PDF',pdfPages:'Páginas del PDF',pdfPagesHint:'Todas las páginas, o 1, 3-5',pdfPassword:'Contraseña del PDF (si es necesaria)',pdfImportHint:'Cada página se convierte en una capa de píxeles editable. Se conserva el tamaño físico; el texto, los formularios y los vectores se rasterizan.',
  untaggedProfile:'Perfil para RGB sin perfil',colorConvertHint:'Los perfiles ICC RGB compatibles se convierten a sRGB. El perfil elegido se aplica a los píxeles RGB sin perfil incrustado.',assumeSrgb:'Interpretar explícitamente los perfiles no compatibles como sRGB',
  conversionReport:'Informe de conversión',workingProfile:'Espacio de color de trabajo',conversionReportHint:'Este informe describe las conversiones y los límites de compatibilidad de la última importación o exportación.',exchangeNoWarnings:'No hay advertencias de conversión adicionales para las funciones compatibles de este archivo.',
@@ -76,7 +76,7 @@ const es={
  exchangeFileLimit:'Elige un archivo PSD, ORA o PDF de hasta 256 MiB.',exchangeExported:'Exportación completada. El informe de conversión está disponible.',exportAllPages:'Todas las páginas del documento',layeredExportHint:'Exporta capas de píxeles sRGB con nombres, opacidad y modos de fusión compatibles. Los vectores, textos, máscaras y efectos se rasterizan; los grupos que dependen del fondo pueden fusionarse.',pdfExportHint:'Exporta las páginas como imágenes sRGB. Los textos y vectores se convierten en píxeles; la resolución no cambia el tamaño físico de las páginas.',
 };
 const ptBR={
- exchangeImport:'Importar PSD / ORA / PDF…',exchangeImportHint:'Converta um arquivo externo em um novo documento do Design EX ainda não salvo. Consulte o relatório de conversão após a importação.',exchangeImportNew:'Importar como novo documento',
+ exchangeImport:'Importar PSD / ORA / PDF…',exchangeImportHint:'Converta um arquivo externo em um novo documento do EX Design ainda não salvo. Consulte o relatório de conversão após a importação.',exchangeImportNew:'Importar como novo documento',
  pdfResolution:'Resolução em pixels do PDF',pdfPages:'Páginas do PDF',pdfPagesHint:'Todas as páginas, ou 1, 3-5',pdfPassword:'Senha do PDF (se necessária)',pdfImportHint:'Cada página se torna uma camada de pixels editável. O tamanho físico é mantido; textos, formulários e vetores são rasterizados.',
  untaggedProfile:'Perfil para RGB sem perfil',colorConvertHint:'Os perfis ICC RGB compatíveis são convertidos para sRGB. O perfil escolhido se aplica aos pixels RGB sem perfil incorporado.',assumeSrgb:'Tratar explicitamente perfis de cor incompatíveis como sRGB',
  conversionReport:'Relatório de conversão',workingProfile:'Espaço de cor de trabalho',conversionReportHint:'Este relatório descreve as conversões e os limites de compatibilidade da última importação ou exportação.',exchangeNoWarnings:'Não há avisos adicionais de conversão para os recursos compatíveis deste arquivo.',
@@ -84,7 +84,7 @@ const ptBR={
  exchangeFileLimit:'Escolha um arquivo PSD, ORA ou PDF de até 256 MiB.',exchangeExported:'Exportação concluída. O relatório de conversão está disponível.',exportAllPages:'Todas as páginas do documento',layeredExportHint:'Exporte camadas de pixels sRGB com nomes, opacidade e modos de mesclagem compatíveis. Vetores, textos, máscaras e efeitos são rasterizados; grupos que dependem do fundo podem ser mesclados.',pdfExportHint:'Exporte páginas renderizadas como imagens sRGB. Textos e vetores se tornam pixels; a resolução não altera o tamanho físico da página.',
 };
 const ru={
- exchangeImport:'Импорт PSD / ORA / PDF…',exchangeImportHint:'Преобразуйте внешний файл в новый несохранённый документ Design EX. После импорта можно просмотреть отчёт о преобразовании.',exchangeImportNew:'Импортировать как новый документ',
+ exchangeImport:'Импорт PSD / ORA / PDF…',exchangeImportHint:'Преобразуйте внешний файл в новый несохранённый документ EX Design. После импорта можно просмотреть отчёт о преобразовании.',exchangeImportNew:'Импортировать как новый документ',
  pdfResolution:'Разрешение PDF в пикселях',pdfPages:'Страницы PDF',pdfPagesHint:'Все страницы или 1, 3-5',pdfPassword:'Пароль PDF (при необходимости)',pdfImportHint:'Каждая страница становится редактируемым пиксельным слоем. Физический размер сохраняется; текст, формы и векторные объекты преобразуются в пиксели.',
  untaggedProfile:'Профиль для RGB без профиля',colorConvertHint:'Поддерживаемые профили RGB ICC преобразуются в sRGB. Выбранный профиль применяется к пикселям RGB без встроенного профиля.',assumeSrgb:'Явно интерпретировать неподдерживаемые цветовые профили как sRGB',
  conversionReport:'Отчёт о преобразовании',workingProfile:'Рабочее цветовое пространство',conversionReportHint:'В отчёте описаны преобразования и ограничения совместимости последнего импорта или экспорта.',exchangeNoWarnings:'Для поддерживаемых возможностей этого файла дополнительных предупреждений нет.',
@@ -92,7 +92,7 @@ const ru={
  exchangeFileLimit:'Выберите файл PSD, ORA или PDF размером до 256 МиБ.',exchangeExported:'Экспорт завершён. Доступен отчёт о преобразовании.',exportAllPages:'Все страницы документа',layeredExportHint:'Экспорт пиксельных слоёв sRGB с именами, непрозрачностью и поддерживаемыми режимами наложения. Векторы, текст, маски и эффекты растрируются; зависящие от фона группы могут объединяться.',pdfExportHint:'Экспорт страниц в виде изображений sRGB. Текст и векторы становятся пикселями; разрешение не меняет физический размер страницы.',
 };
 const ms={
- exchangeImport:'Import PSD / ORA / PDF…',exchangeImportHint:'Tukar fail luaran menjadi dokumen Design EX baharu yang belum disimpan. Semak laporan penukaran selepas import.',exchangeImportNew:'Import sebagai dokumen baharu',
+ exchangeImport:'Import PSD / ORA / PDF…',exchangeImportHint:'Tukar fail luaran menjadi dokumen EX Design baharu yang belum disimpan. Semak laporan penukaran selepas import.',exchangeImportNew:'Import sebagai dokumen baharu',
  pdfResolution:'Resolusi piksel PDF',pdfPages:'Halaman PDF',pdfPagesHint:'Semua halaman, atau 1, 3-5',pdfPassword:'Kata laluan PDF (jika diperlukan)',pdfImportHint:'Setiap halaman menjadi lapisan piksel yang boleh diedit. Saiz fizikal halaman dikekalkan; teks, borang dan vektor ditukar kepada piksel.',
  untaggedProfile:'Profil untuk RGB tanpa profil',colorConvertHint:'Profil ICC RGB yang disokong ditukar kepada sRGB. Profil pilihan digunakan untuk piksel RGB tanpa profil terbenam.',assumeSrgb:'Anggap profil warna yang tidak disokong sebagai sRGB secara jelas',
  conversionReport:'Laporan penukaran',workingProfile:'Ruang warna kerja',conversionReportHint:'Laporan ini menerangkan penukaran dan had keserasian bagi import atau eksport terakhir.',exchangeNoWarnings:'Tiada amaran penukaran tambahan bagi ciri yang disokong dalam fail ini.',
@@ -100,7 +100,7 @@ const ms={
  exchangeFileLimit:'Pilih fail PSD, ORA atau PDF sehingga 256 MiB.',exchangeExported:'Eksport selesai. Laporan penukaran tersedia.',exportAllPages:'Semua halaman dokumen',layeredExportHint:'Eksport lapisan piksel sRGB dengan nama, kelegapan dan mod adunan yang disokong. Vektor, teks, topeng dan kesan dirasterkan; kumpulan yang bergantung pada latar belakang mungkin digabungkan.',pdfExportHint:'Eksport halaman yang dipaparkan sebagai imej sRGB. Teks dan vektor menjadi piksel; resolusi tidak mengubah saiz fizikal halaman.',
 };
 const id={
- exchangeImport:'Impor PSD / ORA / PDF…',exchangeImportHint:'Ubah berkas eksternal menjadi dokumen Design EX baru yang belum disimpan. Tinjau laporan konversi setelah impor.',exchangeImportNew:'Impor sebagai dokumen baru',
+ exchangeImport:'Impor PSD / ORA / PDF…',exchangeImportHint:'Ubah berkas eksternal menjadi dokumen EX Design baru yang belum disimpan. Tinjau laporan konversi setelah impor.',exchangeImportNew:'Impor sebagai dokumen baru',
  pdfResolution:'Resolusi piksel PDF',pdfPages:'Halaman PDF',pdfPagesHint:'Semua halaman, atau 1, 3-5',pdfPassword:'Kata sandi PDF (jika diperlukan)',pdfImportHint:'Setiap halaman menjadi lapisan piksel yang dapat diedit. Ukuran fisik halaman dipertahankan; teks, formulir, dan vektor diubah menjadi piksel.',
  untaggedProfile:'Profil untuk RGB tanpa profil',colorConvertHint:'Profil ICC RGB yang didukung dikonversi ke sRGB. Profil yang dipilih diterapkan pada piksel RGB tanpa profil tertanam.',assumeSrgb:'Secara eksplisit perlakukan profil warna yang tidak didukung sebagai sRGB',
  conversionReport:'Laporan konversi',workingProfile:'Ruang warna kerja',conversionReportHint:'Laporan ini menjelaskan konversi dan batas kompatibilitas impor atau ekspor terakhir.',exchangeNoWarnings:'Tidak ada peringatan konversi tambahan untuk fitur yang didukung dalam berkas ini.',
@@ -108,7 +108,7 @@ const id={
  exchangeFileLimit:'Pilih berkas PSD, ORA, atau PDF hingga 256 MiB.',exchangeExported:'Ekspor selesai. Laporan konversi tersedia.',exportAllPages:'Semua halaman dokumen',layeredExportHint:'Ekspor lapisan piksel sRGB dengan nama, opasitas, dan mode campuran yang didukung. Vektor, teks, masker, dan efek dirasterisasi; grup yang bergantung pada latar belakang dapat digabungkan.',pdfExportHint:'Ekspor halaman yang dirender sebagai gambar sRGB. Teks dan vektor menjadi piksel; resolusi tidak mengubah ukuran fisik halaman.',
 };
 const ar={
- exchangeImport:'استيراد PSD / ORA / PDF…',exchangeImportHint:'حوّل ملفًا خارجيًا إلى مستند Design EX جديد غير محفوظ. يمكنك مراجعة تقرير التحويل بعد الاستيراد.',exchangeImportNew:'استيراد كمستند جديد',
+ exchangeImport:'استيراد PSD / ORA / PDF…',exchangeImportHint:'حوّل ملفًا خارجيًا إلى مستند EX Design جديد غير محفوظ. يمكنك مراجعة تقرير التحويل بعد الاستيراد.',exchangeImportNew:'استيراد كمستند جديد',
  pdfResolution:'دقة PDF بالبكسل',pdfPages:'صفحات PDF',pdfPagesHint:'كل الصفحات، أو 1, 3-5',pdfPassword:'كلمة مرور PDF (عند الحاجة)',pdfImportHint:'تصبح كل صفحة طبقة بكسل قابلة للتحرير. يُحفظ الحجم الفعلي للصفحة، وتُحوّل النصوص والنماذج والرسومات المتجهة إلى بكسلات.',
  untaggedProfile:'ملف تعريف RGB غير المعلّم',colorConvertHint:'تُحوّل ملفات تعريف ICC المدعومة لألوان RGB إلى sRGB. يُطبّق ملف التعريف المختار على بكسلات RGB التي لا تتضمن ملف تعريف.',assumeSrgb:'تفسير ملفات تعريف الألوان غير المدعومة صراحةً على أنها sRGB',
  conversionReport:'تقرير التحويل',workingProfile:'مساحة ألوان العمل',conversionReportHint:'يوضح هذا التقرير التحويلات وحدود التوافق لآخر عملية استيراد أو تصدير.',exchangeNoWarnings:'لا توجد تحذيرات تحويل إضافية للميزات المدعومة في هذا الملف.',

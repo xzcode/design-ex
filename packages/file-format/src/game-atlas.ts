@@ -112,7 +112,7 @@ const json=(value:unknown)=>strToU8(JSON.stringify(value,null,2)+'\n');
 /** Standard Phaser JSON hash; nine-slice is carried in the companion manifest. */
 export function phaserAtlas(result:AtlasResult){
  const frames=Object.fromEntries(result.frames.map(({name,frame,rotated,trimmed,spriteSourceSize,sourceSize})=>[name,{frame,rotated,trimmed,spriteSourceSize,sourceSize}]));
- return {frames,meta:{app:'Design EX',version:'1.0',image:'atlas.png',format:'RGBA8888',size:{w:result.image.width,h:result.image.height},scale:'1'}};
+ return {frames,meta:{app:'EX Design',version:'1.0',image:'atlas.png',format:'RGBA8888',size:{w:result.image.width,h:result.image.height},scale:'1'}};
 }
 export function phaserAnimations(settings:GameSettings,textureKey:string){
  const names=new Map(settings.sprites.map(s=>[s.id,s.name]));
@@ -189,7 +189,7 @@ export function gameBundle(doc:DesignDocument,outputs:{result:AtlasResult;inputs
   }
   if(g.atlas.loose)for(const p of inputs)put(dir+'/sprites/'+p.sprite.name+'.png',encodeRgbaPNG(p.image));
  }
- put('README.txt',strToU8('Design EX game resources — sRGB. Each scale is a separate bundle.\nPhaser: load.atlas("design-ex-1x", "1x/atlas.png", "1x/atlas.json"); load.animation("design-ex-anims", "1x/animations.json"); change key/paths consistently for other scales. Nine-slice uses manifest.json pixel insets.\nGodot 4: extract into res://design-ex-assets/; textures/*.tres are AtlasTexture resources, animations.tres is SpriteFrames. Nine-slice insets are in manifest.json.\nUnity: copy only one scale’s DesignExSprites.cs into Assets, use the matching atlas and JSON as Texture2D/TextAsset. Runtime helper creates Sprites with borders; animations are metadata, not AnimationClip assets.\nGeneric: manifest.json stores clockwise rotation, trim offsets, original size, insets and frame order. Cocos Creator: import atlas.plist and atlas.png together. Unreal Paper2D: import atlas.paper2dsprites with atlas.png beside it. Engine-native animations other than Phaser/Godot require consuming manifest.json. Engine importers have not been universally verified.\n'));
+ put('README.txt',strToU8('EX Design game resources — sRGB. Each scale is a separate bundle.\nPhaser: load.atlas("design-ex-1x", "1x/atlas.png", "1x/atlas.json"); load.animation("design-ex-anims", "1x/animations.json"); change key/paths consistently for other scales. Nine-slice uses manifest.json pixel insets.\nGodot 4: extract into res://design-ex-assets/; textures/*.tres are AtlasTexture resources, animations.tres is SpriteFrames. Nine-slice insets are in manifest.json.\nUnity: copy only one scale’s DesignExSprites.cs into Assets, use the matching atlas and JSON as Texture2D/TextAsset. Runtime helper creates Sprites with borders; animations are metadata, not AnimationClip assets.\nGeneric: manifest.json stores clockwise rotation, trim offsets, original size, insets and frame order. Cocos Creator: import atlas.plist and atlas.png together. Unreal Paper2D: import atlas.paper2dsprites with atlas.png beside it. Engine-native animations other than Phaser/Godot require consuming manifest.json. Engine importers have not been universally verified.\n'));
  const out=zipSync(files,{level:0});check(out.length<=256*1024*1024,'Game export exceeds ZIP limit');return out;
 }
 

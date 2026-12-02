@@ -30,21 +30,21 @@ jobs:
       - name: Upload release audit
         uses: actions/upload-artifact@v4
         with:
-          name: design-ex-release-audit
+          name: ex-design-release-audit
           path: test-results/release/release-audit.json
           if-no-files-found: error
           retention-days: 14
       - name: Upload web product
         uses: actions/upload-artifact@v4
         with:
-          name: design-ex-web
+          name: ex-design-web
           path: apps/web/dist/
           if-no-files-found: error
           retention-days: 14
       - name: Upload collaboration server bundle
         uses: actions/upload-artifact@v4
         with:
-          name: design-ex-collaboration-server
+          name: ex-design-collaboration-server
           path: |
             apps/collaboration/dist/server.mjs
             docs/specifications/COLLABORATION.md

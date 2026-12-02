@@ -1,6 +1,6 @@
 # Third-party notices
 
-Design EX is distributed under Apache-2.0. Dependencies retain their own licenses.
+EX Design is distributed under Apache-2.0. Dependencies retain their own licenses.
 This inventory covers direct architectural dependencies; lockfiles record exact
 resolved versions. Release packaging must include applicable license files and a
 resolved dependency/SBOM review, including native transitive dependencies.
@@ -43,7 +43,7 @@ not bundled into the browser workbench.
 The M10 GIMP PSD/ORA fixtures contain synthetic artwork authored for this project
 and are covered by this repository's Apache-2.0 license. GIMP, ImageMagick,
 LittleCMS/Pillow and PyMuPDF were used for independent validation; their code is
-not incorporated into Design EX. Provenance files accompany the fixtures.
+not incorporated into EX Design. Provenance files accompany the fixtures.
 
 M15 generates `legal/runtime-dependencies.json` and copies available license/notice
 files for the installed JavaScript runtime dependency closure into both product

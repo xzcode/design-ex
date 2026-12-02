@@ -27,7 +27,7 @@ describe('bounded matrix ICC and canonical sRGB',()=>{
     const p3Icc=lcmsProfile.slice(),p3View=new DataView(p3Icc.buffer),colorants=[.515102,.291965,.157153,.241182,.692236,.0665819,-.00104941,.0418818,.784378];
     for(let i=0;i<p3View.getUint32(128);i++){const at=132+i*12,key=new TextDecoder().decode(p3Icc.subarray(at,at+4)),channel=['rXYZ','gXYZ','bXYZ'].indexOf(key);if(channel<0)continue;const offset=p3View.getUint32(at+4);for(let row=0;row<3;row++)p3View.setInt32(offset+8+row*4,Math.round(colorants[row*3+channel]*65536));}
     expect([...convertIccToSrgb(sample,p3Icc).data.subarray(0,4)]).toEqual([193,95,14,120]);
-    const canonical=createSrgbIccProfile();expect(inspectIccProfile(canonical)).toMatchObject({name:'Design EX sRGB',supported:true});expect(convertIccToSrgb(sample,canonical).data).toEqual(original);
+    const canonical=createSrgbIccProfile();expect(inspectIccProfile(canonical)).toMatchObject({name:'EX Design sRGB',supported:true});expect(convertIccToSrgb(sample,canonical).data).toEqual(original);
   });
   it('distinguishes unsupported profiles from malformed or overlapping tables',()=>{
     const cmyk=lcmsProfile.slice();cmyk.set(text.encode('CMYK'),16);expect(inspectIccProfile(cmyk)).toMatchObject({supported:false,dataColorSpace:'CMYK'});expect(()=>convertIccToSrgb({width:1,height:1,data:new Uint8Array(4)},cmyk)).toThrow(/Only RGB/);

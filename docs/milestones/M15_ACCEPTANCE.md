@@ -3,8 +3,8 @@
 Date: 2026-12-02. Scope: [M15 plan](M15_PLAN.md),
 [release gates](../specifications/RELEASE_GATES.md).
 
-M14 commit `83a29f4` completed [all CI jobs](https://github.com/xzcode/design-ex/actions/runs/46831057451)
-and [all four desktop jobs](https://github.com/xzcode/design-ex/actions/runs/46831057460).
+M14 commit `83a29f4` completed [all CI jobs](https://github.com/xzcode/ex-design/actions/runs/46831057451)
+and [all four desktop jobs](https://github.com/xzcode/ex-design/actions/runs/46831057460).
 
 ## Executed local candidate verification
 
@@ -75,3 +75,28 @@ performance, sustained release-candidate soak, license review, actual Safari
 and PWA installation, and prior bounded format/engine compatibility limits
 remain separate. No stable 1.0 claim, public deployment, master merge,
 tag or Release has been authorized or performed.
+
+## RC2 — EX Design naming and Windows checkout fix
+
+The canonical repository is now `xzcode/ex-design`. The public product name,
+application titles, installer identity text, Web manifest, localized text,
+export metadata, documentation and new artifact prefixes use EX Design.
+Compatibility identifiers, EXDESIGN file data, stored preferences, MCP tool
+names and the approved logo are retained. See
+[branding migration](../specifications/BRANDING_MIGRATION.md).
+
+RC1 CI evidence: [portable and browser matrix](https://github.com/xzcode/ex-design/actions/runs/46835736348)
+completed successfully; [desktop build](https://github.com/xzcode/ex-design/actions/runs/46835736327)
+completed on Linux and both macOS architectures. Windows built the packages
+but failed the byte-exact brand checksum check because Git converted the
+approved SVG's LF line endings to CRLF. RC2 marks that SVG `-text` to preserve
+its pinned bytes across checkouts. Installer upgrades across the display-name
+change and RC2 native installation still require cloud evidence.
+
+RC2 local acceptance: 193/193 unit tests, 5/5 M15 stability scenarios (including
+the renamed UI, all 13 locale titles, legacy preferences, old EXDESIGN input,
+and narrow title-bar layout), 5/5 production regression scenarios, 3/3 Web
+product scenarios, typecheck, desktop/Web/collaboration builds, MCP stdio
+and release audit passed. The Web shell contains 261 verified precache assets.
+The previous license, physical GPU, signing, notarization and target-device
+gates remain open. No stable Release or feature merge into master.
