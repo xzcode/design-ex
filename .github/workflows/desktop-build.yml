@@ -1,7 +1,7 @@
 name: Desktop build
 on:
   push:
-    branches: ['milestone/m0-foundation', 'milestone/m1-vector', 'milestone/m2-paths', 'milestone/m3-styles', 'milestone/m4-layout', 'milestone/m5-design-systems', 'milestone/m6-prototype', 'milestone/m7-raster', 'milestone/m8-image-processing', 'milestone/m9-photo-editing', 'milestone/m10-interchange-color', 'milestone/m11-game-workflow', 'milestone/m12-automation', 'milestone/m13-collaboration', 'milestone/m14-web-product']
+    branches: ['milestone/m0-foundation', 'milestone/m1-vector', 'milestone/m2-paths', 'milestone/m3-styles', 'milestone/m4-layout', 'milestone/m5-design-systems', 'milestone/m6-prototype', 'milestone/m7-raster', 'milestone/m8-image-processing', 'milestone/m9-photo-editing', 'milestone/m10-interchange-color', 'milestone/m11-game-workflow', 'milestone/m12-automation', 'milestone/m13-collaboration', 'milestone/m14-web-product', 'milestone/m15-release-candidate']
   workflow_dispatch:
 permissions:
   contents: read
@@ -50,15 +50,39 @@ jobs:
       - name: Build installation artifacts
         id: package
         run: pnpm desktop:build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
-      - name: Launch macOS ARM64 bundle
-        if: runner.os == 'macOS' && matrix.target == 'aarch64-apple-darwin'
-        run: bash scripts/macos-smoke.sh 'target/aarch64-apple-darwin/release/bundle/macos/Design EX.app' test-results/native-macos
+      - name: Compute installer checksums
+        run: node scripts/release-audit.mjs --bundle ${{ matrix.target }} target/${{ matrix.target }}/release/bundle test-results/release/installer-checksums.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: design-ex-${{ matrix.target }}-checksums
+          path: test-results/release/installer-checksums.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Install and launch macOS DMG
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          arch=x86_64
+          if [[ "${{ matrix.target }}" == aarch64-apple-darwin ]]; then arch=arm64; fi
+          bash scripts/check-dmg.sh "target/${{ matrix.target }}/release/bundle" test-results/native-macos "$arch"
       - name: Upload macOS launch evidence
-        if: always() && runner.os == 'macOS' && matrix.target == 'aarch64-apple-darwin'
+        if: always() && runner.os == 'macOS'
         uses: actions/upload-artifact@v4
         with:
-          name: design-ex-native-macos-evidence
+          name: design-ex-native-macos-${{ matrix.target }}-evidence
           path: test-results/native-macos/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Install and launch Windows MSI
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/check-msi.ps1 -BundleDir "target/${{ matrix.target }}/release/bundle" -OutputDir test-results/native-windows
+      - name: Upload Windows installation evidence
+        if: always() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: design-ex-native-windows-evidence
+          path: test-results/native-windows/
           if-no-files-found: ignore
           retention-days: 14
       - name: Install native WebDriver bridge
@@ -67,11 +91,36 @@ jobs:
       - name: Build collaboration service for native integration
         if: runner.os == 'Linux'
         run: pnpm collab:build
+      - name: Install Linux DEB
+        if: runner.os == 'Linux'
+        id: deb
+        shell: bash
+        run: |
+          deb="$(find "target/${{ matrix.target }}/release/bundle" -type f -name '*.deb' -print -quit)"
+          test -n "$deb"
+          pkg="$(dpkg-deb -f "$deb" Package)"
+          if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'install ok installed'; then
+            echo "Refusing to overwrite an existing installation"; exit 1
+          fi
+          echo "package=$pkg" >> "$GITHUB_OUTPUT"
+          sudo apt-get install -y "$(realpath "$deb")"
+          dpkg-query -W -f='${Package} ${Version} ${Status}\n' "$pkg"
+          binary="$(dpkg -L "$pkg" | grep -E '^/usr/bin/[^/]+$' | head -1)"
+          test -x "$binary"
+          echo "binary=$binary" >> "$GITHUB_OUTPUT"
       - name: Exercise native WebKit workbench
         if: runner.os == 'Linux'
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
-        run: xvfb-run -a -s '-screen 0 1440x1000x24' dbus-run-session -- python3 scripts/native-smoke.py target/${{ matrix.target }}/release/design-ex-desktop --output test-results/native-linux
+        run: xvfb-run -a -s '-screen 0 1440x1000x24' dbus-run-session -- python3 scripts/native-smoke.py "${{ steps.deb.outputs.binary }}" --output test-results/native-linux
+      - name: Uninstall Linux DEB
+        if: always() && runner.os == 'Linux' && steps.deb.outputs.package != ''
+        shell: bash
+        env:
+          TEST_PACKAGE: ${{ steps.deb.outputs.package }}
+        run: |
+          sudo apt-get remove -y "$TEST_PACKAGE"
+          if dpkg-query -W -f='${Status}' "$TEST_PACKAGE" 2>/dev/null | grep -q 'install ok installed'; then exit 1; fi
       - name: Upload native runtime evidence
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4

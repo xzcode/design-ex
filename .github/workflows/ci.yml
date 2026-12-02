@@ -26,6 +26,14 @@ jobs:
       - run: pnpm test:e2e
       - run: pnpm exec playwright test -c playwright.production.config.ts
       - run: pnpm web:test
+      - run: pnpm release:check
+      - name: Upload release audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: design-ex-release-audit
+          path: test-results/release/release-audit.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload web product
         uses: actions/upload-artifact@v4
         with:
@@ -49,6 +57,31 @@ jobs:
           path: |
             test-results/
             playwright-report/
+          if-no-files-found: ignore
+  web-compatibility:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm web:build
+      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      - run: pnpm web:test
+        env:
+          DESIGN_EX_WEB_BROWSER: ${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: web-compatibility-${{ matrix.browser }}
+          path: test-results/web/
           if-no-files-found: ignore
   persistence:
     runs-on: ubuntu-latest

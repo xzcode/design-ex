@@ -118,3 +118,10 @@ with the web product.
 See [M14 plan](M14_PLAN.md), [M14 acceptance](M14_ACCEPTANCE.md) and
 [web product contract](../specifications/WEB_PRODUCT.md). M15 follows with
 stable release gates.
+
+## M15 work streams
+
+See [M15 plan](M15_PLAN.md), [M15 acceptance](M15_ACCEPTANCE.md) and
+[release gates](../specifications/RELEASE_GATES.md). The milestone ends
+in candidate evaluation; stable publication requires remaining gates and
+explicit approval.

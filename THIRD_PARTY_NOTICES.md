@@ -44,3 +44,10 @@ The M10 GIMP PSD/ORA fixtures contain synthetic artwork authored for this projec
 and are covered by this repository's Apache-2.0 license. GIMP, ImageMagick,
 LittleCMS/Pillow and PyMuPDF were used for independent validation; their code is
 not incorporated into Design EX. Provenance files accompany the fixtures.
+
+M15 generates `legal/runtime-dependencies.json` and copies available license/notice
+files for the installed JavaScript runtime dependency closure into both product
+builds. This inventory includes installed optional dependencies; it is not a
+binary-derived SBOM. The release audit reports missing license metadata or
+notice files. The Rust dependency lock inventory is also recorded; native
+transitive licensing and distribution review remain explicit release gates.

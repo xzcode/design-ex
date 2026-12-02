@@ -11,7 +11,8 @@ Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
 to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M14 preview · 0.15.0-alpha.1.** See [M14 acceptance](docs/milestones/M14_ACCEPTANCE.md) and the [web product specification](docs/specifications/WEB_PRODUCT.md).
+> **M15 release candidate · 0.16.0-rc.1.** See [M15 acceptance](docs/milestones/M15_ACCEPTANCE.md) and the [release gates](docs/specifications/RELEASE_GATES.md). Not a stable public release.
+> Earlier [M14](docs/milestones/M14_ACCEPTANCE.md) and the [web product specification](docs/specifications/WEB_PRODUCT.md) remain available.
 > Earlier [M13](docs/milestones/M13_ACCEPTANCE.md) and the [collaboration contract](docs/specifications/COLLABORATION.md) remain available.
 > Earlier [M12](docs/milestones/M12_ACCEPTANCE.md) and the [automation contract](docs/specifications/AUTOMATION.md) remain available.
 > Earlier [M11](docs/milestones/M11_ACCEPTANCE.md) and the [game asset contract](docs/specifications/GAME_ASSETS.md) remain available.
@@ -20,6 +21,20 @@ account, server or runtime CDN.
 > Earlier [M7](docs/milestones/M7_ACCEPTANCE.md), [M6](docs/milestones/M6_ACCEPTANCE.md), [M5](docs/milestones/M5_ACCEPTANCE.md), [M4](docs/milestones/M4_ACCEPTANCE.md), [M3](docs/milestones/M3_ACCEPTANCE.md),
 > [M2](docs/milestones/M2_ACCEPTANCE.md), [M1](docs/milestones/M1_ACCEPTANCE.md)
 > and [M0](docs/milestones/M0_ACCEPTANCE.md) evidence remains available.
+
+## What M15 adds
+
+- Conservative fast rendering for ordinary solid vector leaves and fewer
+  geometry allocations. Complex compositing stays on the general path.
+- Viewport-virtualized large layer lists, with preserved search, selection,
+  rename, drag source and undo behavior.
+- Recovery cleanup when undo returns to a saved state, safer document
+  replacement, and keyboard focus scopes for editor dialogs.
+- Separate release audits, runtime notice inventory, installer checksums
+  and Firefox/WebKit browser compatibility jobs.
+
+See [M15 acceptance](docs/milestones/M15_ACCEPTANCE.md) for measured
+performance, exact evidence and remaining platform/release gates.
 
 ## What M14 adds
 

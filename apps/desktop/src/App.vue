@@ -31,6 +31,8 @@ import CollaborationDialog from './CollaborationDialog.vue';
 import WebProjectsDialog from './WebProjectsDialog.vue';
 import {webWorkspace,WorkspaceConflict,type ProjectReference,type WorkspaceEntry} from './web-workspace';
 import {webProduct,networkOnline,offlineCache} from './web-runtime';
+import {LAYER_ROW_HEIGHT,LAYER_VIRTUAL_THRESHOLD,layerWindow,layerReveal} from './virtual-layers';
+import {installModalFocus} from './modal-focus';
 import type {SharedSnapshot,LocalSnapshot} from './collaboration';
 import { previewAutomation, applyAutomation, type AutomationPreview } from '../../../packages/editor-core/src/automation';
 import type { AutomationPlan, Permission } from '@design-ex/document-model';
@@ -80,6 +82,8 @@ const layerSearch=ref(''),renameTarget=ref<{kind:'page'|'layer';id:string}|null>
 type MenuContext={kind:'edit'|'view'|'canvas'|'layer'|'page';x:number;y:number;pageId?:string;world?:Point;guideId?:string};
 const menu=ref<MenuContext|null>(null),layerDrop=ref<{id:string;placement:'before'|'after'|'inside'}|null>(null);
 let draggedLayers:string[]=[];
+const layerList=ref<HTMLElement>(),layerScroll=ref(0),layerHeight=ref(480),dragSource=ref<string|null>(null);
+let layerResize:ResizeObserver|undefined;
 const busy=ref(false),saving=ref(false),toast=ref(''),error=ref(''),diagnostics=ref<Record<string,unknown>>({}),currentPath=ref<string|null>(null);
 const recoveryStatus=ref(false),recoveryCandidate=ref<Uint8Array|null>(null),recoveryPrompt=ref(false),confirmPrompt=ref(false);
 let pendingAction:(()=>void|Promise<void>)|null=null,autosaveTimer:ReturnType<typeof setTimeout>|undefined,toastTimer:ReturnType<typeof setTimeout>|undefined,recoveryReady=false,recoveryEpoch=0,lastRevision=-1,recoveryQueue=Promise.resolve(),unlistenClose:(()=>void)|undefined;
@@ -136,12 +140,26 @@ const commonOpacity=computed(()=>{const values=selection.value.map(id=>doc.value
 const displayedSize=computed(()=>single.value?.type==='group'?selectionBounds.value:single.value);
 const rotation=computed(()=>single.value?Math.atan2(single.value.transform[1],single.value.transform[0])*180/Math.PI:0);
 const nodeCount=computed(()=>Object.values(doc.value.nodes).filter(n=>n.type!=='page').length);
+const visiblePageId=computed(()=>{revision.value;return editor.pageId;});
 const layerRows=computed(()=>{
  const result:{node:SceneNode;depth:number;visible:boolean;locked:boolean}[]=[],query=layerSearch.value.trim().toLocaleLowerCase(),matches=new Set<string>();
  if(query)for(const node of Object.values(doc.value.nodes))if(`${node.name} ${node.type} ${t(node.type)}`.toLocaleLowerCase().includes(query)){let n:SceneNode|undefined=node;while(n&&n.type!=='page'){matches.add(n.id);n=n.parentId?doc.value.nodes[n.parentId]:undefined;}}
- const walk=(id:string,depth:number)=>{const node=doc.value.nodes[id];if(!node||(query&&!matches.has(id)))return;result.push({node,depth,...effectiveState(doc.value,id)});if(query||!collapsed.value.has(id))for(const child of [...node.children].reverse())walk(child,depth+1);};
- for(const id of [...(doc.value.nodes[editor.pageId]?.children??[])].reverse())walk(id,0);return result;
+ const page=doc.value.nodes[visiblePageId.value];
+ const walk=(id:string,depth:number,visible:boolean,locked:boolean)=>{const node=doc.value.nodes[id];if(!node||(query&&!matches.has(id)))return;visible=visible&&node.visible;locked=locked||node.locked;result.push({node,depth,visible,locked});if(query||!collapsed.value.has(id))for(let i=node.children.length-1;i>=0;i--)walk(node.children[i],depth+1,visible,locked);};
+ if(page)for(let i=page.children.length-1;i>=0;i--)walk(page.children[i],0,page.visible,page.locked);return result;
 });
+const layerIndices=computed(()=>new Map(layerRows.value.map((row,index)=>[row.node.id,index])));
+const virtualLayers=computed(()=>layerRows.value.length>LAYER_VIRTUAL_THRESHOLD);
+const visibleLayerRows=computed(()=>{
+ const pinned=[renameTarget.value?.kind==='layer'?layerIndices.value.get(renameTarget.value.id)??-1:-1,dragSource.value?layerIndices.value.get(dragSource.value)??-1:-1];
+ return layerWindow(layerRows.value.length,layerScroll.value,layerHeight.value,pinned).map(index=>({...layerRows.value[index],index}));
+});
+function measureLayers(){if(layerList.value){layerHeight.value=layerList.value.clientHeight;layerScroll.value=layerList.value.scrollTop;}}
+function revealLayer(id:string){const index=layerIndices.value.get(id);if(index===undefined||!layerList.value||!virtualLayers.value)return;const el=layerList.value;el.scrollTop=layerReveal(index,el.scrollTop,el.clientHeight);measureLayers();}
+watch(layerList,el=>{layerResize?.disconnect();if(el){layerResize=new ResizeObserver(measureLayers);layerResize.observe(el);measureLayers();}},{flush:'post'});
+watch(layerSearch,()=>{if(layerList.value)layerList.value.scrollTop=0;layerScroll.value=0;});
+watch(()=>{revision.value;return editor.pageId;},()=>{if(layerList.value)layerList.value.scrollTop=0;layerScroll.value=0;});
+watch(()=>selection.value.length===1?selection.value[0]:null,id=>{if(id)void nextTick(()=>revealLayer(id));},{flush:'post'});
 const assetUrls=new Map<string,string>();
 const assetList=computed(()=>{revision.value;const visibleIds=new Set(Object.values(doc.value.nodes).flatMap(n=>n.assetId?[n.assetId]:[]));for(const [id,url] of assetUrls)if(!visibleIds.has(id)){URL.revokeObjectURL(url);assetUrls.delete(id);}return Object.values(doc.value.assets).filter(asset=>visibleIds.has(asset.id)).map(asset=>{if(!assetUrls.has(asset.id)){const bytes=editor.assets.get(asset.id);if(bytes)assetUrls.set(asset.id,URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:asset.mime})));}return {...asset,url:assetUrls.get(asset.id)};});});
 function clearAssetUrls(){for(const url of assetUrls.values())URL.revokeObjectURL(url);assetUrls.clear();}
@@ -157,16 +175,17 @@ async function clearOwnRecovery(){
 function invalidateRecovery(){recoveryEpoch++;clearTimeout(autosaveTimer);lastRevision=-1;recoveryStatus.value=false;return queueRecovery(clearOwnRecovery);}
 function scheduleRecovery(){
  if(!recoveryReady||editor.inTransaction)return;
- if(webProduct&&!editor.isDirty){if(webDraft||lastRevision!==-1)void invalidateRecovery();return;}
+ if(!editor.isDirty){if(webDraft||lastRevision!==-1||recoveryStatus.value)void invalidateRecovery();return;}
  if(editor.documentRevision===lastRevision||!editor.isDirty)return;
  recoveryStatus.value=false;const rev=editor.documentRevision;lastRevision=rev;clearTimeout(autosaveTimer);const epoch=recoveryEpoch;
  autosaveTimer=setTimeout(()=>{
   const snapshot=editor.document,assets=new Map(editor.assets);
-  void queueRecovery(async()=>{const bytes=await encodeDocument(snapshot,assets);if(epoch!==recoveryEpoch||snapshot.id!==editor.document.id||editor.documentRevision!==rev)return;if(webProduct){
+  void queueRecovery(async()=>{try{if(epoch!==recoveryEpoch||snapshot.id!==editor.document.id||editor.documentRevision!==rev||!editor.isDirty)return;const bytes=await encodeDocument(snapshot,assets);if(epoch!==recoveryEpoch||snapshot.id!==editor.document.id||editor.documentRevision!==rev||!editor.isDirty)return;if(webProduct){
     try{webDraft=await webWorkspace.saveEncoded(snapshot,bytes,'draft',webDraft);}
     catch(e){if(e instanceof WorkspaceConflict){webDraft=await webWorkspace.saveEncoded(snapshot,bytes,'draft',null);}else{lastRevision=-1;throw e;}}
    }else await writeRecovery(bytes);
-   recoveryStatus.value=epoch===recoveryEpoch&&snapshot.id===editor.document.id&&editor.documentRevision===rev;});
+   recoveryStatus.value=epoch===recoveryEpoch&&snapshot.id===editor.document.id&&editor.documentRevision===rev;
+  }catch(e){if(epoch===recoveryEpoch&&editor.documentRevision===rev)lastRevision=-1;throw e;}});
  },650);
 }
 const unsubscribe=editor.subscribe(()=>{revision.value++;scheduleRecovery();});
@@ -303,7 +322,7 @@ function setSelectionBounds(field:'x'|'y'|'width'|'height',value:number){
  safe(()=>editor.transformSelection(matrix));
 }
 async function editText(id:string){editor.select([id]);await nextTick();const field=document.querySelector<HTMLTextAreaElement>('[data-testid="text-content"]');field?.focus();field?.select();}
-function startRename(kind:'page'|'layer',id:string){renameTarget.value={kind,id};void nextTick(()=>{const field=document.querySelector<HTMLInputElement>('[data-testid="rename-input"]');field?.focus();field?.select();});}
+function startRename(kind:'page'|'layer',id:string){if(kind==='layer')revealLayer(id);renameTarget.value={kind,id};void nextTick(()=>{const field=document.querySelector<HTMLInputElement>('[data-testid="rename-input"]');field?.focus();field?.select();});}
 function finishRename(event:Event){const target=renameTarget.value;if(!target)return;const name=(event.target as HTMLInputElement).value.trim();renameTarget.value=null;if(name)safe(()=>target.kind==='page'?editor.renamePage(target.id,name):editor.update(target.id,{name}));}
 function renameKey(event:KeyboardEvent){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();renameTarget.value=null;}else if(event.key==='Enter'){event.preventDefault();event.stopPropagation();(event.target as HTMLInputElement).blur();}}
 function selectPage(id:string){stage.value?.cancel();editor.setPage(id);layerSearch.value='';menu.value=null;stage.value?.fit();}
@@ -375,13 +394,13 @@ async function menuAction(id:string){
   else if(id==='moveOut'&&single.value?.parentId){const parent=doc.value.nodes[single.value.parentId];if(parent.parentId)editor.moveSelectionToParent(parent.parentId);}
  }catch(e){fail(e);}
 }
-function dragLayer(id:string,event:DragEvent){if((event.target as HTMLElement).closest('input')){event.preventDefault();return;}if(!selection.value.includes(id))editor.select([id]);draggedLayers=[...selectedRoots.value];if(!draggedLayers.length){event.preventDefault();return;}event.dataTransfer!.effectAllowed='move';event.dataTransfer!.setData('application/x-design-ex-layer',id);}
+function dragLayer(id:string,event:DragEvent){if((event.target as HTMLElement).closest('input')){event.preventDefault();return;}if(!selection.value.includes(id))editor.select([id]);draggedLayers=[...selectedRoots.value];if(!draggedLayers.length){event.preventDefault();return;}dragSource.value=id;event.dataTransfer!.effectAllowed='move';event.dataTransfer!.setData('application/x-design-ex-layer',id);}
 function dragOverLayer(id:string,event:DragEvent){
  if(!draggedLayers.length)return;event.preventDefault();const node=doc.value.nodes[id],rect=(event.currentTarget as HTMLElement).getBoundingClientRect(),fraction=(event.clientY-rect.top)/rect.height;
  const placement=(node.type==='group'||node.type==='frame')&&fraction>.25&&fraction<.75?'inside':fraction<.5?'before':'after';layerDrop.value={id,placement};event.dataTransfer!.dropEffect='move';
 }
 function dropLayer(event:DragEvent){
- event.preventDefault();const target=layerDrop.value,ids=draggedLayers;layerDrop.value=null;draggedLayers=[];if(!target||!ids.length)return;
+ event.preventDefault();const target=layerDrop.value,ids=draggedLayers;layerDrop.value=null;draggedLayers=[];dragSource.value=null;if(!target||!ids.length)return;
  safe(()=>{const node=doc.value.nodes[target.id];editor.select(ids);if(target.placement==='inside'){editor.moveSelectionToParent(node.id);collapsed.value=new Set([...collapsed.value].filter(id=>id!==node.id));}
  else if(node.parentId){const siblings=doc.value.nodes[node.parentId].children,index=siblings.indexOf(node.id);/* The layer list displays stacking order in reverse. */editor.moveSelectionToParent(node.parentId,index+(target.placement==='before'?1:0));}});
 }
@@ -398,17 +417,20 @@ function clipboardAvailability(event:Event){
  if(preview.value||busy.value||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||!!interchangePending.value||showConversionReport.value||showColorSettings.value||showGame.value||showAutomation.value||showCollaboration.value||showWebProjects.value||editableTarget(event.target)||editableTarget(document.activeElement))return;
  if(event.type==='beforepaste'||selection.value.length)event.preventDefault();
 }
-function newDocument(example=false){if(busy.value||saving.value)return;showFile.value=false;showWebProjects.value=false;void withUnsaved(async()=>{await invalidateRecovery();clearAssetUrls();webProject.value=null;editor.replaceDocument(example?createSampleDocument():createDocument(t('untitled')));currentPath.value=null;collapsed.value=new Set();if(example)editor.markUnsaved();await nextTick();stage.value?.fit();});}
+function newDocument(example=false){if(busy.value||saving.value)return;showFile.value=false;showWebProjects.value=false;void withUnsaved(async()=>{busy.value=true;try{await invalidateRecovery();clearAssetUrls();webProject.value=null;editor.replaceDocument(example?createSampleDocument():createDocument(t('untitled')));currentPath.value=null;collapsed.value=new Set();if(example)editor.markUnsaved();await nextTick();stage.value?.fit();}catch(e){fail(e);}finally{busy.value=false;}});}
 async function withUnsaved(action:()=>void|Promise<void>){stage.value?.cancel();if(editor.isDirty){pendingAction=action;confirmPrompt.value=true;}else await action();}
 async function finishConfirm(choice:'save'|'discard'|'cancel'){
  if(choice==='cancel'){confirmPrompt.value=false;pendingAction=null;return;}
+ if(saving.value||busy.value)return;
  if(choice==='save'&&!await save(false))return;
- const action=pendingAction;pendingAction=null;confirmPrompt.value=false;await action?.();
+ const action=pendingAction;pendingAction=null;confirmPrompt.value=false;try{await action?.();}catch(e){fail(e);}
 }
 async function open(){if(busy.value||saving.value)return;showFile.value=false;if(webProduct){openWebProjects();return;}if(native){try{const file=await openNativeDocument();if(file)await openBytes(file.bytes,file.path);}catch(e){fail(e);}}else fileInput.value?.click();}
 async function openBytes(bytes:Uint8Array,path:string|null){
- if(busy.value)return;
- try{const loaded=await decodeDocument(bytes);await withUnsaved(async()=>{await invalidateRecovery();clearAssetUrls();webProject.value=null;editor.replaceDocument(loaded.document,loaded.assets);currentPath.value=path;collapsed.value=new Set();await nextTick();stage.value?.fit();});}catch(e){fail(e);}
+ if(busy.value||saving.value)return;busy.value=true;
+ try{const loaded=await decodeDocument(bytes);busy.value=false;await withUnsaved(async()=>{
+  busy.value=true;try{await invalidateRecovery();clearAssetUrls();webProject.value=null;editor.replaceDocument(loaded.document,loaded.assets);currentPath.value=path;collapsed.value=new Set();await nextTick();stage.value?.fit();}finally{busy.value=false;}
+ });}catch(e){fail(e);}finally{busy.value=false;}
 }
 async function onFile(e:Event){const input=e.target as HTMLInputElement,file=input.files?.[0];input.value='';if(file){if(file.size>FILE_LIMITS.archiveBytes){fail(t('exchangeFileLimit'));return;}showWebProjects.value=false;await openBytes(new Uint8Array(await file.arrayBuffer()),null);}}
 function openWebProjects(){if(!webProduct||busy.value||saving.value||recoveryPrompt.value||confirmPrompt.value)return;stage.value?.cancel();showFile.value=false;menu.value=null;showWebProjects.value=true;}
@@ -612,13 +634,16 @@ function panelResize(e:PointerEvent,side:'left'|'right'){
 function beforeUnload(e:BeforeUnloadEvent){if(editor.isDirty){e.preventDefault();e.returnValue='';}}
 async function windowAction(action:'minimize'|'maximize'|'close'){const {getCurrentWindow}=await import('@tauri-apps/api/window');const win=getCurrentWindow();if(action==='minimize')await win.minimize();else if(action==='maximize')await win.toggleMaximize();else await win.close();}
 const shortcuts=computed(()=>[[t('helpSelect'),'V'],[t('helpDraw'),'R · O · L · A · P · T · F'],[t('helpPan'),'Space + drag / H'],[t('helpZoom'),'0'],[t('fitSelection'),'⇧ 2'],[t('helpSave'),'⌘ / Ctrl + S'],[t('helpOpen'),'⌘ / Ctrl + O'],[t('helpUndo'),'⌘ / Ctrl + Z · ⇧ Z'],[t('helpGroup'),'⌘ / Ctrl + G · ⇧ G'],[t('wrapLayout'),'⇧ A'],[t('createComponent'),'⌘ / Ctrl + Alt + K'],[t('helpCopy'),'⌘ / Ctrl + C · X · V'],[t('helpPastePlace'),'⌘ / Ctrl + ⇧ V'],[t('helpDuplicate'),'⌘ / Ctrl + D'],[t('helpDuplicateDrag'),'Alt + drag'],[t('helpRulers'),'⇧ R'],[t('helpSnapping'),'⇧ S'],[t('helpBypassSnap'),'⌘ / Ctrl'],[t('helpFlip'),'⇧ H · ⇧ V'],[t('rename'),'F2'],[t('helpDelete'),'⌫ / Delete'],[t('helpNudge'),'↑ ↓ ← → / ⇧'],[t('helpCancel'),'Esc']]);
+let modalFocus:ReturnType<typeof installModalFocus>|undefined;
+watch(()=>[showWebProjects.value,showCollaboration.value,showAutomation.value,showGame.value,showColorSettings.value,confirmPrompt.value,recoveryPrompt.value,showHelp.value,showExport.value,!!interchangePending.value,showConversionReport.value],()=>modalFocus?.refresh(),{flush:'post'});
 onMounted(async()=>{
+ modalFocus=installModalFocus();
  window.addEventListener('keydown',keydown);window.addEventListener('beforeunload',beforeUnload);for(const name of ['copy','cut','paste'] as const)window.addEventListener(name,clipboardEvent);for(const name of ['beforecopy','beforecut','beforepaste'])window.addEventListener(name,clipboardAvailability);
  if(native){const {getCurrentWindow}=await import('@tauri-apps/api/window');const win=getCurrentWindow();unlistenClose=await win.onCloseRequested(async event=>{if(busy.value||collaborationWorking.value){event.preventDefault();return;}if(preview.value)closePreview();if(editor.isDirty){event.preventDefault();await withUnsaved(async()=>{await invalidateRecovery();await win.destroy();});}});}
  if(webProduct){recoveryReady=true;showWebProjects.value=true;}else try{const bytes=await loadRecovery();if(bytes){recoveryCandidate.value=bytes;recoveryPrompt.value=true;}else recoveryReady=true;}catch(e){recoveryReady=true;fail(e);}
  if(import.meta.env.VITE_DESIGN_EX_TEST==='1')Object.assign(window,{__DESIGN_EX__:{editor,getStage:()=>stage.value,encode:()=>encodeDocument(editor.document,editor.assets),openBytes,resolveRecovery}});
 });
-onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer);clearTimeout(toastTimer);clearAssetUrls();window.removeEventListener('keydown',keydown);window.removeEventListener('beforeunload',beforeUnload);for(const name of ['copy','cut','paste'] as const)window.removeEventListener(name,clipboardEvent);for(const name of ['beforecopy','beforecut','beforepaste'])window.removeEventListener(name,clipboardAvailability);});
+onBeforeUnmount(()=>{modalFocus?.dispose();layerResize?.disconnect();unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer);clearTimeout(toastTimer);clearAssetUrls();window.removeEventListener('keydown',keydown);window.removeEventListener('beforeunload',beforeUnload);for(const name of ['copy','cut','paste'] as const)window.removeEventListener(name,clipboardEvent);for(const name of ['beforecopy','beforecut','beforepaste'])window.removeEventListener(name,clipboardAvailability);});
 </script>
 
 <template>
@@ -672,12 +697,14 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
      </div></div>
      <div class="section-heading layer-heading"><span>{{t('layers')}}</span><span class="muted">{{layerRows.length}}</span></div>
      <label class="layer-search"><Search :size="13"/><input v-model="layerSearch" data-testid="layer-search" :placeholder="t('layerSearch')" :aria-label="t('layerSearch')" :title="t('searchHint')"/><button v-if="layerSearch" class="icon-button small" :aria-label="t('clearSearch')" @click="layerSearch=''"><X :size="12"/></button></label>
-     <div class="layer-list" data-testid="layer-list">
+     <div ref="layerList" class="layer-list" data-testid="layer-list" @scroll.passive="measureLayers">
       <div v-if="!layerRows.length" class="empty-small">{{t(layerSearch?'noMatches':'emptyPage')}}</div>
-      <div v-for="row in layerRows" :key="row.node.id" class="layer-row" :class="{selected:selection.includes(row.node.id),dim:!row.visible||row.locked,'drop-before':layerDrop?.id===row.node.id&&layerDrop.placement==='before','drop-after':layerDrop?.id===row.node.id&&layerDrop.placement==='after','drop-inside':layerDrop?.id===row.node.id&&layerDrop.placement==='inside'}" :style="{paddingInlineStart:`${8+row.depth*15}px`}" :data-testid="`layer-${row.node.type}`" :data-node-id="row.node.id" :draggable="!row.locked&&!renameTarget" @click="selectLayer(row.node.id,$event)" @contextmenu="layerMenu(row.node.id,$event)" @dragstart="dragLayer(row.node.id,$event)" @dragover="dragOverLayer(row.node.id,$event)" @drop.stop="dropLayer" @dragend="draggedLayers=[];layerDrop=null">
+      <div :class="{'virtual-layer-space':virtualLayers}" :style="virtualLayers?{height:(layerRows.length*LAYER_ROW_HEIGHT)+'px'}:undefined">
+      <div v-for="row in visibleLayerRows" :key="row.node.id" class="layer-row" :class="{selected:selection.includes(row.node.id),dim:!row.visible||row.locked,'drop-before':layerDrop?.id===row.node.id&&layerDrop.placement==='before','drop-after':layerDrop?.id===row.node.id&&layerDrop.placement==='after','drop-inside':layerDrop?.id===row.node.id&&layerDrop.placement==='inside'}" :style="{paddingInlineStart:`${8+row.depth*15}px`,...(virtualLayers?{top:(row.index*LAYER_ROW_HEIGHT)+'px'}:{})}" :data-testid="`layer-${row.node.type}`" :data-node-id="row.node.id" :draggable="!row.locked&&!renameTarget" @click="selectLayer(row.node.id,$event)" @contextmenu="layerMenu(row.node.id,$event)" @dragstart="dragLayer(row.node.id,$event)" @dragover="dragOverLayer(row.node.id,$event)" @drop.stop="dropLayer" @dragend="draggedLayers=[];layerDrop=null;dragSource=null">
        <button v-if="row.node.children.length" class="expand-button" @click.stop="toggleCollapse(row.node.id)"><ChevronRight v-if="collapsed.has(row.node.id)" :size="12"/><ChevronDown v-else :size="12"/></button><span v-else class="expand-spacer"/>
        <component :is="row.node.component?Component:row.node.instanceOf||row.node.componentLink?Diamond:iconFor(row.node.type)" :size="14" class="layer-icon"/><CommitInput v-if="renameTarget?.kind==='layer'&&renameTarget.id===row.node.id" :value="row.node.name" class="rename-input" data-testid="rename-input" :aria-label="t('rename')" @click.stop @change="finishRename" @blur="renameTarget=null" @keydown="renameKey" @contextmenu.stop/><span v-else class="layer-name" :title="row.node.name" @dblclick.stop="startRename('layer',row.node.id)">{{row.node.name}}</span>
        <div class="layer-actions"><button :aria-label="t('visible')" @click.stop="safe(()=>{editor.update(row.node.id,{visible:!row.node.visible});if(row.node.visible)editor.select(selection.filter(id=>id!==row.node.id));})"><Eye v-if="row.node.visible" :size="12"/><EyeOff v-else :size="12"/></button><button :aria-label="t('lock')" @click.stop="safe(()=>{editor.update(row.node.id,{locked:!row.node.locked});if(!row.node.locked)editor.select(selection.filter(id=>id!==row.node.id));})"><LockKeyhole v-if="row.node.locked" :size="12"/><LockKeyholeOpen v-else :size="12"/></button></div>
+      </div>
       </div>
       <div v-if="layerDrop" class="layer-root-drop" :class="{active:layerDrop.id===editor.pageId}" @dragover.prevent="layerDrop={id:editor.pageId,placement:'inside'}" @drop.stop="dropLayer">{{t('moveToPage')}}</div>
      </div>
@@ -762,7 +789,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
     </template>
    </aside>
   </section>
-  <footer class="statusbar"><span class="status-indicator" :class="{dirty}"/><span data-testid="save-status">{{t(saving?'saving':dirty?'unsaved':webProduct&&webProject?'webSaved':'saved')}}</span><span v-if="webProduct" class="web-status" :title="t('webCache_'+offlineCache)" data-testid="web-connection-status">{{t(networkOnline?'webOnline':'webOffline')}}</span><span v-if="recoveryStatus" class="recovery-status" :title="t('recoverySaved')"><Check :size="12"/></span><span class="status-separator">/</span><span>{{t('objects',{count:nodeCount})}}</span><span class="toolbar-spacer"/><span class="status-hint">{{t('panHint')}}</span><span class="status-separator">·</span><span>sRGB</span><button class="renderer-status" @click="showDiagnostics=!showDiagnostics"><span class="renderer-dot"/>Skia · {{t(diagnostics.backend==='gpu'?'gpu':'cpu')}}</button></footer>
+  <footer class="statusbar"><span class="status-indicator" :class="{dirty}"/><span data-testid="save-status">{{t(saving?'saving':dirty?'unsaved':webProduct?(webProject?'webSaved':'ready'):'saved')}}</span><span v-if="webProduct" class="web-status" :title="t('webCache_'+offlineCache)" data-testid="web-connection-status">{{t(networkOnline?'webOnline':'webOffline')}}</span><span v-if="recoveryStatus" class="recovery-status" :title="t('recoverySaved')"><Check :size="12"/></span><span class="status-separator">/</span><span>{{t('objects',{count:nodeCount})}}</span><span class="toolbar-spacer"/><span class="status-hint">{{t('panHint')}}</span><span class="status-separator">·</span><span>sRGB</span><button class="renderer-status" @click="showDiagnostics=!showDiagnostics"><span class="renderer-dot"/>Skia · {{t(diagnostics.backend==='gpu'?'gpu':'cpu')}}</button></footer>
   <div v-if="showFile||showSettings||showDiagnostics" class="popover-dismiss" @click="showFile=false;showSettings=false;showDiagnostics=false"/>
   <div v-if="showSettings" class="popover settings-popover"><h3><Palette :size="15"/>{{t('theme')}}</h3><div class="theme-options"><button v-for="value in ['black','gray','white','soft']" :key="value" :class="{active:theme===value}" :data-testid="`theme-${value}`" @click="theme=value"><span class="theme-swatch" :data-swatch="value"><i/><b/></span>{{t(value)}}</button></div><h3><Globe :size="15"/>{{t('language')}}</h3><select v-model="language" data-testid="language-select"><option v-for="[value,label] in languageOptions" :key="value" :value="value">{{value==='system'?t('system'):label}}</option></select><h3><Cpu :size="15"/>{{t('backend')}}</h3><select v-model="backend" data-testid="backend-select"><option value="auto">{{t('automatic')}}</option><option value="cpu">{{t('cpu')}}</option><option value="gpu">{{t('gpu')}}</option></select></div>
   <div v-if="showDiagnostics" class="popover diagnostics-popover"><h3>{{t('renderInfo')}}</h3><div v-for="(value,key) in diagnostics" :key="key" class="diagnostic-row"><span>{{key}}</span><code>{{value}}</code></div></div>

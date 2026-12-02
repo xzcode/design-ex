@@ -77,11 +77,19 @@ export async function exportImage(bytes:Uint8Array,name:string){
  downloadBytes(bytes,`${name.replace(/[\\/:*?"<>|]/g,'_')||'Untitled'}.png`,'image/png');return name;
 }
 let db:Promise<IDBDatabase>|undefined;
-function recoveryDb(){return db??=new Promise<IDBDatabase>((resolve,reject)=>{
- const request=indexedDB.open('design-ex-recovery',1);
- request.onupgradeneeded=()=>request.result.createObjectStore('documents');
- request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
-});}
+function recoveryDb(){
+ if(db)return db;
+ let pending:Promise<IDBDatabase>;
+ pending=new Promise((resolve,reject)=>{
+  const request=indexedDB.open('design-ex-recovery',1);let settled=false;
+  const fail=(error:unknown)=>{if(!settled){settled=true;reject(error);}};
+  request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('documents'))request.result.createObjectStore('documents');};
+  request.onblocked=()=>fail(Error('Recovery storage is blocked by another tab'));
+  request.onerror=()=>fail(request.error??Error('Recovery storage is unavailable'));
+  request.onsuccess=()=>{const result=request.result;if(settled){result.close();return;}settled=true;result.onversionchange=()=>{result.close();if(db===pending)db=undefined;};resolve(result);};
+ });
+ db=pending;void pending.catch(()=>{if(db===pending)db=undefined;});return pending;
+}
 async function browserRecovery(mode:'read'|'write'|'delete',bytes?:Uint8Array):Promise<Uint8Array|null>{
  const database=await recoveryDb();
  return new Promise((resolve,reject)=>{

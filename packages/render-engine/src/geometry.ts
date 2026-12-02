@@ -9,11 +9,13 @@ export function transformPoint(m: Matrix, p: Point): Point {
 }
 export function transformedBounds(node: SceneNode, world: Matrix): Bounds {
   const pad = node.strokeWidth > 0 && node.stroke !== 'transparent' ? node.strokeWidth/2 : 0;
-  const p = [[-pad,-pad],[node.width+pad,-pad],[-pad,node.height+pad],[node.width+pad,node.height+pad]]
-    .map(([x,y]) => transformPoint(world,{x:x!,y:y!}));
-  const xs=p.map(v=>v.x), ys=p.map(v=>v.y);
-  const x=Math.min(...xs),y=Math.min(...ys);
-  return { x,y,width:Math.max(...xs)-x,height:Math.max(...ys)-y };
+  // Four exact affine corners without temporary point/array allocations.
+  const left=-pad,top=-pad,right=node.width+pad,bottom=node.height+pad;
+  const [a,b,c,d,e,f]=world;
+  const x0=a*left+c*top+e,x1=a*right+c*top+e,x2=a*left+c*bottom+e,x3=a*right+c*bottom+e;
+  const y0=b*left+d*top+f,y1=b*right+d*top+f,y2=b*left+d*bottom+f,y3=b*right+d*bottom+f;
+  const x=Math.min(x0,x1,x2,x3),y=Math.min(y0,y1,y2,y3);
+  return {x,y,width:Math.max(x0,x1,x2,x3)-x,height:Math.max(y0,y1,y2,y3)-y};
 }
 export function unionBounds(a: Bounds | null, b: Bounds): Bounds {
   if (!a) return {...b};

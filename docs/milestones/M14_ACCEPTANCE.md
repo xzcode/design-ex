@@ -37,3 +37,5 @@ durable portability. No public web deployment has been requested or
 performed. Browser matrix beyond Chromium, mobile editing, public TLS
 deployment and native builds remain separate acceptance gates. No master
 merge or public release.
+
+The implementation commit `83a29f4` subsequently passed [all CI jobs](https://github.com/xzcode/design-ex/actions/runs/46831057451) and [all four desktop jobs](https://github.com/xzcode/design-ex/actions/runs/46831057460).

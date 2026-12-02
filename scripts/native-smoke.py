@@ -955,6 +955,23 @@ def exercise_m13(driver, output):
                 service.wait()
 
 
+def exercise_m15(driver, output):
+    """Verify real native recovery is cleared after undo to a clean document."""
+    driver.click('[data-testid="file-menu"]')
+    driver.click('[data-testid="new-document"]')
+    if driver.count('[data-testid="discard-changes"]'):
+        driver.click('[data-testid="discard-changes"]')
+    wait_until(lambda: driver.count('[data-testid="layer-frame"]') == 0 and driver.count('[data-testid="discard-changes"]') == 0, "new clean native document", 30)
+    wait_until(lambda: driver.invoke("recovery_load") is None, "new document recovery cleared", 30)
+    driver.fill('[data-testid="document-name"]', "M15 temporary recovery")
+    driver.click('[data-testid="tool-select"]')
+    latest_recovery(driver, lambda d: d["name"] == "M15 temporary recovery", require_m1=False)
+    driver.click('[data-testid="undo"]')
+    wait_until(lambda: driver.invoke("recovery_load") is None, "obsolete recovery cleared by undo", 30)
+    assert driver.count('[role="alert"]') == 0, driver.script("return document.body.innerText")
+    return {"nativeCleanUndoClearedRecovery": True, "schemaVersion": 11}
+
+
 def wait_ready(driver, recovery=False):
     wait_until(lambda: driver.count('[data-testid="canvas-viewport"]') == 1, "native application DOM", 60)
     wait_until(lambda: driver.count(".canvas-loading") == 0, "native CanvasKit startup", 60)
@@ -1131,6 +1148,7 @@ def main():
             report["m10"] = exercise_m10(driver, output)
             report["m12"] = exercise_m12(driver, output)
             report["m13"] = exercise_m13(driver, output)
+            report["m15"] = exercise_m15(driver, output)
             assert all(item["completed"] for item in report["frameBarriers"].values()), "Native requestAnimationFrame failed the bounded two-frame liveness check"
             assert report["presentation"]["editedCanvasChanged"], "Native canvas pixels stayed unchanged after text edit and redo; inspect fit/CPU diagnostic captures"
             report["claims"]["nativeLinuxWebKit"] = True

@@ -1,0 +1,48 @@
+{
+  "baselineCommit": "83a29f45ac83c1b836c63cf2f92f31f23e471d87",
+  "environment": "Tokyo Linux VM, 2 vCPU AMD EPYC 9754, 3.5 GiB RAM, Headless Chromium 159; CPU CanvasKit and ANGLE SwiftShader, not physical GPU",
+  "sourceHashes": {
+    "packages/render-engine/src/index.ts": "06c18f34873b8834a0f27a99a05baba3adb2352bae2294c43695736154c56bd2",
+    "packages/render-engine/src/geometry.ts": "5fc6a7fb39719a45976c9589c9d722daa1992beef4bf29cd9b2a00f06d05bdb7",
+    "benchmarks/renderer.mjs": "f6db1a129f36650c47663c496d53de2de27b2dbfd9ad5a6b55c6f0f13bfb94b7",
+    "packages/document-model/src/index.ts": "76d6fdffa92147f411c488b0d7c6a448458571771a1f4653ef517f6575dd6e20"
+  },
+  "comparison": [
+    {
+      "backend": "cpu",
+      "count": 1000,
+      "baselineMeanMs": 15.795000000546375,
+      "candidateMeanMs": 9.098333332190911,
+      "baselineP95Ms": 26.5,
+      "candidateP95Ms": 16.599999994039536,
+      "meanReductionPercent": 42.39738314734925
+    },
+    {
+      "backend": "cpu",
+      "count": 10000,
+      "baselineMeanMs": 80.87666666582227,
+      "candidateMeanMs": 55.27166666810711,
+      "baselineP95Ms": 87,
+      "candidateP95Ms": 97.6000000089407,
+      "meanReductionPercent": 31.659316652494528
+    },
+    {
+      "backend": "gpu",
+      "count": 1000,
+      "baselineMeanMs": 12.90333333214124,
+      "candidateMeanMs": 5.461666666467985,
+      "baselineP95Ms": 19.899999991059303,
+      "candidateP95Ms": 10.5,
+      "meanReductionPercent": 57.67243606066208
+    },
+    {
+      "backend": "gpu",
+      "count": 10000,
+      "baselineMeanMs": 96.00666666676601,
+      "candidateMeanMs": 52.331666667511065,
+      "baselineP95Ms": 166,
+      "candidateP95Ms": 69.1000000089407,
+      "meanReductionPercent": 45.491632524695945
+    }
+  ]
+}

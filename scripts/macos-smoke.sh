@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bounded launch evidence for the native ARM64 macOS bundle. No TCC changes.
+# Bounded launch evidence for the requested native macOS architecture. No TCC changes.
 set -euo pipefail
 python3 - "$@" <<'PY'
 import datetime
@@ -18,6 +18,7 @@ if len(sys.argv) < 2:
 app = Path(sys.argv[1]).resolve()
 out = Path(sys.argv[2] if len(sys.argv) > 2 else 'test-results/native-macos').resolve()
 out.mkdir(parents=True, exist_ok=True)
+expected_arch = sys.argv[3] if len(sys.argv) > 3 else 'arm64'
 binary = app / 'Contents/MacOS/design-ex-desktop'
 plist_path = app / 'Contents/Info.plist'
 if plist_path.is_file():
@@ -50,8 +51,8 @@ def process_ids():
     return found
 
 try:
-    if platform.system() != 'Darwin' or platform.machine() != 'arm64':
-        report['skipped'] = 'This gate only executes the ARM64 binary on an observed arm64 macOS runner.'
+    if platform.system() != 'Darwin' or platform.machine() != expected_arch:
+        raise RuntimeError('Unexpected macOS runner architecture: ' + platform.machine())
     elif not binary.is_file():
         raise RuntimeError('Built macOS executable is missing')
     elif process_ids():

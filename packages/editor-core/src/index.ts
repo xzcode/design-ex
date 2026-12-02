@@ -82,6 +82,7 @@ export class Editor {
     for(const id of this.assets.keys())if(!keep.has(id))this.assets.delete(id);
   }
   private pruneDocumentAssets():void {
+    if(Object.keys(this._document.assets).length===0)return;
     const referenced=new Set(Object.values(this._document.nodes).flatMap(nodeAssetIds));
     if(Object.keys(this._document.assets).some(id=>!referenced.has(id))){const assets=Object.fromEntries(Object.entries(this._document.assets).filter(([id])=>referenced.has(id)));this.setDocument({...this._document,assets});}
   }

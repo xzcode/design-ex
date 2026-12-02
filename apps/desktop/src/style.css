@@ -62,3 +62,6 @@
 
 /* M14 web product: keep the same artwork workspace and expose the project library. */
 .web-status{color:var(--muted);white-space:nowrap}.web-product .title-actions [data-testid="open-web-projects"]{white-space:nowrap;max-width:150px;overflow:hidden}.web-product .title-actions [data-testid="open-web-projects"] span{overflow:hidden;text-overflow:ellipsis}@media(max-width:1100px){.web-product .title-actions [data-testid="open-web-projects"] span{display:none}}
+
+/* M15: preserve scroll height and actual row positions while mounting only the viewport. */
+.virtual-layer-space{position:relative;min-width:0}.virtual-layer-space>.layer-row{position:absolute;inset-inline:0;height:33px}

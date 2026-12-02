@@ -63,6 +63,9 @@ export class Renderer {
   private decodedTileBytes = 0;
   private paths = new Map<string, CacheEntry<Path>>();
   private paragraphs = new Map<string, CacheEntry<Paragraph>>();
+  private simplePaint:Paint|undefined;
+  private simpleColor:string|undefined;
+  private simpleColors=new Map<string,ReturnType<CanvasKit['parseColorString']>>();
   private fontManager: FontMgr;
   private familyNames: string[] = [];
   private disposed = false;
@@ -183,6 +186,7 @@ export class Renderer {
     this.canvas.removeEventListener('webglcontextrestored',this.onContextRestored);
     this.surface?.dispose();this.surface=null;
     this.clearCaches();
+    this.simplePaint?.delete();this.simplePaint=undefined;this.simpleColors.clear();this.simpleColor=undefined;
     this.releaseGL();
     this.softwareOverlay?.remove();this.softwareOverlay=null;
     this.fontManager.delete();this.lastFrame=null;
@@ -307,6 +311,10 @@ export class Renderer {
     if(context.visibleBounds && node.type!=='page' && node.type!=='group' && (!node.children.length || node.clip)) {
       if(!intersects(transformedBounds(node,world),context.visibleBounds)) {this.stats.culledNodes++;return;}
     }
+    // A translation-only, solid leaf can be drawn in parent coordinates.
+    // Keep the existing canvas state for parent transforms, clipping and layers.
+    // All nontrivial paint/compositing cases use the original path.
+    if(selected&&this.drawSimpleLeaf(canvas,node)){this.stats.renderedNodes++;return;}
     const count=canvas.save();
     let layerPaint:Paint | undefined;
     try {
@@ -321,6 +329,28 @@ export class Renderer {
       if(node.type==='frame' && node.clip) canvas.clipRect(this.kit.XYWHRect(0,0,node.width,node.height),this.kit.ClipOp.Intersect,true);
       for(const child of node.children) this.drawNode(canvas,child,world,context,selected);
     } finally {canvas.restoreToCount(count);layerPaint?.delete();}
+  }
+  private drawSimpleLeaf(canvas:Canvas,node:SceneNode):boolean{
+    if((node.type!=='rectangle'&&node.type!=='ellipse')||node.children.length||node.opacity!==1||node.blendMode!=='normal'||node.isolation==='isolate'||node.fillGradient||(node.strokeWidth>0&&node.stroke!=='transparent'))return false;
+    const m=node.transform;if(m[0]!==1||m[1]!==0||m[2]!==0||m[3]!==1)return false;
+    // At large coordinates, local transforms preserve subpixel geometry better
+    // than baking translation into a Float32 rectangle. Keep the general path.
+    if(Math.abs(m[4])+node.width>65536||Math.abs(m[5])+node.height>65536)return false;
+    if(node.fill==='transparent')return true;
+    // This paint is never shared with stroke, gradient, image or blend work.
+    const kit=this.kit;
+    if(!this.simplePaint){this.simplePaint=new kit.Paint();this.simplePaint.setAntiAlias(true);this.simplePaint.setStyle(kit.PaintStyle.Fill);}
+    const paint=this.simplePaint;
+    if(this.simpleColor!==node.fill){
+      let color=this.simpleColors.get(node.fill);
+      if(!color){color=kit.parseColorString(node.fill);if(this.simpleColors.size>=128)this.simpleColors.delete(this.simpleColors.keys().next().value!);this.simpleColors.set(node.fill,color);}
+      paint.setColor(color);this.simpleColor=node.fill;
+    }
+    const rect=kit.XYWHRect(m[4],m[5],node.width,node.height);
+    if(node.type==='ellipse')canvas.drawOval(rect,paint);
+    else if(node.cornerRadius&&node.cornerRadius>0)canvas.drawRRect(kit.RRectXY(rect,Math.min(node.cornerRadius,node.width/2),Math.min(node.cornerRadius,node.height/2)),paint);
+    else canvas.drawRect(rect,paint);
+    return true;
   }
   private drawShape(canvas:Canvas,node:SceneNode,context:DrawContext,world:Matrix):void {
     const kit=this.kit,paint=new kit.Paint();let shader:Shader|undefined;

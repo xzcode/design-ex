@@ -1,8 +1,8 @@
 {
   "name": "design-ex",
-  "version": "0.15.0-alpha.1",
+  "version": "0.16.0-rc.1",
   "private": true,
-  "description": "Local-first graphics and UI design studio \u2014 M14 web product",
+  "description": "Local-first graphics and UI design studio \u2014 M15 release candidate",
   "type": "module",
   "license": "Apache-2.0",
   "packageManager": "pnpm@11.25.0",
@@ -25,7 +25,8 @@
     "collab:serve": "node apps/collaboration/dist/server.mjs",
     "web:build": "node scripts/prepare-assets.mjs && pnpm --dir apps/desktop exec vite build --mode web --outDir ../web/dist --emptyOutDir && node scripts/prepare-web.mjs",
     "web:serve": "node scripts/serve-web.mjs",
-    "web:test": "playwright test -c playwright.web.config.ts"
+    "web:test": "playwright test -c playwright.web.config.ts",
+    "release:check": "node scripts/release-audit.mjs"
   },
   "dependencies": {
     "@lucide/vue": "^1.83.0",

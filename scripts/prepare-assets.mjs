@@ -16,4 +16,5 @@ await mkdir(join(output,'pdfjs'),{recursive:true});
 await copyFile(join(pdf,'build/pdf.worker.min.mjs'),join(output,'pdfjs/pdf.worker.min.mjs'));
 for(const dir of ['cmaps','standard_fonts','wasm','iccs'])await cp(join(pdf,dir),join(output,'pdfjs',dir),{recursive:true});
 await copyFile(join(pdf,'LICENSE'),join(output,'pdfjs/LICENSE'));
-console.log('Prepared offline CanvasKit, fonts and PDF.js assets.');
+await import('./prepare-notices.mjs');
+console.log('Prepared offline CanvasKit, fonts, PDF.js and legal assets.');

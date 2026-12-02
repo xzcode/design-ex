@@ -10,7 +10,8 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 共用的文档、命令和渲染基础上加入日常矢量排版与组织能力，核心编辑无需账号、服务端
 或运行时 CDN。
 
-> **M14 预览版 · 0.15.0-alpha.1。** 详见 [M14 验收记录](docs/milestones/M14_ACCEPTANCE.md) 与[Web 产品规范](docs/specifications/WEB_PRODUCT.md)。
+> **M15 发布候选版 · 0.16.0-rc.1。** 详见 [M15 验收记录](docs/milestones/M15_ACCEPTANCE.md) 与[正式发布门槛](docs/specifications/RELEASE_GATES.md)。尚非正式稳定版。
+> [M14](docs/milestones/M14_ACCEPTANCE.md) 及[Web 产品规范](docs/specifications/WEB_PRODUCT.md)保留历史证据。
 > [M13](docs/milestones/M13_ACCEPTANCE.md) 及[协作规范](docs/specifications/COLLABORATION.md)保留历史证据。
 > [M12](docs/milestones/M12_ACCEPTANCE.md) 及[自动化规范](docs/specifications/AUTOMATION.md)保留历史证据。
 > [M11](docs/milestones/M11_ACCEPTANCE.md) 及[游戏资源规范](docs/specifications/GAME_ASSETS.md)保留历史证据。
@@ -19,6 +20,15 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 > [M7](docs/milestones/M7_ACCEPTANCE.md)、[M6](docs/milestones/M6_ACCEPTANCE.md)、[M5](docs/milestones/M5_ACCEPTANCE.md)、[M4](docs/milestones/M4_ACCEPTANCE.md)、[M3](docs/milestones/M3_ACCEPTANCE.md)、
 > [M2](docs/milestones/M2_ACCEPTANCE.md)、[M1](docs/milestones/M1_ACCEPTANCE.md)
 > 与 [M0](docs/milestones/M0_ACCEPTANCE.md) 保留历史证据。
+
+## M15 新增能力
+
+- 普通矢量图形的保守快速绘制路径与几何计算优化，复杂混合仍使用原路径。
+- 大文档图层列表按视口渲染，保留选择、搜索、重命名、拖动及撤销能力。
+- 撤销至已保存状态后清除旧恢复草稿，改进文件替换可靠性与弹窗键盘焦点。
+- 版本与资源完整性审查、运行时许可清单、安装包校验和，以及 Firefox/WebKit 兼容性 CI。
+
+具体性能实测与未完成的发布门槛见[M15 验收记录](docs/milestones/M15_ACCEPTANCE.md)。
 
 ## M14 新增能力
 
