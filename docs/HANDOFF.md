@@ -1,10 +1,29 @@
 # Design EX handoff
 
-Milestone: M11 game workflow. Branch: milestone/m11-game-workflow.
-Version: 0.12.0-alpha.1. Date: 2026-12-01.
-See [M11 plan](milestones/M11_PLAN.md), [game asset contract](specifications/GAME_ASSETS.md)
-and [M11 acceptance](milestones/M11_ACCEPTANCE.md). Prior milestone evidence
-remains historical; no master merge or public release.
+Milestone: M12 automation ecosystem. Branch: milestone/m12-automation.
+Version: 0.13.0-alpha.1. Date: 2026-12-02.
+See [M12 plan](milestones/M12_PLAN.md), [automation protocol](specifications/AUTOMATION.md)
+and [M12 acceptance](milestones/M12_ACCEPTANCE.md). No master merge or public release.
+
+## M12 contract
+
+Document schema remains 11. Automation plans and manifests use an independent
+version-1 JSON protocol. The portable model validates strict bounded commands
+and manifests; a detached Editor executes them using ordinary validated commands.
+An immutable, single-use review is tied to the original editor, document,
+revision, page and selection. Only an explicit permission grant publishes
+the exact reviewed snapshot in one history entry. Protected/cross-page objects
+and over-budget edits are rejected. Game and prototype dependency removal is
+reported. Installed manifests live in local preferences; each execution is
+authorized independently. The stdio MCP server returns import-ready JSON
+only; the user transfers plans into the editor. No live MCP control, arbitrary
+script runtime, hosted model, or networking is introduced.
+
+Key files: packages/document-model/src/automation.ts,
+packages/editor-core/src/automation.ts, apps/desktop/src/AutomationDialog.vue,
+scripts/design-ex-mcp.mjs and scripts/check-mcp.mjs. Native M12 smoke uses
+the production UI without adding IPC commands. M11 formatting follow-up
+passed all CI and desktop jobs.
 
 ## M11 contract
 
@@ -257,17 +276,17 @@ cargo fmt --all -- --check
 pnpm desktop:dev
 ```
 
-The Desktop build workflow runs on M0/M1/M2/M3/M4/M5/M6/M7/M8/M9/M10 feature-branch pushes or manual dispatch.
+The Desktop build workflow runs on M0/M1/M2/M3/M4/M5/M6/M7/M8/M9/M10/M11/M12 feature-branch pushes or manual dispatch.
 It creates Windows x64 EXE/MSI, macOS ARM64/Intel DMG and Linux x64 DEB/AppImage
 artifacts, plus native Linux and Mac ARM64 evidence. No public release is created.
-MSI numeric version `0.11.0.1` maps to application version `0.11.0-alpha.1`.
+MSI numeric version `0.13.0.1` maps to application version `0.13.0-alpha.1`.
 Keep exact JS/Rust clipboard-manager versions aligned at 2.5.0 and preserve the
 existing Tauri 2.12 framework line; the clipboard capability grants only text read
 and text write.
 
 ## Next phase
 
-M12: automation ecosystem. Establish a bounded extension/command API,
-plugin manifests and permissions, MCP integration and AI-assisted operations
-through the editor's existing validated history transactions. Keep existing
-native and engine validation gates separate from new feature work.
+M13: collaboration. Define shared-operation representation, conflict semantics,
+document revisions, permissions and history. Keep local-first editing and
+explicit automation authorization. Track unresolved engine/native/manual
+release gates separately.

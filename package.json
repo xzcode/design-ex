@@ -1,8 +1,8 @@
 {
   "name": "design-ex",
-  "version": "0.12.0-alpha.1",
+  "version": "0.13.0-alpha.1",
   "private": true,
-  "description": "Local-first graphics and UI design studio — M11 game asset workflow",
+  "description": "Local-first graphics and UI design studio — M12 automation ecosystem",
   "type": "module",
   "license": "Apache-2.0",
   "packageManager": "pnpm@11.25.0",
@@ -10,6 +10,7 @@
     "node": ">=22.13.0"
   },
   "scripts": {
+    "mcp": "node scripts/design-ex-mcp.mjs",
     "dev": "pnpm --dir apps/desktop dev",
     "build": "pnpm typecheck && pnpm --dir apps/desktop build",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",

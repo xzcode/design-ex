@@ -252,3 +252,5 @@ export function migrateDocument(input:unknown):DesignDocument {
 }
 
 export * from './editable-path';
+
+export * from './automation';

@@ -11,12 +11,28 @@ Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
 to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M11 preview · 0.12.0-alpha.1.** See [M11 acceptance](docs/milestones/M11_ACCEPTANCE.md) and the [game asset contract](docs/specifications/GAME_ASSETS.md).
+> **M12 preview · 0.13.0-alpha.1.** See [M12 acceptance](docs/milestones/M12_ACCEPTANCE.md) and the [automation contract](docs/specifications/AUTOMATION.md).
+> Earlier [M11](docs/milestones/M11_ACCEPTANCE.md) and the [game asset contract](docs/specifications/GAME_ASSETS.md) remain available.
 > Earlier [M10](docs/milestones/M10_ACCEPTANCE.md) evidence and the [interchange capability matrix](docs/specifications/INTERCHANGE.md) remain available.
 > Earlier [M9](docs/milestones/M9_ACCEPTANCE.md) and [M8](docs/milestones/M8_ACCEPTANCE.md) evidence is also available.
 > Earlier [M7](docs/milestones/M7_ACCEPTANCE.md), [M6](docs/milestones/M6_ACCEPTANCE.md), [M5](docs/milestones/M5_ACCEPTANCE.md), [M4](docs/milestones/M4_ACCEPTANCE.md), [M3](docs/milestones/M3_ACCEPTANCE.md),
 > [M2](docs/milestones/M2_ACCEPTANCE.md), [M1](docs/milestones/M1_ACCEPTANCE.md)
 > and [M0](docs/milestones/M0_ACCEPTANCE.md) evidence remains available.
+
+## What M12 adds
+
+- Local automation workbench: import JSON command plans, preview exact artwork
+  and changes, grant requested permissions, then apply in one undoable action.
+- Install and reuse declarative plugin manifests without executable scripts.
+- Local stdio MCP plan-preparation server and import-ready JSON responses.
+  See the [connection guide](docs/specifications/AUTOMATION.md#mcp-connection-source-checkout).
+- Explicit copy of visible-page context for external AI clients. No network,
+  model account or unrestricted filesystem access is added to the editor.
+- Retains schema 11 and all earlier document capabilities.
+
+MCP does not control a running desktop process directly. Preview and approval
+remain in the editor; the source server requires Node.js. No provider API
+or plugin script runtime is bundled.
 
 ## What M11 adds
 

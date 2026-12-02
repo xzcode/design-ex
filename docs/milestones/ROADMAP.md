@@ -100,3 +100,9 @@ schema 10. M11 follows with game asset workflows.
 See [M11 plan](M11_PLAN.md), [M11 acceptance](M11_ACCEPTANCE.md) and
 [game asset contract](../specifications/GAME_ASSETS.md). M12 follows with
 the automation ecosystem.
+
+## M12 work streams
+
+See [M12 plan](M12_PLAN.md), [M12 acceptance](M12_ACCEPTANCE.md) and
+[automation protocol](../specifications/AUTOMATION.md). M13 follows with
+collaboration semantics.

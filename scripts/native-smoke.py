@@ -871,6 +871,36 @@ def exercise_m10(driver, output):
             "nativePdfRendered": True, "pdfIccBasedAppearance": True, "pdfResolutionAndPhysicalSize": True,
             "schemaVersion": pdf_doc["schemaVersion"], "nativeFileDialogs": False}
 
+def exercise_m12(driver, output):
+    """Review and apply the production automation UI without a test hook."""
+    previous = archive_document(latest_recovery(driver, require_m1=False))
+    driver.click('[data-testid="file-menu"]')
+    driver.click('[data-testid="open-automation"]')
+    driver.click('[data-testid="automation-example"]')
+    driver.click('[data-testid="automation-preview"]')
+    wait_until(lambda: driver.count('[data-testid="automation-preview-image"]') == 1, "automation preview")
+    assert driver.script("return document.querySelector('[data-testid=automation-apply]').disabled")
+    assert archive_document(bytes(driver.invoke("recovery_load"))) == previous
+    driver.screenshot(output / "native-m12-review.png")
+    driver.click('[data-testid="automation-grant-document.create"]')
+    driver.click('[data-testid="automation-apply"]')
+    wait_until(lambda: driver.count('[data-testid="automation-dialog"]') == 0, "automation applied")
+    def created(d):
+        return len(d["nodes"]) == len(previous["nodes"]) + 5 and any(n["name"] == "Dashboard" for n in d["nodes"].values())
+    applied_bytes = latest_recovery(driver, created, require_m1=False)
+    applied = archive_document(applied_bytes)
+    assert applied["schemaVersion"] == 11 and applied["assets"] == previous["assets"]
+    assert all(applied["nodes"][key] == node for key, node in previous["nodes"].items() if node["type"] != "page")
+    driver.click('[data-testid="undo"]')
+    latest_recovery(driver, lambda d: d == previous, require_m1=False)
+    driver.click('[data-testid="redo"]')
+    restored = latest_recovery(driver, lambda d: d == applied, require_m1=False)
+    (output / "native-m12-automation.exdesign").write_bytes(restored)
+    driver.frame_barrier()
+    driver.screenshot(output / "native-m12-automation.png")
+    assert driver.count('[role="alert"]') == 0
+    return {"previewPreservedRecovery": True, "authorizationRequired": True, "editableObjectsCreated": True, "oneStepUndoRedo": True, "schemaVersion": 11}
+
 def wait_ready(driver, recovery=False):
     wait_until(lambda: driver.count('[data-testid="canvas-viewport"]') == 1, "native application DOM", 60)
     wait_until(lambda: driver.count(".canvas-loading") == 0, "native CanvasKit startup", 60)
@@ -1045,6 +1075,7 @@ def main():
             report["m8"] = exercise_m8(driver, output)
             report["m9"] = exercise_m9(driver, output)
             report["m10"] = exercise_m10(driver, output)
+            report["m12"] = exercise_m12(driver, output)
             assert all(item["completed"] for item in report["frameBarriers"].values()), "Native requestAnimationFrame failed the bounded two-frame liveness check"
             assert report["presentation"]["editedCanvasChanged"], "Native canvas pixels stayed unchanged after text edit and redo; inspect fit/CPU diagnostic captures"
             report["claims"]["nativeLinuxWebKit"] = True

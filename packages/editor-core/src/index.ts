@@ -243,6 +243,27 @@ export class Editor {
     if(JSON.stringify(settings)===JSON.stringify(this._document.game))return;
     this.change('Game assets',doc=>{const next={...doc};if(settings)next.game=clones(settings);else delete next.game;return next;});
   }
+  /** Conservative preflight: a reviewed transaction must fit the undo budget.
+   * Whole snapshots overestimate the actual node/asset delta; removed raster
+   * tile bytes are also charged by the existing history implementation. */
+  assertPreparedAutomationBudget(base:DesignDocument,next:DesignDocument):void{
+    if(base===next||JSON.stringify(base)===JSON.stringify(next))return;
+    const bytes=new TextEncoder().encode(JSON.stringify({before:base,after:next})).byteLength+8192+
+      Object.entries(base.assets).filter(([id])=>id.startsWith('tile-')&&!next.assets[id]).reduce((sum,[,asset])=>sum+asset.byteLength,0);
+    if(bytes>this.historyBudget)throw Error('Automation would exceed the undo history budget');
+  }
+  /** Internal automation bridge: publish a previously validated detached
+   * command result in one history entry, without intermediate notifications.
+   * Untrusted callers are never given this method or arbitrary snapshots. */
+  commitPreparedAutomation(base:DesignDocument,revision:number,next:DesignDocument,pageId:string,selection:string[],label:string):void{
+    if(this.transaction||this._document!==base||this.documentRevision!==revision||next.id!==base.id)throw Error('Automation review is stale');
+    validateDocument(next);
+    for(const [id,asset] of Object.entries(next.assets))if(JSON.stringify(asset)!==JSON.stringify(base.assets[id])||!this.assets.has(id))throw Error('Automation cannot introduce image assets');
+    if(JSON.stringify(next)===JSON.stringify(base))return;
+    this.assertPreparedAutomationBudget(base,next);
+    this.beginTransaction(label);
+    try{this.setDocument(next);this.setView(pageId,selection);this.commitTransaction();}catch(e){this.cancelTransaction();throw e;}
+  }
   renameDocument(name:string):void {if(typeof name!=='string'||name.length>1024)throw new Error('Invalid document name');if(name===this._document.name)return;this.change('Rename document',d=>({...d,name}));}
   create(type:NodeKind,options:Partial<SceneNode>={}):string {
     if(type==='page')return this.addPage(options.name);

@@ -10,12 +10,27 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 共用的文档、命令和渲染基础上加入日常矢量排版与组织能力，核心编辑无需账号、服务端
 或运行时 CDN。
 
-> **M11 预览版 · 0.12.0-alpha.1。** 详见 [M11 验收记录](docs/milestones/M11_ACCEPTANCE.md) 与[游戏资源规范](docs/specifications/GAME_ASSETS.md)。
+> **M12 预览版 · 0.13.0-alpha.1。** 详见 [M12 验收记录](docs/milestones/M12_ACCEPTANCE.md) 与[自动化规范](docs/specifications/AUTOMATION.md)。
+> [M11](docs/milestones/M11_ACCEPTANCE.md) 及[游戏资源规范](docs/specifications/GAME_ASSETS.md)保留历史证据。
 > [M10](docs/milestones/M10_ACCEPTANCE.md) 及[格式能力矩阵](docs/specifications/INTERCHANGE.md)保留历史证据。
 > [M9](docs/milestones/M9_ACCEPTANCE.md)、[M8](docs/milestones/M8_ACCEPTANCE.md) 保留历史验收证据。
 > [M7](docs/milestones/M7_ACCEPTANCE.md)、[M6](docs/milestones/M6_ACCEPTANCE.md)、[M5](docs/milestones/M5_ACCEPTANCE.md)、[M4](docs/milestones/M4_ACCEPTANCE.md)、[M3](docs/milestones/M3_ACCEPTANCE.md)、
 > [M2](docs/milestones/M2_ACCEPTANCE.md)、[M1](docs/milestones/M1_ACCEPTANCE.md)
 > 与 [M0](docs/milestones/M0_ACCEPTANCE.md) 保留历史证据。
+
+## M12 新增能力
+
+- 本地自动化工作台：导入 JSON 命令计划，预演实际设计与变更范围，
+  独立授权后一次性应用，可撤销重做。
+- 安装、管理和复用声明式插件清单，不运行任意第三方脚本。
+- 本地 stdio MCP Server：返回可直接导入的命令计划或插件 JSON，
+  详见[接入说明](docs/specifications/AUTOMATION.md#mcp-connection-source-checkout)。
+- 可显式复制当前可见页面上下文用于外部 AI 客户端；不会自动联网或上传。
+- 保留 Schema 11 和既有文档功能。
+
+MCP 当前是命令计划准备服务，尚不直接控制运行中的桌面应用；
+用户在编辑器内预演与授权。源码方式启动服务需要 Node.js，
+不内置第三方模型 API 或任意脚本运行环境。
 
 ## M11 新增能力
 

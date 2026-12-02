@@ -39,3 +39,13 @@ test('shipped game asset workbench creates a preset and exports a ZIP under nati
  const data=new Uint8Array(await readFile((await d.path())!)),{unzipSync}=await import('fflate');const files=unzipSync(data);expect(files['1x/atlas.png']).toBeDefined();expect(files['1x/atlas.json']).toBeDefined();
  expect(await page.evaluate(()=>(window as any).__DESIGN_EX__)).toBeUndefined();expect(await page.evaluate(()=>(window as any).__cspViolations)).toEqual([]);expect(errors).toEqual([]);
 });
+
+test('shipped automation reviews and applies editable artwork offline under native CSP',async({page})=>{
+ const errors:string[]=[],external:string[]=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(!r.url().startsWith('http://127.0.0.1:1422')&&!r.url().startsWith('blob:')&&!r.url().startsWith('data:'))external.push(r.url());});
+ await page.addInitScript(()=>{localStorage.setItem('design-ex.locale','en');localStorage.setItem('design-ex.backend','cpu');Object.assign(window,{__cspViolations:[]});document.addEventListener('securitypolicyviolation',e=>(window as any).__cspViolations.push(e.violatedDirective));});
+ await page.goto('/');await expect(page.locator('.canvas-loading')).toBeHidden({timeout:30000});
+ await page.getByTestId('file-menu').click();await page.getByTestId('open-automation').click();await page.getByTestId('automation-example').click();await page.getByTestId('automation-preview').click();
+ await expect(page.getByTestId('automation-preview-image')).toBeVisible();await expect(page.getByTestId('automation-apply')).toBeDisabled();await page.getByTestId('automation-grant-document.create').check();await page.getByTestId('automation-apply').click();await expect(page.getByTestId('layer-frame')).toHaveCount(1);
+ await page.getByTestId('undo').click();await expect(page.getByTestId('layer-frame')).toHaveCount(0);await page.getByTestId('redo').click();await expect(page.getByTestId('layer-frame')).toHaveCount(1);
+ expect(await page.evaluate(()=>(window as any).__DESIGN_EX__)).toBeUndefined();expect(await page.evaluate(()=>(window as any).__cspViolations)).toEqual([]);expect(errors).toEqual([]);expect(external).toEqual([]);
+});
