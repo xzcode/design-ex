@@ -47,3 +47,5 @@ overwrite the original disk file. See the contract for security, deployment,
 quota and recovery details.
 
 No master merge or public release.
+
+The implementation commit `6c036fb` subsequently passed [all CI jobs](https://github.com/xzcode/design-ex/actions/runs/46826062967) and [all four desktop jobs](https://github.com/xzcode/design-ex/actions/runs/46826062977), including Linux native collaboration smoke.

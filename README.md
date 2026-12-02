@@ -11,7 +11,8 @@ Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
 to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M13 preview · 0.14.0-alpha.1.** See [M13 acceptance](docs/milestones/M13_ACCEPTANCE.md) and the [collaboration contract](docs/specifications/COLLABORATION.md).
+> **M14 preview · 0.15.0-alpha.1.** See [M14 acceptance](docs/milestones/M14_ACCEPTANCE.md) and the [web product specification](docs/specifications/WEB_PRODUCT.md).
+> Earlier [M13](docs/milestones/M13_ACCEPTANCE.md) and the [collaboration contract](docs/specifications/COLLABORATION.md) remain available.
 > Earlier [M12](docs/milestones/M12_ACCEPTANCE.md) and the [automation contract](docs/specifications/AUTOMATION.md) remain available.
 > Earlier [M11](docs/milestones/M11_ACCEPTANCE.md) and the [game asset contract](docs/specifications/GAME_ASSETS.md) remain available.
 > Earlier [M10](docs/milestones/M10_ACCEPTANCE.md) evidence and the [interchange capability matrix](docs/specifications/INTERCHANGE.md) remain available.
@@ -19,6 +20,21 @@ account, server or runtime CDN.
 > Earlier [M7](docs/milestones/M7_ACCEPTANCE.md), [M6](docs/milestones/M6_ACCEPTANCE.md), [M5](docs/milestones/M5_ACCEPTANCE.md), [M4](docs/milestones/M4_ACCEPTANCE.md), [M3](docs/milestones/M3_ACCEPTANCE.md),
 > [M2](docs/milestones/M2_ACCEPTANCE.md), [M1](docs/milestones/M1_ACCEPTANCE.md)
 > and [M0](docs/milestones/M0_ACCEPTANCE.md) evidence remains available.
+
+## What M14 adds
+
+- Separate browser product with a local project library, transactional
+  revision-checked IndexedDB saves, independent recovery drafts, and
+  portable EXDESIGN import/download.
+- Installable web manifest, versioned offline application shell, storage
+  usage/permission controls, and offline reload/edit/save.
+- Same editor, schema 11, optional collaboration and 13 interface languages.
+  No login or mandatory network service for local editing.
+
+Build and run with `pnpm web:build` and `pnpm web:serve` (loopback port
+1424). Deploy the complete `apps/web/dist/` at a dedicated HTTPS origin.
+See [web deployment, support and storage boundaries](docs/specifications/WEB_PRODUCT.md).
+Browser storage is not a backup; download important documents.
 
 ## What M13 adds
 

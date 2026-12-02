@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 export default defineConfig({
- testDir:'./tests', testMatch:'**/*.spec.ts', testIgnore:'**/production.spec.ts', timeout:60000, expect:{timeout:10000},
+ testDir:'./tests', testMatch:'**/*.spec.ts', testIgnore:['**/production.spec.ts','**/m14-web-product.spec.ts'], timeout:60000, expect:{timeout:10000},
  outputDir:'test-results/browser',
  fullyParallel:false,workers:1,retries:process.env.CI?1:0,
  reporter:[['list'],['html',{open:'never'}]],

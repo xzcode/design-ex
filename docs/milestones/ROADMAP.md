@@ -112,3 +112,9 @@ collaboration semantics.
 See [M13 plan](M13_PLAN.md), [M13 acceptance](M13_ACCEPTANCE.md) and
 [collaboration protocol](../specifications/COLLABORATION.md). M14 follows
 with the web product.
+
+## M14 work streams
+
+See [M14 plan](M14_PLAN.md), [M14 acceptance](M14_ACCEPTANCE.md) and
+[web product contract](../specifications/WEB_PRODUCT.md). M15 follows with
+stable release gates.

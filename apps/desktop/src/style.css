@@ -59,3 +59,6 @@
 .exchange-warning-list{list-style:none;padding:0;margin:18px 0;display:grid;gap:12px}
 .exchange-warning-list li{border:1px solid var(--border);border-radius:8px;padding:12px;overflow-wrap:anywhere}
 .exchange-warning-list p{margin:4px 0;line-height:1.5}.exchange-warning-list code{font-size:10px;opacity:.6}
+
+/* M14 web product: keep the same artwork workspace and expose the project library. */
+.web-status{color:var(--muted);white-space:nowrap}.web-product .title-actions [data-testid="open-web-projects"]{white-space:nowrap;max-width:150px;overflow:hidden}.web-product .title-actions [data-testid="open-web-projects"] span{overflow:hidden;text-overflow:ellipsis}@media(max-width:1100px){.web-product .title-actions [data-testid="open-web-projects"] span{display:none}}

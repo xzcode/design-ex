@@ -1,8 +1,8 @@
 {
   "name": "design-ex",
-  "version": "0.14.0-alpha.1",
+  "version": "0.15.0-alpha.1",
   "private": true,
-  "description": "Local-first graphics and UI design studio \u2014 M13 collaboration",
+  "description": "Local-first graphics and UI design studio \u2014 M14 web product",
   "type": "module",
   "license": "Apache-2.0",
   "packageManager": "pnpm@11.25.0",
@@ -12,7 +12,7 @@
   "scripts": {
     "mcp": "node scripts/design-ex-mcp.mjs",
     "dev": "pnpm --dir apps/desktop dev",
-    "build": "pnpm typecheck && pnpm --dir apps/desktop build && pnpm collab:build",
+    "build": "pnpm typecheck && pnpm --dir apps/desktop build && pnpm collab:build && pnpm web:build",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
@@ -22,7 +22,10 @@
     "benchmark": "node benchmarks/renderer.mjs",
     "test:production": "pnpm build && playwright test -c playwright.production.config.ts",
     "collab:build": "vite build --config apps/collaboration/vite.config.ts --outDir apps/collaboration/dist",
-    "collab:serve": "node apps/collaboration/dist/server.mjs"
+    "collab:serve": "node apps/collaboration/dist/server.mjs",
+    "web:build": "node scripts/prepare-assets.mjs && pnpm --dir apps/desktop exec vite build --mode web --outDir ../web/dist --emptyOutDir && node scripts/prepare-web.mjs",
+    "web:serve": "node scripts/serve-web.mjs",
+    "web:test": "playwright test -c playwright.web.config.ts"
   },
   "dependencies": {
     "@lucide/vue": "^1.83.0",

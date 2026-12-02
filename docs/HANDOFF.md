@@ -1,9 +1,27 @@
 # Design EX handoff
 
-Milestone: M13 collaboration. Branch: milestone/m13-collaboration.
-Version: 0.14.0-alpha.1. Date: 2026-12-02.
-See [M13 plan](milestones/M13_PLAN.md), [collaboration protocol](specifications/COLLABORATION.md)
-and [M13 acceptance](milestones/M13_ACCEPTANCE.md). No master merge or public release.
+Milestone: M14 web product. Branch: milestone/m14-web-product.
+Version: 0.15.0-alpha.1. Date: 2026-12-02.
+See [M14 plan](milestones/M14_PLAN.md), [web product contract](specifications/WEB_PRODUCT.md)
+and [M14 acceptance](milestones/M14_ACCEPTANCE.md). No master merge or public release.
+
+## M14 contract
+
+Schema 11 is unchanged. A dedicated Vite web mode and separate static build
+enable the origin-scoped IndexedDB project library with atomic metadata/archive
+transactions and revision compare-and-swap. Independent session drafts prevent
+cross-tab recovery overwrites. Download does not clear dirty state; local
+save is independent of shared publication. Recovery opens an unsaved copy.
+Project storage can be evicted; request persistence and download backups.
+The offline shell caches only a verified list of packaged static resources,
+not user documents/API responses. New versions wait for old tabs to close.
+Desktop and ordinary browser preview retain existing save/recovery behavior.
+
+Key paths: apps/desktop/src/{WebProjectsDialog.vue,web-workspace.ts,web-runtime.ts},
+scripts/{prepare-web,serve-web}.mjs, playwright.web.config.ts, and
+tests/m14-web-product.spec.ts. Run pnpm web:build, pnpm web:serve and
+pnpm web:test. Artifact apps/web/dist/ is deployable at an HTTPS origin root;
+no public deployment performed. M13 completed all cloud CI and desktop jobs.
 
 ## M13 contract
 
@@ -294,17 +312,17 @@ cargo fmt --all -- --check
 pnpm desktop:dev
 ```
 
-The Desktop build workflow runs on M0/M1/M2/M3/M4/M5/M6/M7/M8/M9/M10/M11/M12/M13 feature-branch pushes or manual dispatch.
+The Desktop build workflow runs on M0/M1/M2/M3/M4/M5/M6/M7/M8/M9/M10/M11/M12/M13/M14 feature-branch pushes or manual dispatch.
 It creates Windows x64 EXE/MSI, macOS ARM64/Intel DMG and Linux x64 DEB/AppImage
 artifacts, plus native Linux and Mac ARM64 evidence. No public release is created.
-MSI numeric version `0.14.0.1` maps to application version `0.14.0-alpha.1`.
+MSI numeric version `0.15.0.1` maps to application version `0.15.0-alpha.1`.
 Keep exact JS/Rust clipboard-manager versions aligned at 2.5.0 and preserve the
 existing Tauri 2.12 framework line; the clipboard capability grants only text read
 and text write.
 
 ## Next phase
 
-M14: web product. Define browser storage, capability and deployment
-contracts, safe import/export and independent browser recovery. Preserve
-offline editing and optional revision collaboration. Track remaining manual
-native, engine and release gates.
+M15: stable release. Review performance, file compatibility, schema migration,
+accessibility, native install and signing/notarization, browser support matrix,
+error/recovery UX, distribution and release evidence. Preserve optional
+collaboration, local-first operation and explicit automation authorization.

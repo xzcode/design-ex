@@ -10,7 +10,8 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 共用的文档、命令和渲染基础上加入日常矢量排版与组织能力，核心编辑无需账号、服务端
 或运行时 CDN。
 
-> **M13 预览版 · 0.14.0-alpha.1。** 详见 [M13 验收记录](docs/milestones/M13_ACCEPTANCE.md) 与[协作规范](docs/specifications/COLLABORATION.md)。
+> **M14 预览版 · 0.15.0-alpha.1。** 详见 [M14 验收记录](docs/milestones/M14_ACCEPTANCE.md) 与[Web 产品规范](docs/specifications/WEB_PRODUCT.md)。
+> [M13](docs/milestones/M13_ACCEPTANCE.md) 及[协作规范](docs/specifications/COLLABORATION.md)保留历史证据。
 > [M12](docs/milestones/M12_ACCEPTANCE.md) 及[自动化规范](docs/specifications/AUTOMATION.md)保留历史证据。
 > [M11](docs/milestones/M11_ACCEPTANCE.md) 及[游戏资源规范](docs/specifications/GAME_ASSETS.md)保留历史证据。
 > [M10](docs/milestones/M10_ACCEPTANCE.md) 及[格式能力矩阵](docs/specifications/INTERCHANGE.md)保留历史证据。
@@ -18,6 +19,16 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 > [M7](docs/milestones/M7_ACCEPTANCE.md)、[M6](docs/milestones/M6_ACCEPTANCE.md)、[M5](docs/milestones/M5_ACCEPTANCE.md)、[M4](docs/milestones/M4_ACCEPTANCE.md)、[M3](docs/milestones/M3_ACCEPTANCE.md)、
 > [M2](docs/milestones/M2_ACCEPTANCE.md)、[M1](docs/milestones/M1_ACCEPTANCE.md)
 > 与 [M0](docs/milestones/M0_ACCEPTANCE.md) 保留历史证据。
+
+## M14 新增能力
+
+- 独立浏览器产品：项目库、带版本校验的 IndexedDB 原子保存、独立恢复草稿、EXDESIGN 导入及下载。
+- PWA 安装清单、版本化离线资源、浏览器存储用量与持久存储权限控制，支持断网刷新、编辑与保存。
+- 复用已有设计编辑器、Schema 11、可选协作及 13 种界面语言；本地编辑无需账号或必需的服务端。
+
+运行 `pnpm web:build` 和 `pnpm web:serve`（本地端口 1424）。独立静态部署目录为
+`apps/web/dist/`，部署在专用 HTTPS 域名根目录。详见[部署及支持边界](docs/specifications/WEB_PRODUCT.md)。
+浏览器存储不是永久备份，重要文档请下载保存。
 
 ## M13 新增能力
 

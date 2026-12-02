@@ -6,7 +6,7 @@ import { Editor } from '@design-ex/editor-core';
 import { exportBounds } from '@design-ex/render-engine';
 import { createDocument, createSampleDocument, worldMatrix, invert, applyMatrix, multiply, nodeBounds, localBounds, unionBounds, topLevelSelection, effectiveState, pathKinds, editableContours, FONT_FAMILIES, FRAME_PRESETS, isFlowChild, instanceRoot, componentRoot, type CharacterStyle, type ParagraphFormat } from '@design-ex/document-model';
 import type { SceneNode, Matrix, Point, BooleanOperation, LayoutDirection, BindingField, OverrideGroup, SharedTextStyle } from '@design-ex/document-model';
-import { encodeDocument, decodeDocument, validateImageBytes as inspectImage } from '@design-ex/file-format';
+import { encodeDocument, decodeDocument, FILE_LIMITS, validateImageBytes as inspectImage } from '@design-ex/file-format';
 import EditorCanvas from './EditorCanvas.vue';
 import type { Tool, CanvasContextMenu } from './EditorCanvas.vue';
 import ActionMenu from './ActionMenu.vue';
@@ -28,6 +28,9 @@ import ColorSettingsDialog from './ColorSettingsDialog.vue';
 import GameAssetDialog from './GameAssetDialog.vue';
 import AutomationDialog from './AutomationDialog.vue';
 import CollaborationDialog from './CollaborationDialog.vue';
+import WebProjectsDialog from './WebProjectsDialog.vue';
+import {webWorkspace,WorkspaceConflict,type ProjectReference,type WorkspaceEntry} from './web-workspace';
+import {webProduct,networkOnline,offlineCache} from './web-runtime';
 import type {SharedSnapshot,LocalSnapshot} from './collaboration';
 import { previewAutomation, applyAutomation, type AutomationPreview } from '../../../packages/editor-core/src/automation';
 import type { AutomationPlan, Permission } from '@design-ex/document-model';
@@ -46,6 +49,8 @@ import { encodeSelectionClipboard, decodeSelectionClipboard, CLIPBOARD_PREFIX } 
 import { initialLanguage, resolveLocale, languageOptions } from './i18n';
 import { native, openNativeDocument, importNativeImage, saveDocument, exportImage, loadRecovery, writeRecovery, clearRecovery, readPreference, writePreference, readClipboardText, writeClipboardText, importNativeSvg, exportSvgFile, importNativeInterchange, exportInterchangeFile, exportGameFile } from './platform';
 const {t,locale}=useI18n();
+const showWebProjects=ref(false),webOpening=ref(false),webProject=ref<ProjectReference|null>(null);
+let webDraft:ProjectReference|null=null;
 const showAutomation=ref(false),showCollaboration=ref(false),collaborationMounted=ref(false),collaborationWorking=ref(false);
 const showGame=ref(false),gameExportError=ref('');
 const panelMode=ref<'design'|'prototype'|'inspect'|'pixel'>('design');
@@ -144,13 +149,24 @@ function notify(message:string){toast.value=message;clearTimeout(toastTimer);toa
 function fail(reason:unknown){error.value=reason instanceof Error?reason.message:String(reason);}
 function safe(action:()=>unknown){try{action();}catch(e){fail(e);}}
 function queueRecovery(task:()=>Promise<void>){recoveryQueue=recoveryQueue.then(task).catch(e=>{recoveryStatus.value=false;error.value=`${t('storageError')} ${e instanceof Error?e.message:String(e)}`;});return recoveryQueue;}
-function invalidateRecovery(){recoveryEpoch++;clearTimeout(autosaveTimer);lastRevision=-1;recoveryStatus.value=false;return queueRecovery(()=>clearRecovery());}
+async function clearOwnRecovery(){
+ if(!webProduct){await clearRecovery();return;}
+ const draft=webDraft;webDraft=null;
+ if(draft)try{await webWorkspace.remove(draft,'draft');}catch(e){if(!(e instanceof WorkspaceConflict))throw e;}
+}
+function invalidateRecovery(){recoveryEpoch++;clearTimeout(autosaveTimer);lastRevision=-1;recoveryStatus.value=false;return queueRecovery(clearOwnRecovery);}
 function scheduleRecovery(){
- if(!recoveryReady||editor.inTransaction||editor.documentRevision===lastRevision||!editor.isDirty)return;
+ if(!recoveryReady||editor.inTransaction)return;
+ if(webProduct&&!editor.isDirty){if(webDraft||lastRevision!==-1)void invalidateRecovery();return;}
+ if(editor.documentRevision===lastRevision||!editor.isDirty)return;
  recoveryStatus.value=false;const rev=editor.documentRevision;lastRevision=rev;clearTimeout(autosaveTimer);const epoch=recoveryEpoch;
  autosaveTimer=setTimeout(()=>{
   const snapshot=editor.document,assets=new Map(editor.assets);
-  void queueRecovery(async()=>{const bytes=await encodeDocument(snapshot,assets);if(epoch!==recoveryEpoch||snapshot.id!==editor.document.id||editor.documentRevision!==rev)return;await writeRecovery(bytes);recoveryStatus.value=epoch===recoveryEpoch&&snapshot.id===editor.document.id&&editor.documentRevision===rev;});
+  void queueRecovery(async()=>{const bytes=await encodeDocument(snapshot,assets);if(epoch!==recoveryEpoch||snapshot.id!==editor.document.id||editor.documentRevision!==rev)return;if(webProduct){
+    try{webDraft=await webWorkspace.saveEncoded(snapshot,bytes,'draft',webDraft);}
+    catch(e){if(e instanceof WorkspaceConflict){webDraft=await webWorkspace.saveEncoded(snapshot,bytes,'draft',null);}else{lastRevision=-1;throw e;}}
+   }else await writeRecovery(bytes);
+   recoveryStatus.value=epoch===recoveryEpoch&&snapshot.id===editor.document.id&&editor.documentRevision===rev;});
  },650);
 }
 const unsubscribe=editor.subscribe(()=>{revision.value++;scheduleRecovery();});
@@ -374,33 +390,60 @@ function editableTarget(target:EventTarget|null){return target instanceof HTMLEl
 // Cocoa's native Edit menu dispatches clipboard events as well as keyboard
 // shortcuts. Preserve native text editing; handle only the object clipboard.
 function clipboardEvent(event:ClipboardEvent){
- if(preview.value||editableTarget(event.target)||editableTarget(document.activeElement)||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||!!interchangePending.value||showConversionReport.value||showColorSettings.value||showGame.value||showAutomation.value||showCollaboration.value)return;
+ if(preview.value||editableTarget(event.target)||editableTarget(document.activeElement)||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||!!interchangePending.value||showConversionReport.value||showColorSettings.value||showGame.value||showAutomation.value||showCollaboration.value||showWebProjects.value)return;
  event.preventDefault();if(busy.value)return;
  if(event.type==='paste')void pasteSelection(false,undefined,event.clipboardData?.getData('text/plain')||undefined);else void copySelection(event.type==='cut');
 }
 function clipboardAvailability(event:Event){
- if(preview.value||busy.value||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||!!interchangePending.value||showConversionReport.value||showColorSettings.value||showGame.value||showAutomation.value||showCollaboration.value||editableTarget(event.target)||editableTarget(document.activeElement))return;
+ if(preview.value||busy.value||confirmPrompt.value||recoveryPrompt.value||showHelp.value||showExport.value||!!interchangePending.value||showConversionReport.value||showColorSettings.value||showGame.value||showAutomation.value||showCollaboration.value||showWebProjects.value||editableTarget(event.target)||editableTarget(document.activeElement))return;
  if(event.type==='beforepaste'||selection.value.length)event.preventDefault();
 }
-function newDocument(example=false){if(busy.value)return;showFile.value=false;void withUnsaved(async()=>{await invalidateRecovery();clearAssetUrls();editor.replaceDocument(example?createSampleDocument():createDocument(t('untitled')));currentPath.value=null;collapsed.value=new Set();if(example)editor.markUnsaved();await nextTick();stage.value?.fit();});}
+function newDocument(example=false){if(busy.value||saving.value)return;showFile.value=false;showWebProjects.value=false;void withUnsaved(async()=>{await invalidateRecovery();clearAssetUrls();webProject.value=null;editor.replaceDocument(example?createSampleDocument():createDocument(t('untitled')));currentPath.value=null;collapsed.value=new Set();if(example)editor.markUnsaved();await nextTick();stage.value?.fit();});}
 async function withUnsaved(action:()=>void|Promise<void>){stage.value?.cancel();if(editor.isDirty){pendingAction=action;confirmPrompt.value=true;}else await action();}
 async function finishConfirm(choice:'save'|'discard'|'cancel'){
  if(choice==='cancel'){confirmPrompt.value=false;pendingAction=null;return;}
  if(choice==='save'&&!await save(false))return;
  const action=pendingAction;pendingAction=null;confirmPrompt.value=false;await action?.();
 }
-async function open(){if(busy.value)return;showFile.value=false;if(native){try{const file=await openNativeDocument();if(file)await openBytes(file.bytes,file.path);}catch(e){fail(e);}}else fileInput.value?.click();}
+async function open(){if(busy.value||saving.value)return;showFile.value=false;if(webProduct){openWebProjects();return;}if(native){try{const file=await openNativeDocument();if(file)await openBytes(file.bytes,file.path);}catch(e){fail(e);}}else fileInput.value?.click();}
 async function openBytes(bytes:Uint8Array,path:string|null){
  if(busy.value)return;
- try{const loaded=await decodeDocument(bytes);await withUnsaved(async()=>{await invalidateRecovery();clearAssetUrls();editor.replaceDocument(loaded.document,loaded.assets);currentPath.value=path;collapsed.value=new Set();await nextTick();stage.value?.fit();});}catch(e){fail(e);}
+ try{const loaded=await decodeDocument(bytes);await withUnsaved(async()=>{await invalidateRecovery();clearAssetUrls();webProject.value=null;editor.replaceDocument(loaded.document,loaded.assets);currentPath.value=path;collapsed.value=new Set();await nextTick();stage.value?.fit();});}catch(e){fail(e);}
 }
-async function onFile(e:Event){const input=e.target as HTMLInputElement,file=input.files?.[0];input.value='';if(file)await openBytes(new Uint8Array(await file.arrayBuffer()),null);}
+async function onFile(e:Event){const input=e.target as HTMLInputElement,file=input.files?.[0];input.value='';if(file){if(file.size>FILE_LIMITS.archiveBytes){fail(t('exchangeFileLimit'));return;}showWebProjects.value=false;await openBytes(new Uint8Array(await file.arrayBuffer()),null);}}
+function openWebProjects(){if(!webProduct||busy.value||saving.value||recoveryPrompt.value||confirmPrompt.value)return;stage.value?.cancel();showFile.value=false;menu.value=null;showWebProjects.value=true;}
+async function openWebEntry(entry:WorkspaceEntry){
+ if(!webProduct||webOpening.value||busy.value||saving.value)return;webOpening.value=true;
+ try{
+  const loaded=await webWorkspace.read(entry,entry.kind);showWebProjects.value=false;
+  await withUnsaved(async()=>{
+   busy.value=true;try{await invalidateRecovery();clearAssetUrls();webProject.value=null;editor.replaceDocument(loaded.snapshot.document,loaded.snapshot.assets);currentPath.value=null;collapsed.value=new Set();panelMode.value='design';tool.value='select';
+    if(entry.kind==='project')webProject.value={id:loaded.entry.id,revision:loaded.entry.revision};else editor.markUnsaved();
+    notify(t(entry.kind==='draft'?'restoreDone':'webOpened'));await nextTick();stage.value?.fit();
+   }finally{busy.value=false;}
+  });
+ }catch(e){fail(e instanceof WorkspaceConflict?t('webConflict'):e);}finally{webOpening.value=false;}
+}
+async function downloadWebCopy(){
+ if(busy.value||saving.value)return;stage.value?.cancel();showWebProjects.value=false;showFile.value=false;busy.value=true;
+ try{const snapshot=editor.document,bytes=await encodeDocument(snapshot,new Map(editor.assets));await saveDocument(bytes,snapshot.name,null);notify(t('webDownloadStarted'));}
+ catch(e){fail(e);}finally{busy.value=false;}
+}
+function importWebFile(){if(busy.value||saving.value)return;showFile.value=false;fileInput.value?.click();}
+function saveWebCurrent(){showWebProjects.value=false;void save(false);}
 async function save(as=false):Promise<boolean>{
- if(saving.value||busy.value)return false;if(stage.value&&!stage.value.finishPen())return false;stage.value?.cancel();showFile.value=false;saving.value=true;
+ if(saving.value||busy.value)return false;if(stage.value&&!stage.value.finishPen())return false;stage.value?.cancel();showFile.value=false;saving.value=true;if(webProduct)busy.value=true;
  const revision=editor.documentRevision,id=editor.document.id,snapshot=editor.document,assets=new Map(editor.assets),savePath=as?null:currentPath.value;
- try{const bytes=await encodeDocument(snapshot,assets);const path=await saveDocument(bytes,snapshot.name,savePath);
+ try{const bytes=await encodeDocument(snapshot,assets);
+ if(webProduct){
+  const saved=await webWorkspace.saveEncoded(snapshot,bytes,'project',as?null:webProject.value);
+  if(editor.document.id!==id)return false;
+  webProject.value={id:saved.id,revision:saved.revision};const clean=editor.markSavedRevision(revision);
+  if(clean)await invalidateRecovery();notify(t('webSaved'));return clean;
+ }
+ const path=await saveDocument(bytes,snapshot.name,savePath);
  if(path===null)return false;if(editor.document.id===id){if(native)currentPath.value=path;const clean=editor.markSavedRevision(revision);if(clean)await invalidateRecovery();notify(t(native?'saveDone':'savedBrowser'));return clean;}return false;
- }catch(e){fail(e);return false;}finally{saving.value=false;}
+ }catch(e){fail(e instanceof WorkspaceConflict?t('webConflict'):e);return false;}finally{saving.value=false;if(webProduct)busy.value=false;}
 }
 async function importImage(){showFile.value=false;if(native){try{const file=await importNativeImage();if(file)await insertImage(file.bytes,file.name);}catch(e){fail(e);}}else imageInput.value?.click();}
 async function insertImage(bytes:Uint8Array,name:string){
@@ -438,7 +481,7 @@ async function confirmInterchangeImport(options:InterchangeImportOptions){
   interchangePending.value=null;busy.value=false;
   await withUnsaved(async()=>{
    busy.value=true;
-   try{await invalidateRecovery();clearAssetUrls();editor.replaceDocument(loaded.document,loaded.assets);editor.markUnsaved();currentPath.value=null;collapsed.value=new Set();panelMode.value='design';tool.value='select';conversionReport.value=loaded.report;showConversionReport.value=true;await nextTick();stage.value?.fit();}
+   try{await invalidateRecovery();clearAssetUrls();webProject.value=null;editor.replaceDocument(loaded.document,loaded.assets);editor.markUnsaved();currentPath.value=null;collapsed.value=new Set();panelMode.value='design';tool.value='select';conversionReport.value=loaded.report;showConversionReport.value=true;await nextTick();stage.value?.fit();}
    catch(e){fail(e);}finally{busy.value=false;}
   });
  }catch(e){fail(e);}finally{busy.value=false;}
@@ -451,7 +494,7 @@ async function installCollaboration(snapshot:SharedSnapshot,expected:LocalSnapsh
  try{
   await invalidateRecovery();
   if(editor.document!==expected.document||editor.documentRevision!==expected.revision)throw Error('Local document changed; review again');
-  clearAssetUrls();editor.replaceDocument(snapshot.document,snapshot.assets);currentPath.value=null;collapsed.value=new Set();editor.markUnsaved();panelMode.value='design';tool.value='select';await nextTick();stage.value?.fit();
+  clearAssetUrls();webProject.value=null;editor.replaceDocument(snapshot.document,snapshot.assets);currentPath.value=null;collapsed.value=new Set();editor.markUnsaved();panelMode.value='design';tool.value='select';await nextTick();stage.value?.fit();
  }catch(e){scheduleRecovery();throw e;}finally{busy.value=false;}
 }
 function openAutomation(){if(busy.value)return;stage.value?.cancel();showFile.value=false;menu.value=null;showAutomation.value=true;}
@@ -520,7 +563,7 @@ async function rasterize(){
  }catch(e){fail(e);}finally{busy.value=false;}
 }
 async function resolveRecovery(resume:boolean){
- try{if(resume&&recoveryCandidate.value){const loaded=await decodeDocument(recoveryCandidate.value);clearAssetUrls();editor.replaceDocument(loaded.document,loaded.assets);editor.markUnsaved();notify(t('restoreDone'));}
+ try{if(resume&&recoveryCandidate.value){const loaded=await decodeDocument(recoveryCandidate.value);clearAssetUrls();webProject.value=null;editor.replaceDocument(loaded.document,loaded.assets);editor.markUnsaved();notify(t('restoreDone'));}
  else await invalidateRecovery();recoveryCandidate.value=null;recoveryPrompt.value=false;recoveryReady=true;lastRevision=-1;scheduleRecovery();await nextTick();stage.value?.fit();
  }catch(e){fail(e);}
 }
@@ -528,6 +571,7 @@ function nudge(dx:number,dy:number){safe(()=>{editor.beginTransaction('Nudge');t
 function keydown(e:KeyboardEvent){
  if(preview.value){if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();closePreview();}return;}
  if(e.defaultPrevented||busy.value||recoveryPrompt.value||confirmPrompt.value)return;
+ if(showWebProjects.value){if(e.key==='Escape'&&!webOpening.value){e.preventDefault();showWebProjects.value=false;}return;}
  if(showCollaboration.value){if(e.key==='Escape'&&!collaborationWorking.value){e.preventDefault();showCollaboration.value=false;}return;}
  if(showAutomation.value){if(e.key==='Escape'){e.preventDefault();showAutomation.value=false;}return;}
  if(showGame.value){if(e.key==='Escape'){e.preventDefault();showGame.value=false;}return;}
@@ -571,14 +615,14 @@ const shortcuts=computed(()=>[[t('helpSelect'),'V'],[t('helpDraw'),'R · O · L 
 onMounted(async()=>{
  window.addEventListener('keydown',keydown);window.addEventListener('beforeunload',beforeUnload);for(const name of ['copy','cut','paste'] as const)window.addEventListener(name,clipboardEvent);for(const name of ['beforecopy','beforecut','beforepaste'])window.addEventListener(name,clipboardAvailability);
  if(native){const {getCurrentWindow}=await import('@tauri-apps/api/window');const win=getCurrentWindow();unlistenClose=await win.onCloseRequested(async event=>{if(busy.value||collaborationWorking.value){event.preventDefault();return;}if(preview.value)closePreview();if(editor.isDirty){event.preventDefault();await withUnsaved(async()=>{await invalidateRecovery();await win.destroy();});}});}
- try{const bytes=await loadRecovery();if(bytes){recoveryCandidate.value=bytes;recoveryPrompt.value=true;}else recoveryReady=true;}catch(e){recoveryReady=true;fail(e);}
+ if(webProduct){recoveryReady=true;showWebProjects.value=true;}else try{const bytes=await loadRecovery();if(bytes){recoveryCandidate.value=bytes;recoveryPrompt.value=true;}else recoveryReady=true;}catch(e){recoveryReady=true;fail(e);}
  if(import.meta.env.VITE_DESIGN_EX_TEST==='1')Object.assign(window,{__DESIGN_EX__:{editor,getStage:()=>stage.value,encode:()=>encodeDocument(editor.document,editor.assets),openBytes,resolveRecovery}});
 });
 onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer);clearTimeout(toastTimer);clearAssetUrls();window.removeEventListener('keydown',keydown);window.removeEventListener('beforeunload',beforeUnload);for(const name of ['copy','cut','paste'] as const)window.removeEventListener(name,clipboardEvent);for(const name of ['beforecopy','beforecut','beforepaste'])window.removeEventListener(name,clipboardAvailability);});
 </script>
 
 <template>
- <main class="application" :inert="!!preview" :style="{'--left-width':`${leftWidth}px`,'--right-width':`${rightWidth}px`}">
+ <main class="application" :class="{'web-product':webProduct}" :inert="!!preview" :style="{'--left-width':`${leftWidth}px`,'--right-width':`${rightWidth}px`}">
   <header class="titlebar" data-tauri-drag-region>
    <div class="wordmark" data-tauri-drag-region><img class="product-brand-icon" src="/ex-brand.png" alt="" data-tauri-drag-region />Design EX</div><span class="title-divider"/>
    <div class="file-control"><button class="text-button" data-testid="file-menu" @click="showFile=!showFile;showSettings=false;menu=null">{{t('file')}}<ChevronDown :size="12"/></button>
@@ -586,7 +630,8 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
      <button data-testid="new-document" @click="newDocument()"><FilePlus2/><span>{{t('new')}}</span><kbd>⌘ N</kbd></button>
      <button data-testid="open-document" @click="open"><FolderOpen/><span>{{t('open')}}</span><kbd>⌘ O</kbd></button>
      <hr/><button data-testid="save-document" @click="save(false)"><Save/><span>{{t('save')}}</span><kbd>⌘ S</kbd></button>
-     <button @click="save(true)"><Save/><span>{{t('saveAs')}}</span></button><hr/>
+     <button data-testid="save-as" @click="save(true)"><Save/><span>{{t(webProduct?'webSaveAs':'saveAs')}}</span></button>
+     <template v-if="webProduct"><button data-testid="web-file-import" @click="importWebFile"><FolderOpen/><span>{{t('webImportFile')}}</span></button><button data-testid="web-file-download" @click="downloadWebCopy"><Download/><span>{{t('webDownload')}}</span></button></template><hr/>
      <button @click="importImage"><ImagePlus/><span>{{t('import')}}</span></button>
      <button data-testid="import-svg" @click="importSvgFile"><ImagePlus/><span>{{t('importSvg')}}</span></button>
      <button data-testid="import-interchange" @click="chooseInterchange"><FolderOpen/><span>{{t('exchangeImport')}}</span></button>
@@ -602,7 +647,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
    <button class="text-button" data-testid="edit-menu" :aria-expanded="menu?.kind==='edit'" @click="openMenu('edit',$event)">{{t('edit')}}<ChevronDown :size="12"/></button>
    <button class="text-button" data-testid="view-menu" :aria-expanded="menu?.kind==='view'" @click="openMenu('view',$event)">{{t('view')}}<ChevronDown :size="12"/></button>
    <div class="document-title" data-tauri-drag-region><CommitInput :key="doc.id" :value="doc.name" :aria-label="t('fileName')" data-testid="document-name" @change="safe(()=>editor.renameDocument(($event.target as HTMLInputElement).value||t('untitled')))"/><span v-if="dirty" class="dirty-dot" :title="t('unsaved')"/></div>
-   <div class="title-actions"><span class="preview-badge">{{t('preview')}}</span><button class="icon-button" :aria-label="t('help')" @click="showHelp=true;menu=null"><Keyboard :size="17"/></button><button class="icon-button" data-testid="settings" :aria-label="t('theme')" @click="showSettings=!showSettings;showFile=false;menu=null"><SlidersHorizontal :size="17"/></button>
+   <div class="title-actions"><button v-if="webProduct" class="subtle-button" data-testid="open-web-projects" @click="openWebProjects"><FolderOpen :size="14"/><span>{{t('webProjects')}}</span></button><span class="preview-badge">{{t('preview')}}</span><button class="icon-button" :aria-label="t('help')" @click="showHelp=true;menu=null"><Keyboard :size="17"/></button><button class="icon-button" data-testid="settings" :aria-label="t('theme')" @click="showSettings=!showSettings;showFile=false;menu=null"><SlidersHorizontal :size="17"/></button>
     <template v-if="native"><span class="title-divider"/><button class="window-button" :aria-label="t('minimize')" @click="windowAction('minimize')"><Minus :size="14"/></button><button class="window-button" :aria-label="t('maximize')" @click="windowAction('maximize')"><Maximize2 :size="12"/></button><button class="window-button window-close" :aria-label="t('close')" @click="windowAction('close')"><X :size="16"/></button></template>
    </div>
   </header>
@@ -643,7 +688,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
 
    </aside>
    <div class="panel-resizer left-resizer" @pointerdown="panelResize($event,'left')"/>
-   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt||!!preview||!!interchangePending||showConversionReport||showColorSettings||showGame||showAutomation||showCollaboration" :prototype-mode="panelMode==='prototype'" :pixel-mode="panelMode==='pixel'" :pixel-tool="pixelTool" :brush="brush" :pixel-target="pixelTarget" :retouch-id="retouchId" :effect-preview="effectPreview" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @prototype-link="connectPrototype" @pixel-selection="pixelSelection=$event" @pixel-busy="busy=$event" @error="fail"/>
+   <section class="canvas-section"><EditorCanvas :key="backend" ref="stage" :editor="editor" :revision="revision" :tool="tool" :theme="theme" :backend="resolvedBackend" :busy="busy||recoveryPrompt||confirmPrompt||!!preview||!!interchangePending||showConversionReport||showColorSettings||showGame||showAutomation||showCollaboration||showWebProjects" :prototype-mode="panelMode==='prototype'" :pixel-mode="panelMode==='pixel'" :pixel-tool="pixelTool" :brush="brush" :pixel-target="pixelTarget" :retouch-id="retouchId" :effect-preview="effectPreview" :show-rulers="showRulers" :show-guides="showGuides" :show-grid="showGrid" :snap-enabled="snapEnabled" :snap-objects="snapObjects" :snap-guides="snapGuides&&showGuides" :snap-grid="snapGrid" :guides-locked="guidesLocked" :polygon-sides="polygonSides" :star-points="starPoints" @tool="tool=$event" @zoom="zoom=$event" @status="diagnostics=$event" @drop="dropped" @edit-text="editText" @contextmenu="canvasMenu" @prototype-link="connectPrototype" @pixel-selection="pixelSelection=$event" @pixel-busy="busy=$event" @error="fail"/>
     <div v-if="effectPreview" class="effects-preview-indicator" data-testid="effects-preview-indicator">{{t('effectsPreview')}}</div>
     <div class="canvas-bottom-tools"><button class="icon-button" :title="t('fit')" data-testid="fit-canvas" @click="stage?.fit()"><Scan :size="15"/></button><span class="zoom-divider"/><button class="icon-button" :aria-label="t('zoom')+' −'" @click="stage?.zoomTo(zoom/1.2)"><Minus :size="14"/></button><CommitInput :value="Math.round(zoom*100)+'%'" :aria-label="t('zoom')" @change="stage?.zoomTo(parseFloat(($event.target as HTMLInputElement).value)/100||1)"/><button class="icon-button" :aria-label="t('zoom')+' +'" @click="stage?.zoomTo(zoom*1.2)"><Plus :size="14"/></button></div>
    </section>
@@ -717,7 +762,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
     </template>
    </aside>
   </section>
-  <footer class="statusbar"><span class="status-indicator" :class="{dirty}"/><span data-testid="save-status">{{t(saving?'saving':dirty?'unsaved':'saved')}}</span><span v-if="recoveryStatus" class="recovery-status" :title="t('recoverySaved')"><Check :size="12"/></span><span class="status-separator">/</span><span>{{t('objects',{count:nodeCount})}}</span><span class="toolbar-spacer"/><span class="status-hint">{{t('panHint')}}</span><span class="status-separator">·</span><span>sRGB</span><button class="renderer-status" @click="showDiagnostics=!showDiagnostics"><span class="renderer-dot"/>Skia · {{t(diagnostics.backend==='gpu'?'gpu':'cpu')}}</button></footer>
+  <footer class="statusbar"><span class="status-indicator" :class="{dirty}"/><span data-testid="save-status">{{t(saving?'saving':dirty?'unsaved':webProduct&&webProject?'webSaved':'saved')}}</span><span v-if="webProduct" class="web-status" :title="t('webCache_'+offlineCache)" data-testid="web-connection-status">{{t(networkOnline?'webOnline':'webOffline')}}</span><span v-if="recoveryStatus" class="recovery-status" :title="t('recoverySaved')"><Check :size="12"/></span><span class="status-separator">/</span><span>{{t('objects',{count:nodeCount})}}</span><span class="toolbar-spacer"/><span class="status-hint">{{t('panHint')}}</span><span class="status-separator">·</span><span>sRGB</span><button class="renderer-status" @click="showDiagnostics=!showDiagnostics"><span class="renderer-dot"/>Skia · {{t(diagnostics.backend==='gpu'?'gpu':'cpu')}}</button></footer>
   <div v-if="showFile||showSettings||showDiagnostics" class="popover-dismiss" @click="showFile=false;showSettings=false;showDiagnostics=false"/>
   <div v-if="showSettings" class="popover settings-popover"><h3><Palette :size="15"/>{{t('theme')}}</h3><div class="theme-options"><button v-for="value in ['black','gray','white','soft']" :key="value" :class="{active:theme===value}" :data-testid="`theme-${value}`" @click="theme=value"><span class="theme-swatch" :data-swatch="value"><i/><b/></span>{{t(value)}}</button></div><h3><Globe :size="15"/>{{t('language')}}</h3><select v-model="language" data-testid="language-select"><option v-for="[value,label] in languageOptions" :key="value" :value="value">{{value==='system'?t('system'):label}}</option></select><h3><Cpu :size="15"/>{{t('backend')}}</h3><select v-model="backend" data-testid="backend-select"><option value="auto">{{t('automatic')}}</option><option value="cpu">{{t('cpu')}}</option><option value="gpu">{{t('gpu')}}</option></select></div>
   <div v-if="showDiagnostics" class="popover diagnostics-popover"><h3>{{t('renderInfo')}}</h3><div v-for="(value,key) in diagnostics" :key="key" class="diagnostic-row"><span>{{key}}</span><code>{{value}}</code></div></div>
@@ -734,6 +779,7 @@ onBeforeUnmount(()=>{unsubscribe();unlistenClose?.();clearTimeout(autosaveTimer)
   <input ref="interchangeInput" type="file" accept=".psd,.ora,.pdf" class="hidden-input" data-testid="interchange-file-input" @change="onInterchange"/>
   <InterchangeImportDialog v-if="interchangePending" :key="interchangePending.name" :name="interchangePending.name" :busy="busy" :default-profile="doc.colorSettings?.untaggedProfile??'srgb'" @close="interchangePending=null" @import="confirmInterchangeImport"/>
   <ConversionReportDialog v-if="showConversionReport&&conversionReport" :report="conversionReport" @close="showConversionReport=false"/>
+  <WebProjectsDialog v-if="webProduct&&showWebProjects" :current="webProject" :dirty="dirty" :opening="webOpening" @close="showWebProjects=false" @open="openWebEntry" @create="newDocument()" @import="importWebFile" @save="saveWebCurrent" @download="downloadWebCopy"/>
   <CollaborationDialog v-if="collaborationMounted" v-show="showCollaboration" :visible="showCollaboration" :doc-id="doc.id" :document="doc" :revision="editor.documentRevision" :dirty="dirty" :capture="captureCollaboration" :install="installCollaboration" @close="showCollaboration=false" @working="collaborationWorking=$event"/>
   <AutomationDialog v-if="showAutomation" :doc="doc" :revision="editor.documentRevision" :page-id="editor.pageId" :selection="selection" :preview="automationPreview" :apply="automationApply" :render="automationRender" @close="showAutomation=false"/>
   <GameAssetDialog v-if="showGame" :doc="doc" :selection="selection" :busy="busy" :can-undo="canUndo" :can-redo="canRedo" :export-error="gameExportError" :bounds="gameBounds" :render="gameRender" :atlas="gameAtlas" @close="showGame=false" @change="safe(()=>editor.setGameSettings($event))" @export="saveGameBundle" @undo="editor.undo()" @redo="editor.redo()" @preset="gamePreset"/>
