@@ -39,3 +39,5 @@ export or unrestricted filesystem/network access is implemented. Native
 system-file chooser behavior, macOS/Windows manual interaction, signing,
 notarization and clean installs remain separate release gates. No master
 merge or public release.
+
+The implementation commit `87aa7a2` subsequently passed [all CI jobs](https://github.com/xzcode/design-ex/actions/runs/46805733152) and [all four desktop jobs](https://github.com/xzcode/design-ex/actions/runs/46805733117), including Linux native automation smoke.

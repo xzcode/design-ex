@@ -1,17 +1,49 @@
 {
   "compilerOptions": {
-    "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"], "strict": true,
-    "skipLibCheck": true, "esModuleInterop": true, "resolveJsonModule": true,
-    "isolatedModules": true, "allowImportingTsExtensions": true, "noEmit": true,
-    "types": ["vite/client", "node"],
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "types": [
+      "vite/client",
+      "node"
+    ],
     "paths": {
-      "@design-ex/document-model": ["./packages/document-model/src/index.ts"],
-      "@design-ex/editor-core": ["./packages/editor-core/src/index.ts"],
-      "@design-ex/file-format": ["./packages/file-format/src/index.ts"],
-      "@design-ex/render-engine": ["./packages/render-engine/src/index.ts"]
+      "@design-ex/document-model": [
+        "./packages/document-model/src/index.ts"
+      ],
+      "@design-ex/editor-core": [
+        "./packages/editor-core/src/index.ts"
+      ],
+      "@design-ex/file-format": [
+        "./packages/file-format/src/index.ts"
+      ],
+      "@design-ex/render-engine": [
+        "./packages/render-engine/src/index.ts"
+      ]
     }
   },
-  "include": ["apps/desktop/src/**/*.ts", "apps/desktop/src/**/*.vue", "packages/**/*.ts", "vitest.config.ts"],
-  "exclude": ["node_modules", "**/dist", "**/target"]
+  "include": [
+    "apps/desktop/src/**/*.ts",
+    "apps/desktop/src/**/*.vue",
+    "packages/**/*.ts",
+    "vitest.config.ts",
+    "apps/collaboration/src/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/dist",
+    "**/target"
+  ]
 }

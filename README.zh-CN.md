@@ -10,13 +10,24 @@ Design EX 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 共用的文档、命令和渲染基础上加入日常矢量排版与组织能力，核心编辑无需账号、服务端
 或运行时 CDN。
 
-> **M12 预览版 · 0.13.0-alpha.1。** 详见 [M12 验收记录](docs/milestones/M12_ACCEPTANCE.md) 与[自动化规范](docs/specifications/AUTOMATION.md)。
+> **M13 预览版 · 0.14.0-alpha.1。** 详见 [M13 验收记录](docs/milestones/M13_ACCEPTANCE.md) 与[协作规范](docs/specifications/COLLABORATION.md)。
+> [M12](docs/milestones/M12_ACCEPTANCE.md) 及[自动化规范](docs/specifications/AUTOMATION.md)保留历史证据。
 > [M11](docs/milestones/M11_ACCEPTANCE.md) 及[游戏资源规范](docs/specifications/GAME_ASSETS.md)保留历史证据。
 > [M10](docs/milestones/M10_ACCEPTANCE.md) 及[格式能力矩阵](docs/specifications/INTERCHANGE.md)保留历史证据。
 > [M9](docs/milestones/M9_ACCEPTANCE.md)、[M8](docs/milestones/M8_ACCEPTANCE.md) 保留历史验收证据。
 > [M7](docs/milestones/M7_ACCEPTANCE.md)、[M6](docs/milestones/M6_ACCEPTANCE.md)、[M5](docs/milestones/M5_ACCEPTANCE.md)、[M4](docs/milestones/M4_ACCEPTANCE.md)、[M3](docs/milestones/M3_ACCEPTANCE.md)、
 > [M2](docs/milestones/M2_ACCEPTANCE.md)、[M1](docs/milestones/M1_ACCEPTANCE.md)
 > 与 [M0](docs/milestones/M0_ACCEPTANCE.md) 保留历史证据。
+
+## M13 新增能力
+
+- 可选的自部署协作服务及桌面共享文档工作台。
+- 所有者、编辑者、查看者权限，独立成员密钥、访问撤销、不可变版本历史。
+- 版本冲突检测、普通独立图层修改的三方合并、本地副本保护、历史版本下载。
+- 核心编辑仍支持完全离线；共享提交与本地文件保存相互独立。
+
+详见[部署与能力限制](docs/specifications/COLLABORATION.md)。
+当前为版本提交式协作，不是实时 CRDT 编辑或托管云服务。
 
 ## M12 新增能力
 

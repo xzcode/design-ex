@@ -106,3 +106,9 @@ the automation ecosystem.
 See [M12 plan](M12_PLAN.md), [M12 acceptance](M12_ACCEPTANCE.md) and
 [automation protocol](../specifications/AUTOMATION.md). M13 follows with
 collaboration semantics.
+
+## M13 work streams
+
+See [M13 plan](M13_PLAN.md), [M13 acceptance](M13_ACCEPTANCE.md) and
+[collaboration protocol](../specifications/COLLABORATION.md). M14 follows
+with the web product.

@@ -1,9 +1,27 @@
 # Design EX handoff
 
-Milestone: M12 automation ecosystem. Branch: milestone/m12-automation.
-Version: 0.13.0-alpha.1. Date: 2026-12-02.
-See [M12 plan](milestones/M12_PLAN.md), [automation protocol](specifications/AUTOMATION.md)
-and [M12 acceptance](milestones/M12_ACCEPTANCE.md). No master merge or public release.
+Milestone: M13 collaboration. Branch: milestone/m13-collaboration.
+Version: 0.14.0-alpha.1. Date: 2026-12-02.
+See [M13 plan](milestones/M13_PLAN.md), [collaboration protocol](specifications/COLLABORATION.md)
+and [M13 acceptance](milestones/M13_ACCEPTANCE.md). No master merge or public release.
+
+## M13 contract
+
+Schema 11 is unchanged. The optional Node collaboration service validates
+EXDESIGN uploads and stores immutable revision archives plus actor/parent/hash
+and change summaries. Owner/editor/viewer keys are random; persist hashes only.
+All writes are serialized with role and expected-head checks. The client
+explicitly creates/joins, fetches, reviews, reconciles and publishes. Three-way
+merges are conservative for independent ordinary leaf edits; complex or
+concurrent same-node/structural changes are rejected. Applying a reviewed copy
+resets local history and creates an unsaved document; local files are not
+overwritten. Tokens and shared session state are memory-only. The service
+binds loopback and requires a trusted HTTPS reverse proxy for remote access.
+
+Key paths: apps/collaboration/src/{store,http,main}.ts,
+packages/document-model/src/collaboration.ts, apps/desktop/src/{CollaborationDialog.vue,collaboration.ts}.
+Build with pnpm collab:build and run with pnpm collab:serve. The core
+desktop still works offline. M12 completed all cloud CI and desktop jobs.
 
 ## M12 contract
 
@@ -276,17 +294,17 @@ cargo fmt --all -- --check
 pnpm desktop:dev
 ```
 
-The Desktop build workflow runs on M0/M1/M2/M3/M4/M5/M6/M7/M8/M9/M10/M11/M12 feature-branch pushes or manual dispatch.
+The Desktop build workflow runs on M0/M1/M2/M3/M4/M5/M6/M7/M8/M9/M10/M11/M12/M13 feature-branch pushes or manual dispatch.
 It creates Windows x64 EXE/MSI, macOS ARM64/Intel DMG and Linux x64 DEB/AppImage
 artifacts, plus native Linux and Mac ARM64 evidence. No public release is created.
-MSI numeric version `0.13.0.1` maps to application version `0.13.0-alpha.1`.
+MSI numeric version `0.14.0.1` maps to application version `0.14.0-alpha.1`.
 Keep exact JS/Rust clipboard-manager versions aligned at 2.5.0 and preserve the
 existing Tauri 2.12 framework line; the clipboard capability grants only text read
 and text write.
 
 ## Next phase
 
-M13: collaboration. Define shared-operation representation, conflict semantics,
-document revisions, permissions and history. Keep local-first editing and
-explicit automation authorization. Track unresolved engine/native/manual
-release gates separately.
+M14: web product. Define browser storage, capability and deployment
+contracts, safe import/export and independent browser recovery. Preserve
+offline editing and optional revision collaboration. Track remaining manual
+native, engine and release gates.

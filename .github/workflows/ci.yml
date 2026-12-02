@@ -25,6 +25,15 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
       - run: pnpm exec playwright test -c playwright.production.config.ts
+      - name: Upload collaboration server bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: design-ex-collaboration-server
+          path: |
+            apps/collaboration/dist/server.mjs
+            docs/specifications/COLLABORATION.md
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

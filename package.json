@@ -1,8 +1,8 @@
 {
   "name": "design-ex",
-  "version": "0.13.0-alpha.1",
+  "version": "0.14.0-alpha.1",
   "private": true,
-  "description": "Local-first graphics and UI design studio — M12 automation ecosystem",
+  "description": "Local-first graphics and UI design studio \u2014 M13 collaboration",
   "type": "module",
   "license": "Apache-2.0",
   "packageManager": "pnpm@11.25.0",
@@ -12,7 +12,7 @@
   "scripts": {
     "mcp": "node scripts/design-ex-mcp.mjs",
     "dev": "pnpm --dir apps/desktop dev",
-    "build": "pnpm typecheck && pnpm --dir apps/desktop build",
+    "build": "pnpm typecheck && pnpm --dir apps/desktop build && pnpm collab:build",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
@@ -20,7 +20,9 @@
     "desktop:dev": "pnpm --dir apps/desktop tauri dev",
     "desktop:build": "pnpm --dir apps/desktop tauri build",
     "benchmark": "node benchmarks/renderer.mjs",
-    "test:production": "pnpm build && playwright test -c playwright.production.config.ts"
+    "test:production": "pnpm build && playwright test -c playwright.production.config.ts",
+    "collab:build": "vite build --config apps/collaboration/vite.config.ts --outDir apps/collaboration/dist",
+    "collab:serve": "node apps/collaboration/dist/server.mjs"
   },
   "dependencies": {
     "@lucide/vue": "^1.83.0",

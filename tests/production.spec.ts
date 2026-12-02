@@ -49,3 +49,18 @@ test('shipped automation reviews and applies editable artwork offline under nati
  await page.getByTestId('undo').click();await expect(page.getByTestId('layer-frame')).toHaveCount(0);await page.getByTestId('redo').click();await expect(page.getByTestId('layer-frame')).toHaveCount(1);
  expect(await page.evaluate(()=>(window as any).__DESIGN_EX__)).toBeUndefined();expect(await page.evaluate(()=>(window as any).__cspViolations)).toEqual([]);expect(errors).toEqual([]);expect(external).toEqual([]);
 });
+
+test('production collaboration explicitly uploads an editable revision under native CSP',async({page})=>{
+ const {startCollaborationServer,collaborationURL}=await import('./fixtures/collaboration-server');
+ const service=await startCollaborationServer();
+ try{
+  const errors:string[]=[],external:string[]=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(!r.url().startsWith('http://127.0.0.1:1422')&&!r.url().startsWith(collaborationURL+'/')&&!r.url().startsWith('blob:')&&!r.url().startsWith('data:'))external.push(r.url());});
+  await page.addInitScript(()=>{localStorage.setItem('design-ex.locale','en');localStorage.setItem('design-ex.backend','cpu');Object.assign(window,{__cspViolations:[]});document.addEventListener('securitypolicyviolation',e=>(window as any).__cspViolations.push(e.violatedDirective));});
+  await page.goto('/');await expect(page.locator('.canvas-loading')).toBeHidden({timeout:30000});
+  await page.getByTestId('file-menu').click();await page.getByTestId('open-example').click();
+  await page.getByTestId('file-menu').click();await page.getByTestId('open-collaboration').click();await page.getByTestId('collab-mode-create').click();await page.getByTestId('collab-room-name').fill('Production room');await page.getByTestId('collab-owner-name').fill('Owner');await page.getByTestId('collab-key').fill(service.key);await page.getByTestId('collab-connect').click();
+  await expect(page.getByTestId('collab-head')).toHaveText('1');const id=await page.getByTestId('collab-connected-id').inputValue(),key=await page.getByTestId('collab-issued-key').inputValue();
+  const data=await fetch(collaborationURL+'/v1/rooms/'+id+'/revisions/1',{headers:{Authorization:'Bearer '+key}});expect(data.status).toBe(200);expect(Object.values((await decodeDocument(new Uint8Array(await data.arrayBuffer()))).document.nodes).some(n=>n.type==='frame')).toBe(true);
+  expect(await page.evaluate(()=>(window as any).__DESIGN_EX__)).toBeUndefined();expect(await page.evaluate(()=>(window as any).__cspViolations)).toEqual([]);expect(errors).toEqual([]);expect(external).toEqual([]);
+ }finally{await service.close();}
+});

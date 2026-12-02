@@ -901,6 +901,60 @@ def exercise_m12(driver, output):
     assert driver.count('[role="alert"]') == 0
     return {"previewPreservedRecovery": True, "authorizationRequired": True, "editableObjectsCreated": True, "oneStepUndoRedo": True, "schemaVersion": 11}
 
+def exercise_m13(driver, output):
+    """Exercise the real collaboration service from the packaged native UI."""
+    import secrets
+    bundle = Path(__file__).resolve().parent.parent / "apps/collaboration/dist/server.mjs"
+    assert bundle.is_file(), "Build the collaboration service before native smoke"
+    key = secrets.token_hex(32)
+    previous = archive_document(latest_recovery(driver, require_m1=False))
+    origin = "http://127.0.0.1:18473"
+    def request(path, access=None):
+        req = urllib.request.Request(origin + path, headers={"Authorization": "Bearer " + access} if access else {})
+        with urllib.request.urlopen(req, timeout=5) as response:
+            return response.read()
+    with tempfile.TemporaryDirectory(prefix="design-ex-native-collab-") as storage:
+        env = {**os.environ, "DESIGN_EX_COLLAB_CREATE_TOKEN": key, "DESIGN_EX_COLLAB_DATA": storage,
+               "DESIGN_EX_COLLAB_HOST": "127.0.0.1", "DESIGN_EX_COLLAB_PORT": "18473",
+               "DESIGN_EX_COLLAB_ORIGINS": ""}
+        service = subprocess.Popen(["node", str(bundle)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            wait_until(lambda: service.poll() is None and json.loads(request("/health")).get("status") == "ok", "collaboration service health", 20)
+            driver.click('[data-testid="file-menu"]')
+            driver.click('[data-testid="open-collaboration"]')
+            driver.click('[data-testid="collab-mode-create"]')
+            driver.fill('[data-testid="collab-room-name"]', "Native shared document")
+            driver.fill('[data-testid="collab-owner-name"]', "Native owner")
+            driver.fill('[data-testid="collab-key"]', key)
+            driver.click('[data-testid="collab-connect"]')
+            wait_until(lambda: driver.count('[data-testid="collab-head"]') == 1, "native collaboration connection", 45)
+            room_id = driver.value('[data-testid="collab-connected-id"]')
+            access = driver.value('[data-testid="collab-issued-key"]')
+            path = "/v1/rooms/" + room_id
+            assert archive_document(request(path + "/revisions/1", access)) == previous
+            driver.click('[data-testid="collab-close"]')
+            driver.fill('[data-testid="document-name"]', "Shared native revision")
+            driver.click('[data-testid="tool-select"]')
+            updated = archive_document(latest_recovery(driver, lambda d: d["name"] == "Shared native revision", require_m1=False))
+            driver.click('[data-testid="file-menu"]')
+            driver.click('[data-testid="open-collaboration"]')
+            driver.click('[data-testid="collab-publish"]')
+            wait_until(lambda: json.loads(request(path, access))["head"] == 2, "native revision publication", 45)
+            wait_until(lambda: driver.script("return document.querySelector('[data-testid=collab-base]')?.textContent") == "2", "native base revision")
+            assert archive_document(request(path + "/revisions/2", access)) == updated
+            driver.click('[data-testid="collab-disconnect"]')
+            driver.click('[data-testid="collab-close"]')
+            assert driver.count('[role="alert"]') == 0
+            return {"nativeSharedArchive": True, "nativePublish": True, "localDocumentPreserved": True, "schemaVersion": updated["schemaVersion"]}
+        finally:
+            service.terminate()
+            try:
+                service.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                service.kill()
+                service.wait()
+
+
 def wait_ready(driver, recovery=False):
     wait_until(lambda: driver.count('[data-testid="canvas-viewport"]') == 1, "native application DOM", 60)
     wait_until(lambda: driver.count(".canvas-loading") == 0, "native CanvasKit startup", 60)
@@ -1076,6 +1130,7 @@ def main():
             report["m9"] = exercise_m9(driver, output)
             report["m10"] = exercise_m10(driver, output)
             report["m12"] = exercise_m12(driver, output)
+            report["m13"] = exercise_m13(driver, output)
             assert all(item["completed"] for item in report["frameBarriers"].values()), "Native requestAnimationFrame failed the bounded two-frame liveness check"
             assert report["presentation"]["editedCanvasChanged"], "Native canvas pixels stayed unchanged after text edit and redo; inspect fit/CPU diagnostic captures"
             report["claims"]["nativeLinuxWebKit"] = True

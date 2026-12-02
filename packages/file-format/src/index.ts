@@ -82,8 +82,13 @@ export async function encodeDocument(document:DesignDocument,assets:AssetStore):
   for(const a of Object.values(document.assets)){const bytes=assets.get(a.id);assert(bytes,'Missing image bytes');await verifyAsset(a,bytes);const path=`assets/images/${a.id}.${a.mime==='image/png'?'png':'jpg'}`;manifest.assets.push({id:a.id,path});files[path]=[bytes,{level:0}];total+=bytes.length;}
   assert(total<=FILE_LIMITS.totalBytes,'Document exceeds archive memory budget');files['manifest.json']=strToU8(JSON.stringify(manifest));const result=zipSync(files,{level:6});assert(result.byteLength<=FILE_LIMITS.archiveBytes,'Saved archive exceeds memory budget');return result;
 }
-export async function decodeDocument(bytes:Uint8Array):Promise<{document:DesignDocument;assets:AssetStore}>{
+export async function decodeDocument(bytes:Uint8Array,limits?:{archiveBytes:number;expandedBytes:number;jsonBytes:number}):Promise<{document:DesignDocument;assets:AssetStore}>{
+  if(limits)assert(bytes.length<=limits.archiveBytes,'Shared archive exceeds compressed byte budget');
   const entries=inspectArchive(bytes);let files:Record<string,Uint8Array>;
+  if(limits){
+    assert([...entries.values()].reduce((sum,e)=>sum+e.size,0)<=limits.expandedBytes,'Shared archive exceeds expanded byte budget');
+    assert(entries.get('document.json')!.size<=limits.jsonBytes&&entries.get('manifest.json')!.size<=limits.jsonBytes,'Shared archive exceeds JSON budget');
+  }
   try{files=await boundedUnzip(bytes,entries);}catch(error){throw new Error(error instanceof Error?error.message:'Archive decompression failed');}
   for(const [name,entry]of entries)assert(files[name]?.byteLength===entry.size,'Expanded ZIP entry length mismatch');
   const m=readJson(files['manifest.json']) as Manifest;assert(m&&typeof m==='object'&&!Array.isArray(m),'Invalid manifest');assert(Object.keys(m).every(k=>['format','version','document','documentSha256','assets'].includes(k)),'Unsupported manifest field');assert(m.format==='design-ex'&&m.version===1&&m.document==='document.json','Unsupported EXDESIGN format');
