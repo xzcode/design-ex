@@ -1,4 +1,4 @@
-# Design EX contributor instructions
+# EX Design contributor instructions
 
 - Work toward the milestones in docs/milestones; never call a build result a native runtime or hardware GPU validation.
 - Document model and editor state have one authority in TypeScript. Vue is presentation; the renderer is read-only. Rust owns native persistence.
