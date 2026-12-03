@@ -1,5 +1,3 @@
-# EX Design brand assets
+# EX Brand V2.4
 
-Pinned source: [xzcode/ex-brand@70ac616](https://github.com/xzcode/ex-brand/tree/70ac6162242840d73bb19b1e3a26ebf819d4293f/approved/v1.0/icons/design-ex). See source.json for checksums. Do not redesign the icon or shared EX badge.
-
-The pinned upstream asset path remains `icons/design-ex`; this is a product-name change, not a new icon.
+Pinned application artwork: [xzcode/ex-brand@d323d9f](https://github.com/xzcode/ex-brand/tree/d323d9f81769b0c82ec561887cd49130a57c15c4/design/v2.0/rollout/v2.4/icons/ex-design). Raster-derived platform exports; no native-HD claim. See assets/ex-brand/source.json.

@@ -1,3 +1,3 @@
-# EX Design packaging icons
+# EX Brand V2.4
 
-These are the approved pinned [EX Brand V1.0 icons](https://github.com/xzcode/ex-brand/tree/70ac6162242840d73bb19b1e3a26ebf819d4293f/approved/v1.0/icons/design-ex). The former neutral development swatch is superseded. Resource integrity is tracked in assets/ex-brand/source.json. Actual native package validation remains required.
+Pinned application artwork: [xzcode/ex-brand@d323d9f](https://github.com/xzcode/ex-brand/tree/d323d9f81769b0c82ec561887cd49130a57c15c4/design/v2.0/rollout/v2.4/icons/ex-design). Raster-derived platform exports; no native-HD claim. See assets/ex-brand/source.json.

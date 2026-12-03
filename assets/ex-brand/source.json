@@ -1,35 +1,38 @@
 {
-  "brand_version": "1.0",
-  "revision": "v1.0.0-rollout.2",
+  "brand_version": "2.0",
+  "revision": "2.4",
   "repository": "xzcode/ex-brand",
-  "commit": "70ac6162242840d73bb19b1e3a26ebf819d4293f",
+  "commit": "d323d9f81769b0c82ec561887cd49130a57c15c4",
   "product": "design-ex",
-  "reviewed_png_sha256": "055feb1b53a6ee7b3ee36ae187a0ee62395fe85817a43f712094aa4b365f4977",
+  "current_asset_id": "ex-design",
+  "native_sha256": "11bd72c9c6a1b8e5b7e88384f70e58a5917dbe01e5201b19604cf2bc457fd6a0",
+  "source_sha256": "0db92ece5e2c3746675fcd34fa0544e60bb582f9770f78ded66832a0b5b04f24",
+  "quality": "Verified approved raster source, transparent platform exports; larger sizes interpolated.",
   "files": {
     "assets/ex-brand/icon.png": {
-      "sha256": "7691ebbc4d4480d36cf5e1a34b9273eb6d4dadea373809e2255e5ff534d8e9db",
-      "source": "icons/design-ex/256.png"
-    },
-    "assets/ex-brand/master.svg": {
-      "sha256": "b14becfd35a37eff2b9652ae264bf320f4a9ffaf205d9a6fc88c2ea69470d0d6",
-      "source": "icons/design-ex/master.svg"
-    },
-    "apps/desktop/src-tauri/icons/icon.png": {
-      "sha256": "055feb1b53a6ee7b3ee36ae187a0ee62395fe85817a43f712094aa4b365f4977",
-      "source": "icons/design-ex/1024.png"
-    },
-    "apps/desktop/src-tauri/icons/icon.ico": {
-      "sha256": "049eb2ac21a3d27ff1f0bb91a89e48028d473f0f2131c656a4208ddc8fddfa25",
-      "source": "icons/design-ex/icon.ico"
-    },
-    "apps/desktop/src-tauri/icons/icon.icns": {
-      "sha256": "c0b282c6cd7cacfc6e9c222fefed48799b6abfa92a802571dc172eca3117bd0f",
-      "source": "icons/design-ex/icon.icns"
+      "sha256": "11bd72c9c6a1b8e5b7e88384f70e58a5917dbe01e5201b19604cf2bc457fd6a0",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-design/native.png"
     },
     "apps/desktop/public/ex-brand.png": {
-      "sha256": "82cbb5bd53cafa9143909c3633359c26c45422dfb4dd89b824022ac0005226ec",
-      "source": "icons/design-ex/64.png"
+      "sha256": "11bd72c9c6a1b8e5b7e88384f70e58a5917dbe01e5201b19604cf2bc457fd6a0",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-design/native.png"
+    },
+    "apps/desktop/src-tauri/icons/icon.icns": {
+      "sha256": "11a38f07074ea641a4c5fc5939a06c1f838e25412214c5d3c3ec886fdf8c83c0",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-design/icon.icns"
+    },
+    "apps/desktop/src-tauri/icons/icon.ico": {
+      "sha256": "857c8c7d93bc83045718871bdedd19c4a76cf998870c79c48826f09b2b14d108",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-design/icon.ico"
+    },
+    "apps/desktop/src-tauri/icons/icon.png": {
+      "sha256": "ff6bd275076d26c251464b68e1eace8f29c0d627baddf34b470c26d65e591bf3",
+      "source": "design/v2.0/rollout/v2.4/icons/ex-design/1024.png"
+    },
+    "assets/ex-brand/master.svg": {
+      "sha256": "c94cca8f5585e470d828c908ff88fcdbdcda382258579870c94d19d3a9c62fde",
+      "source": "SVG wrapper of design/v2.0/rollout/v2.4/icons/ex-design/native.png"
     }
   },
-  "notes": "Exact adopted candidate master. SVG contains the shared raster badge; no independent rebrand. Packaging runtime verification remains separate."
+  "notes": "Existing status/tray glyphs and application identifiers are unchanged. Mobile builds and native shell appearance still require platform verification."
 }
