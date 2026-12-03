@@ -1,0 +1,51 @@
+{
+  "repository": "xzcode/ex-design",
+  "version": "0.16.0-rc.3",
+  "candidateRef": "milestone/m15-release-candidate",
+  "commit": "6a6592d1284b33230646104f63082c867db7d46b",
+  "tree": "2d26717e2aa80c18231564135bf98e28718ea537",
+  "brandCommit": "d323d9f81769b0c82ec561887cd49130a57c15c4",
+  "msiVersion": "0.16.1",
+  "ciRun": 47085574072,
+  "desktopRun": 47085573930,
+  "ciJobs": [
+    "portable",
+    "persistence",
+    "web-compatibility (firefox)",
+    "web-compatibility (webkit)"
+  ],
+  "targets": [
+    {
+      "target": "x86_64-pc-windows-msvc",
+      "label": "windows-x64",
+      "extensions": [
+        ".msi",
+        ".exe"
+      ]
+    },
+    {
+      "target": "x86_64-unknown-linux-gnu",
+      "label": "linux-x64",
+      "extensions": [
+        ".deb",
+        ".AppImage"
+      ]
+    },
+    {
+      "target": "aarch64-apple-darwin",
+      "label": "macos-arm64",
+      "extensions": [
+        ".dmg"
+      ]
+    },
+    {
+      "target": "x86_64-apple-darwin",
+      "label": "macos-x64",
+      "extensions": [
+        ".dmg"
+      ]
+    }
+  ],
+  "collaborationDocSha256": "fea31885b307de55539989ed217854671b0ba69acc1ba56d9cccf08d1565bc7d",
+  "cargoLockSha256": "1edac0204e19888be31729b9e28a59e4190ed690e3a226a050744abf513259ea"
+}

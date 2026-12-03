@@ -1,0 +1,100 @@
+name: Release preparation (no publication)
+on:
+  push:
+    branches: ['release-prep/m15-rc3']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: release-prep-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  native-license-inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 6a6592d1284b33230646104f63082c867db7d46b
+          path: candidate
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Resolve locked native dependencies and preserve notices
+        run: |
+          test "$(git -C candidate rev-parse HEAD)" = 6a6592d1284b33230646104f63082c867db7d46b
+          test "$(git -C candidate rev-parse HEAD^{tree})" = 2d26717e2aa80c18231564135bf98e28718ea537
+          python3 scripts/native-license-inventory.py --candidate candidate --output native-license-evidence
+          python3 - <<'PY'
+          import json
+          plan=json.load(open('release/rc3.json'))
+          report=json.load(open('native-license-evidence/native-license-inventory.json'))
+          assert report['commit']==plan['commit'] and report['lockSha256']==plan['cargoLockSha256']
+          print(report['summary'])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ex-design-rc3-native-license-review
+          path: native-license-evidence/
+          if-no-files-found: error
+          retention-days: 30
+  stage-verified-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check staging integrity guards
+        run: python3 scripts/check-release-prep.py
+      - name: Verify exact candidate CI and artifact availability
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/stage-release.py preflight --output release-evidence/preflight.json
+      - name: Download CI evidence and portable product artifacts
+        if: steps.gate.outputs.eligible == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ex-design-*
+          path: downloads/ci
+          run-id: 47085574072
+          github-token: ${{ github.token }}
+      - name: Download installer artifacts and checksums
+        if: steps.gate.outputs.eligible == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ex-design-*
+          path: downloads/desktop
+          run-id: 47085573930
+          github-token: ${{ github.token }}
+      - name: Verify and stage byte-identical installers and portable archives
+        if: steps.gate.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/stage-release.py stage --evidence release-evidence/preflight.json --downloads downloads --output release-stage
+          (cd release-stage && sha256sum -c SHA256SUMS)
+      - name: Upload staging files, not a public Release
+        if: steps.gate.outputs.eligible == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ex-design-0.16.0-rc.3-release-staging
+          path: release-stage/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Report blocked staging
+        if: steps.gate.outputs.eligible != 'true'
+        run: |
+          echo "Candidate CI is not fully accepted or required artifacts are unavailable; no release files staged." >> "$GITHUB_STEP_SUMMARY"
+          echo "Re-run this workflow after the pinned source runs are complete and accepted." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ex-design-rc3-staging-preflight
+          path: release-evidence/
+          if-no-files-found: error
+          retention-days: 30
