@@ -2,3 +2,6 @@
 assets/ex-brand/master.svg -text
 
 assets/licenses/vue-devtools-api-6.6.4/LICENSE -text
+
+# Exact upstream license evidence, not generated or reflowed text.
+assets/licenses/native-rc3/** -text whitespace=-blank-at-eol

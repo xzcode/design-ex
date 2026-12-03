@@ -1,0 +1,67 @@
+name: RC3 native license companion (no publication)
+on:
+  push:
+    branches: ['release-prep/m15-rc3-licenses']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  license-companion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download accepted native inventory
+        uses: actions/download-artifact@v4
+        with:
+          name: ex-design-rc3-native-license-review
+          path: prior-inventory
+          github-token: ${{ github.token }}
+          run-id: 47087147738
+      - name: Verify and assemble original notices and MPL sources
+        run: |
+          python3 scripts/complete-native-notices.py --inventory prior-inventory --output native-companion --cache crate-cache
+          (cd native-companion && sha256sum -c SHA256SUMS --quiet)
+      - name: Upload checked companion (not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ex-design-0.16.0-rc.3-native-notices
+          path: native-companion/
+          if-no-files-found: error
+          retention-days: 30
+  linux-distribution-inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Ensure read-only inspection tools
+        run: |
+          command -v readelf
+          command -v unsquashfs || { sudo apt-get update && sudo apt-get install -y squashfs-tools; }
+      - name: Download accepted Linux artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ex-design-x86_64-unknown-linux-gnu
+          path: linux-package
+          github-token: ${{ github.token }}
+          run-id: 47085573930
+      - name: Download accepted Linux checksums
+        uses: actions/download-artifact@v4
+        with:
+          name: ex-design-x86_64-unknown-linux-gnu-checksums
+          path: linux-checksums
+          github-token: ${{ github.token }}
+          run-id: 47085573930
+      - name: Inventory packaged ELF objects and bundled notices
+        run: python3 scripts/inspect-linux-distribution.py --bundle linux-package --checksums linux-checksums/installer-checksums.json --output linux-distribution
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ex-design-rc3-linux-distribution-review
+          path: linux-distribution/
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,11 @@
+{
+  "candidateCommit": "6a6592d1284b33230646104f63082c867db7d46b",
+  "lockSha256": "1edac0204e19888be31729b9e28a59e4190ed690e3a226a050744abf513259ea",
+  "inventoryRun": 47087147738,
+  "inventoryArtifact": 15708871760,
+  "inventorySha256": "f742c50af7a4c6e1188064fe3bf347117fcd822a993fb0eeaa884a7b254b9865",
+  "inventoryPackages": 423,
+  "reviewPackages": 29,
+  "stagingArtifact": 15708119787,
+  "stagingRun": 47087147738
+}
