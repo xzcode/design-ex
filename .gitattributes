@@ -5,3 +5,5 @@ assets/licenses/vue-devtools-api-6.6.4/LICENSE -text
 
 # Exact upstream license evidence, not generated or reflowed text.
 assets/licenses/native-rc3/** -text whitespace=-blank-at-eol
+
+assets/licenses/webview2-sdk-1.0.3800.47/** -text whitespace=-blank-at-eol

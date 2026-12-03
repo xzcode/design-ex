@@ -1,0 +1,103 @@
+name: RC3 distribution provenance and signature inspection
+on:
+  push:
+    branches: ['release-prep/m15-rc3-distribution']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  linux-provenance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare read-only inspection tools and authenticated package index
+        run: |
+          sudo apt-get update
+          command -v unsquashfs || sudo apt-get install -y squashfs-tools
+          command -v readelf
+      - uses: actions/download-artifact@v4
+        with:
+          name: ex-design-x86_64-unknown-linux-gnu
+          path: linux-package
+          github-token: ${{ github.token }}
+          run-id: 47085573930
+      - uses: actions/download-artifact@v4
+        with:
+          name: ex-design-x86_64-unknown-linux-gnu-checksums
+          path: linux-checksums
+          github-token: ${{ github.token }}
+          run-id: 47085573930
+      - uses: actions/download-artifact@v4
+        with:
+          name: ex-design-rc3-linux-distribution-review
+          path: prior-review
+          github-token: ${{ github.token }}
+          run-id: 47090383286
+      - name: Match bundled ELF provenance
+        run: python3 scripts/map-linux-libraries.py --bundle linux-package --checksums linux-checksums/installer-checksums.json --prior prior-review/linux-distribution-inventory.json --versions release/evidence/rc3-linux/runner-package-versions.json --output linux-provenance
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ex-design-rc3-linux-library-provenance
+          path: linux-provenance/
+          if-no-files-found: error
+          retention-days: 30
+  windows-signature:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ex-design-x86_64-pc-windows-msvc
+          path: windows-package
+          github-token: ${{ github.token }}
+          run-id: 47085573930
+      - uses: actions/download-artifact@v4
+        with:
+          name: ex-design-x86_64-pc-windows-msvc-checksums
+          path: windows-checksums
+          github-token: ${{ github.token }}
+          run-id: 47085573930
+      - name: Inspect accepted installer signatures
+        shell: pwsh
+        run: ./scripts/check-windows-signature.ps1 -BundleDir windows-package -Manifest windows-checksums/installer-checksums.json -Output windows-signatures.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ex-design-rc3-windows-signature-review
+          path: |
+            windows-signatures.json
+            assets/licenses/webview2-sdk-1.0.3800.47/
+          if-no-files-found: error
+          retention-days: 30
+  macos-signature:
+    runs-on: macos-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ex-design-*-apple-darwin*
+          path: macos-input
+          github-token: ${{ github.token }}
+          run-id: 47085573930
+      - name: Inspect both accepted DMGs without running applications
+        shell: bash
+        run: |
+          mkdir macos-signatures
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            python3 scripts/check-macos-signature.py --bundle "macos-input/ex-design-$target" --manifest "macos-input/ex-design-$target-checksums/installer-checksums.json" --output "macos-signatures/$target.json"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ex-design-rc3-macos-signature-review
+          path: macos-signatures/
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,98 @@
+{
+  "sdkVersion": "1.0.3800.47",
+  "sdkUrl": "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.3800.47/microsoft.web.webview2.1.0.3800.47.nupkg",
+  "sdkSha256": "56c9f26bdd07916a2d1949fb58a5c7e434dfa1173577dca879206050c4e718db",
+  "crateSha256": "b3a07132775117d6065853d9d1178157b8c90e228de47129d6bce2c7edebedfb",
+  "upstreamCommit": "edc2caf886175ccaebe86078c9cfe1ae2a187328",
+  "loaderFiles": [
+    {
+      "cratePath": "webview2-com-sys-0.39.1/x64/WebView2Loader.dll",
+      "sha256": "86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5",
+      "bytes": 160880,
+      "sdkPaths": [
+        "build/native/x64/WebView2Loader.dll"
+      ],
+      "matches": true
+    },
+    {
+      "cratePath": "webview2-com-sys-0.39.1/x64/WebView2Loader.dll.lib",
+      "sha256": "bfc8ccaaa056be95243a5b66a827e5849d2bb39676fca4dcc2053796d8e15c6d",
+      "bytes": 2916,
+      "sdkPaths": [
+        "build/native/x64/WebView2Loader.dll.lib"
+      ],
+      "matches": true
+    },
+    {
+      "cratePath": "webview2-com-sys-0.39.1/x64/WebView2LoaderStatic.lib",
+      "sha256": "89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8",
+      "bytes": 10500472,
+      "sdkPaths": [
+        "build/native/x64/WebView2LoaderStatic.lib"
+      ],
+      "matches": true
+    },
+    {
+      "cratePath": "webview2-com-sys-0.39.1/x86/WebView2Loader.dll",
+      "sha256": "161dc6673084a31f64670ace8e61cb0e1b55af815b6c7c8217a0cdd8503454e2",
+      "bytes": 121448,
+      "sdkPaths": [
+        "build/native/x86/WebView2Loader.dll"
+      ],
+      "matches": true
+    },
+    {
+      "cratePath": "webview2-com-sys-0.39.1/x86/WebView2Loader.dll.lib",
+      "sha256": "a3ec0ee539d58fe72391f2e89cb814f96fab721c6d8d30953d152ea95dffad49",
+      "bytes": 2998,
+      "sdkPaths": [
+        "build/native/x86/WebView2Loader.dll.lib"
+      ],
+      "matches": true
+    },
+    {
+      "cratePath": "webview2-com-sys-0.39.1/x86/WebView2LoaderStatic.lib",
+      "sha256": "0513f7e61304321f2d91e1851475be07e091042aa3640597e660608f72521e6c",
+      "bytes": 10465074,
+      "sdkPaths": [
+        "build/native/x86/WebView2LoaderStatic.lib"
+      ],
+      "matches": true
+    },
+    {
+      "cratePath": "webview2-com-sys-0.39.1/arm64/WebView2Loader.dll",
+      "sha256": "a0de1844933a10c898f833771a85f0ab9a0e3c745d4715f63d2d9730f9416025",
+      "bytes": 146536,
+      "sdkPaths": [
+        "build/native/arm64/WebView2Loader.dll"
+      ],
+      "matches": true
+    },
+    {
+      "cratePath": "webview2-com-sys-0.39.1/arm64/WebView2Loader.dll.lib",
+      "sha256": "d70271daa44507865ca0696cd1c1ede5e58e694eec74cb2d06e17dbbe205e9a2",
+      "bytes": 2916,
+      "sdkPaths": [
+        "build/native/arm64/WebView2Loader.dll.lib"
+      ],
+      "matches": true
+    },
+    {
+      "cratePath": "webview2-com-sys-0.39.1/arm64/WebView2LoaderStatic.lib",
+      "sha256": "4a1ca4b518337c508aa0d778b220c6e59558fce21f4fd0d79a6ea944dd9d5208",
+      "bytes": 10505262,
+      "sdkPaths": [
+        "build/native/arm64/WebView2LoaderStatic.lib"
+      ],
+      "matches": true
+    }
+  ],
+  "notices": [
+    {
+      "sdkPath": "LICENSE.txt",
+      "file": "LICENSE.txt",
+      "sha256": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55",
+      "bytes": 1487
+    }
+  ]
+}
