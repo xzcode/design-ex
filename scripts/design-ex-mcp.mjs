@@ -28,7 +28,7 @@ function handle(message){
  const hasId=Object.hasOwn(message,'id'),id=message.id,params=message.params??{};
  if(!hasId){if(message.method==='notifications/initialized'&&phase==='negotiated')phase='ready';return null;}
  if(typeof id!=='string'&&!Number.isSafeInteger(id))return error(null,-32600,'Invalid request ID');
- if(message.method==='initialize'){if(phase!=='new')return error(id,-32600,'Already initialized');if(typeof params.protocolVersion!=='string')return error(id,-32602,'Missing protocol version');phase='negotiated';return result(id,{protocolVersion:versions.includes(params.protocolVersion)?params.protocolVersion:versions[0],capabilities:{tools:{listChanged:false}},serverInfo:{name:'design-ex-automation',version:'0.16.0-rc.2'},instructions:'This server produces data-only plans. The desktop must preview and authorize every execution.'});}
+ if(message.method==='initialize'){if(phase!=='new')return error(id,-32600,'Already initialized');if(typeof params.protocolVersion!=='string')return error(id,-32602,'Missing protocol version');phase='negotiated';return result(id,{protocolVersion:versions.includes(params.protocolVersion)?params.protocolVersion:versions[0],capabilities:{tools:{listChanged:false}},serverInfo:{name:'design-ex-automation',version:'0.16.0-rc.3'},instructions:'This server produces data-only plans. The desktop must preview and authorize every execution.'});}
  if(message.method==='ping')return result(id,{});
  if(phase!=='ready')return error(id,-32002,'Server not initialized');
  if(message.method==='tools/list')return result(id,{tools});

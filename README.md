@@ -13,7 +13,7 @@ Tauri and Skia CanvasKit. M1 adds everyday vector composition and organization
 to the shared document and command foundation. Core work does not require an
 account, server or runtime CDN.
 
-> **M15 release candidate · 0.16.0-rc.2.** See [M15 acceptance](docs/milestones/M15_ACCEPTANCE.md) and the [release gates](docs/specifications/RELEASE_GATES.md). Not a stable public release.
+> **M15 release candidate · 0.16.0-rc.3.** See [M15 acceptance](docs/milestones/M15_ACCEPTANCE.md) and the [release gates](docs/specifications/RELEASE_GATES.md). Not a stable public release.
 > Earlier [M14](docs/milestones/M14_ACCEPTANCE.md) and the [web product specification](docs/specifications/WEB_PRODUCT.md) remain available.
 > Earlier [M13](docs/milestones/M13_ACCEPTANCE.md) and the [collaboration contract](docs/specifications/COLLABORATION.md) remain available.
 > Earlier [M12](docs/milestones/M12_ACCEPTANCE.md) and the [automation contract](docs/specifications/AUTOMATION.md) remain available.
@@ -323,5 +323,5 @@ See [roadmap](docs/milestones/ROADMAP.md),
 ## License and branding
 
 [Apache-2.0](LICENSE). Dependencies retain their own licenses; see
-[third-party notices](THIRD_PARTY_NOTICES.md). Packaging uses the approved pinned EX Brand V1.0 assets recorded in
+[third-party notices](THIRD_PARTY_NOTICES.md). Packaging uses the approved pinned EX Brand V2.4 assets recorded in
 [assets/ex-brand/source.json](assets/ex-brand/source.json). Native package validation remains separate.

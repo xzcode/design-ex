@@ -51,3 +51,12 @@ builds. This inventory includes installed optional dependencies; it is not a
 binary-derived SBOM. The release audit reports missing license metadata or
 notice files. The Rust dependency lock inventory is also recorded; native
 transitive licensing and distribution review remain explicit release gates.
+
+RC3 preserves the exact upstream MIT license for @vue/devtools-api 6.6.4
+from the verified v6.6.4 source commit; its provenance is in
+assets/licenses/vue-devtools-api-6.6.4/source.json. The optional
+@napi-rs/canvas platform addon remains in the installed dependency inventory
+with its notice gap explicitly recorded, but is classified as Node-only
+and excluded from the shipped portable products. The release audit checks
+that desktop/web/collaboration outputs contain no native-addon files. This
+is not a legal determination of all native transitive licenses.

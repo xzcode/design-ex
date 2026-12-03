@@ -1,6 +1,6 @@
 # Release candidate and distribution gates
 
-EX Design 0.16.0-rc.2 is the first M15 candidate, not a stable 1.0 release.
+EX Design 0.16.0-rc.3 is the current M15 candidate, not a stable 1.0 release.
 The original roadmap's feature scope is implemented with the explicit
 limitations in each milestone acceptance and capability matrix.
 
@@ -81,3 +81,24 @@ other engine importers need actual runtime verification. M12 MCP prepares
 plans rather than controls a live editor. M13 collaboration is explicit
 revision synchronization, not real-time CRDT. M14 browser storage is
 not guaranteed durable backup.
+
+## RC3 upgrade and packaging gates
+
+Pin the EX Design RC2 MSI upgrade GUID 5b450980-90f9-5c61-aa76-9f1aecd63b46.
+Windows Installer compares only three ProductVersion fields, so RC3 uses
+0.16.1 rather than a fourth-field-only increment. This numeric version is
+independent of the application version 0.16.0-rc.3; choose a strictly higher
+MSI ProductVersion for the next candidate. Downgrades are disabled. The
+older Design EX RC1 MSI uses a different upgrade GUID; it must be explicitly
+uninstalled before installing RC3. No silent removal of a second family.
+The Linux DEB replaces the obsolete design-ex package.
+
+Real upgrade baselines are immutable workflow-run artifacts:
+Windows RC2: run 47063434043, commit 6161cd25a0844741ab6555bcc0b413c6812829d3;
+Linux RC1: run 46835736327, commit 3f6a0a05457b17824f071951d3efee5ab33ef459.
+CI verifies the matching retained checksum manifest and installer bytes.
+These artifacts are subject to retention expiry; replace the reviewed baseline
+explicitly when advancing the release. See branding migration for manual paths.
+
+References: Tauri [WixConfig](https://v2.tauri.app/reference/config/#wixconfig)
+and Microsoft [ProductVersion](https://learn.microsoft.com/windows/win32/msi/productversion).

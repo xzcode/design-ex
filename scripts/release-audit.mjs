@@ -3,6 +3,7 @@ import {readFile,readdir,mkdir,writeFile,stat} from 'node:fs/promises';
 import {resolve,join,relative,dirname,sep,extname} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
+import {webIconSources,webIcon} from './web-icons.mjs';
 const root=resolve(import.meta.dirname,'..');
 const readJSON=async p=>JSON.parse(await readFile(p,'utf8'));
 const digest=(b,encoding='hex')=>createHash('sha256').update(b).digest(encoding);
@@ -14,7 +15,12 @@ assert.equal(config.version,version);
 assert.equal(pkg.name,'ex-design');assert.equal(config.productName,'EX Design');assert.equal(config.app.windows[0].title,'EX Design');assert.equal(config.identifier,'com.ex-zone.design-ex');
 
 assert.equal((await readJSON(join(root,'apps/desktop/package.json'))).version,version);
-assert.equal(config.bundle.windows.wix.version,[major,minor,patch,iteration].join('.'));
+const msiVersion=version==='0.16.0-rc.3'?'0.16.1':null;
+assert(msiVersion,'Explicitly review and advance MSI ProductVersion for the next release');
+assert.equal(config.bundle.windows.wix.version,msiVersion);
+assert.equal(config.bundle.windows.wix.upgradeCode,'5b450980-90f9-5c61-aa76-9f1aecd63b46');
+assert.equal(config.bundle.windows.allowDowngrades,false);
+for(const key of ['conflicts','replaces','provides'])assert(config.bundle.linux.deb[key].includes('design-ex'));
 const cargo=await readFile(join(root,'Cargo.toml'),'utf8');assert(cargo.includes('version = "'+version+'"'));assert(cargo.includes('repository = "https://github.com/xzcode/ex-design"'));
 const lock=await readFile(join(root,'Cargo.lock'),'utf8');
 const nativePackages=lock.split('[[package]]').slice(1).map(s=>({name:s.match(/^name = "([^"]+)"$/m)?.[1],version:s.match(/^version = "([^"]+)"$/m)?.[1],source:s.match(/^source = "([^"]+)"$/m)?.[1]??null,checksum:s.match(/^checksum = "([^"]+)"$/m)?.[1]??null}));
@@ -40,7 +46,7 @@ if(args[0]==='--bundle'){
  assert(expected.length&&args.length===4,'Usage: --bundle TARGET DIRECTORY OUTPUT');
  const paths=(await walk(dir)).filter(p=>expected.includes(extname(p)));
  for(const ext of expected)assert(paths.some(p=>extname(p)===ext),'Missing installer: '+ext);
- const files=await inventory(dir,paths);await write(out,{version,commit,target,files,signing:'not assessed by checksum generation'});
+ const files=await inventory(dir,paths);await write(out,{version,msiVersion,commit,target,files,signing:'not assessed by checksum generation'});
  console.log('Installer checksums: '+target+' ('+files.length+' files)');process.exit(0);
 }
 assert.equal(args.length,0);
@@ -64,11 +70,23 @@ for(const a of assets){
 }
 assert.equal(bytes,info.bytes);
 const manifest=await readJSON(join(web,'manifest.webmanifest'));assert.equal(manifest.name,'EX Design');assert.equal(manifest.short_name,'EX Design');assert.equal(manifest.scope,'/');
-for(const [path,name] of [['app-icon-256.png','assets/ex-brand/icon.png'],['app-icon-1024.png','apps/desktop/src-tauri/icons/icon.png']])assert.equal(digest(await readFile(join(web,path))),source.files[name].sha256);
+const expectedIcons=[];
+for(const name of webIconSources){
+ const original=await readFile(join(root,name)),icon=webIcon(original),bytes=await readFile(join(web,icon.src.slice(1)));
+ assert.equal(digest(bytes),source.files[name].sha256);
+ assert.deepEqual(webIcon(bytes),icon);expectedIcons.push(icon);
+}
+assert.deepEqual(manifest.icons,expectedIcons);
 const js=await readJSON(join(desktop,'legal/runtime-dependencies.json'));
 assert(Array.isArray(js.packages)&&js.packages.length>0);
 assert.equal(await readFile(join(web,'legal/runtime-dependencies.json'),'utf8'),await readFile(join(desktop,'legal/runtime-dependencies.json'),'utf8'));
 for(const p of js.packages)for(const notice of p.notices)for(const dir of [desktop,web])assert((await stat(join(dir,'legal',notice))).size>0);
 const service=join(root,'apps/collaboration/dist/server.mjs');const serviceBytes=await readFile(service);assert(serviceBytes.length>0);
-await write(join(root,'test-results/release/release-audit.json'),{version,commit,brandCommit:source.commit,webBuild:info,webFiles:await inventory(web,await walk(web)),desktopFiles:await inventory(desktop,await walk(desktop)),collaboration:{bytes:serviceBytes.length,sha256:digest(serviceBytes)},jsRuntimeDependencies:js,nativeLockInventory:nativePackages,manualReview:['Native transitive license review','Code signing/notarization','Target-device clean installation','Physical GPU performance','Public HTTPS deployment']});
+const addonExclusions=js.packages.filter(p=>p.distribution==='optional-node-native-addon-not-shipped').map(p=>p.name+'@'+p.version);
+for(const dir of [desktop,web,join(root,'apps/collaboration/dist')]){
+ for(const file of await walk(dir))assert(!/\.(node|dll|dylib|so)(\.[0-9]+)*$/i.test(file),'Unexpected native addon in portable output: '+file);
+}
+assert.equal(js.manualReview.length,0,'Unresolved installed JS package notice gaps (excluding verified absent optional Node addons)');
+
+await write(join(root,'test-results/release/release-audit.json'),{version,commit,brandCommit:source.commit,webBuild:info,webFiles:await inventory(web,await walk(web)),desktopFiles:await inventory(desktop,await walk(desktop)),collaboration:{bytes:serviceBytes.length,sha256:digest(serviceBytes)},jsRuntimeDependencies:js,optionalNativeAddonsExcluded:addonExclusions,nativeLockInventory:nativePackages,manualReview:['Native transitive license review','Code signing/notarization','Target-device clean installation','Physical GPU performance','Public HTTPS deployment']});
 console.log('Release audit passed: version, branding, '+assets.length+' offline assets, license inventory and product checksums. '+js.manualReview.length+' JS notice review item(s).');

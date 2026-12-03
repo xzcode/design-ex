@@ -1,6 +1,6 @@
 {
   "name": "ex-design",
-  "version": "0.16.0-rc.2",
+  "version": "0.16.0-rc.3",
   "private": true,
   "description": "Local-first graphics and UI design studio \u2014 M15 release candidate",
   "type": "module",

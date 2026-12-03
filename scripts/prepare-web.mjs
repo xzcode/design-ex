@@ -1,12 +1,18 @@
 // Prepare a complete versioned, same-origin web application shell.
 // No user files, collaboration API responses or credentials are precached.
-import {readdir,readFile,writeFile,copyFile,unlink} from 'node:fs/promises';
+import {readdir,readFile,writeFile,unlink} from 'node:fs/promises';
 import {join,resolve,relative,sep} from 'node:path';
 import {createHash} from 'node:crypto';
+import {webIconSources,webIcon} from './web-icons.mjs';
 const root=resolve(import.meta.dirname,'..'),dist=join(root,'apps/web/dist');
-await copyFile(join(root,'assets/ex-brand/icon.png'),join(dist,'app-icon-256.png'));
-await copyFile(join(root,'apps/desktop/src-tauri/icons/icon.png'),join(dist,'app-icon-1024.png'));
-const manifest={id:'/',name:'EX Design',short_name:'EX Design',description:'Local-first graphics and UI design studio',start_url:'/',scope:'/',display:'standalone',background_color:'#202226',theme_color:'#24262a',icons:[{src:'/app-icon-256.png',sizes:'256x256',type:'image/png',purpose:'any'},{src:'/app-icon-1024.png',sizes:'1024x1024',type:'image/png',purpose:'any'}]};
+const icons=[];
+for(const path of webIconSources){
+ const bytes=await readFile(join(root,path)),icon=webIcon(bytes);
+ if(icons.some(i=>i.src===icon.src))throw Error('Duplicate PWA icon dimensions');
+ await writeFile(join(dist,icon.src.slice(1)),bytes);
+ icons.push(icon);
+}
+const manifest={id:'/',name:'EX Design',short_name:'EX Design',description:'Local-first graphics and UI design studio',start_url:'/',scope:'/',display:'standalone',background_color:'#202226',theme_color:'#24262a',icons};
 await writeFile(join(dist,'manifest.webmanifest'),JSON.stringify(manifest,null,2)+'\n');
 const indexPath=join(dist,'index.html'),html=await readFile(indexPath,'utf8');
 if(!html.includes('</head>'))throw Error('Missing HTML head');

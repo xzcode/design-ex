@@ -1,2 +1,4 @@
 # Approved upstream SVG must retain the exact pinned bytes on Windows too.
 assets/ex-brand/master.svg -text
+
+assets/licenses/vue-devtools-api-6.6.4/LICENSE -text

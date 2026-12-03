@@ -81,7 +81,7 @@ test('EX Design branding, old preferences and document recovery format survive t
  await expect(page.getByTestId('document-name')).toHaveValue(saved.document.name);
  expect(await page.evaluate(()=>(window as any).__DESIGN_EX__.editor.document)).toEqual(saved.document);
  await page.getByTestId('settings').click();await expect(page.getByTestId('settings-product')).toContainText('EX Design');
- await expect(page.getByTestId('settings-product')).toContainText('0.16.0-rc.2');
+ await expect(page.getByTestId('settings-product')).toContainText('0.16.0-rc.3');
  const options=await page.getByTestId('language-select').locator('option').evaluateAll(els=>els.map(e=>(e as HTMLOptionElement).value).filter(v=>v!=='system'));
  expect(options.length).toBe(13);
  for(const lang of options){

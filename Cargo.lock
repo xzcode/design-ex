@@ -790,7 +790,7 @@ dependencies = [
 
 [[package]]
 name = "design-ex-desktop"
-version = "0.16.0-rc.2"
+version = "0.16.0-rc.3"
 dependencies = [
  "design-ex-native-services",
  "serde",
@@ -803,7 +803,7 @@ dependencies = [
 
 [[package]]
 name = "design-ex-native-services"
-version = "0.16.0-rc.2"
+version = "0.16.0-rc.3"
 dependencies = [
  "sha2 0.10.9",
  "tempfile",

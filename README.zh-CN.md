@@ -12,7 +12,7 @@ EX Design 使用 Vue、TypeScript、Rust、Tauri 和 Skia CanvasKit 开发。M1 
 共用的文档、命令和渲染基础上加入日常矢量排版与组织能力，核心编辑无需账号、服务端
 或运行时 CDN。
 
-> **M15 发布候选版 · 0.16.0-rc.2。** 详见 [M15 验收记录](docs/milestones/M15_ACCEPTANCE.md) 与[正式发布门槛](docs/specifications/RELEASE_GATES.md)。尚非正式稳定版。
+> **M15 发布候选版 · 0.16.0-rc.3。** 详见 [M15 验收记录](docs/milestones/M15_ACCEPTANCE.md) 与[正式发布门槛](docs/specifications/RELEASE_GATES.md)。尚非正式稳定版。
 > [M14](docs/milestones/M14_ACCEPTANCE.md) 及[Web 产品规范](docs/specifications/WEB_PRODUCT.md)保留历史证据。
 > [M13](docs/milestones/M13_ACCEPTANCE.md) 及[协作规范](docs/specifications/COLLABORATION.md)保留历史证据。
 > [M12](docs/milestones/M12_ACCEPTANCE.md) 及[自动化规范](docs/specifications/AUTOMATION.md)保留历史证据。
@@ -250,5 +250,5 @@ PSD、CMYK/高色深以及实时协作仍属于后续阶段。
 ## 许可证与品牌
 
 项目采用 [Apache-2.0](LICENSE)，第三方依赖保留各自许可证，见
-[第三方声明](THIRD_PARTY_NOTICES.md)。使用已确认的 EX Brand V1.0 固定品牌资源，校验信息见
+[第三方声明](THIRD_PARTY_NOTICES.md)。使用已确认的 EX Brand V2.4 固定品牌资源，校验信息见
 [assets/ex-brand/source.json](assets/ex-brand/source.json)。原生打包验收独立记录。

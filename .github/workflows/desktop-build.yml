@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: desktop-${{ github.ref }}
   cancel-in-progress: true
@@ -73,10 +74,29 @@ jobs:
           path: test-results/native-macos/
           if-no-files-found: ignore
           retention-days: 14
+      - name: Download RC2 Windows upgrade baseline
+        if: runner.os == 'Windows'
+        uses: actions/download-artifact@v4
+        with:
+          name: ex-design-x86_64-pc-windows-msvc
+          path: test-results/upgrade/previous
+          github-token: ${{ github.token }}
+          run-id: 47063434043
+      - name: Download RC2 Windows baseline checksums
+        if: runner.os == 'Windows'
+        uses: actions/download-artifact@v4
+        with:
+          name: ex-design-x86_64-pc-windows-msvc-checksums
+          path: test-results/upgrade/checksums
+          github-token: ${{ github.token }}
+          run-id: 47063434043
+      - name: Verify RC2 Windows baseline
+        if: runner.os == 'Windows'
+        run: python scripts/verify-upgrade-baseline.py test-results/upgrade/previous test-results/upgrade/checksums/installer-checksums.json 6161cd25a0844741ab6555bcc0b413c6812829d3 x86_64-pc-windows-msvc .msi
       - name: Install and launch Windows MSI
         if: runner.os == 'Windows'
         shell: pwsh
-        run: ./scripts/check-msi.ps1 -BundleDir "target/${{ matrix.target }}/release/bundle" -OutputDir test-results/native-windows
+        run: ./scripts/check-msi.ps1 -BundleDir "target/${{ matrix.target }}/release/bundle" -OutputDir test-results/native-windows -PreviousBundleDir test-results/upgrade/previous
       - name: Upload Windows installation evidence
         if: always() && runner.os == 'Windows'
         uses: actions/upload-artifact@v4
@@ -91,6 +111,25 @@ jobs:
       - name: Build collaboration service for native integration
         if: runner.os == 'Linux'
         run: pnpm collab:build
+      - name: Download pre-rename Linux upgrade baseline
+        if: runner.os == 'Linux'
+        uses: actions/download-artifact@v4
+        with:
+          name: design-ex-x86_64-unknown-linux-gnu
+          path: test-results/upgrade/previous
+          github-token: ${{ github.token }}
+          run-id: 46835736327
+      - name: Download pre-rename Linux baseline checksums
+        if: runner.os == 'Linux'
+        uses: actions/download-artifact@v4
+        with:
+          name: design-ex-x86_64-unknown-linux-gnu-checksums
+          path: test-results/upgrade/checksums
+          github-token: ${{ github.token }}
+          run-id: 46835736327
+      - name: Verify pre-rename Linux baseline
+        if: runner.os == 'Linux'
+        run: python3 scripts/verify-upgrade-baseline.py test-results/upgrade/previous test-results/upgrade/checksums/installer-checksums.json 3f6a0a05457b17824f071951d3efee5ab33ef459 x86_64-unknown-linux-gnu .deb
       - name: Install Linux DEB
         if: runner.os == 'Linux'
         id: deb
@@ -98,12 +137,28 @@ jobs:
         run: |
           deb="$(find "target/${{ matrix.target }}/release/bundle" -type f -name '*.deb' -print -quit)"
           test -n "$deb"
+          previous="$(find test-results/upgrade/previous -type f -name '*.deb' -print -quit)"
+          test -n "$previous"
           pkg="$(dpkg-deb -f "$deb" Package)"
-          if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'install ok installed'; then
-            echo "Refusing to overwrite an existing installation"; exit 1
-          fi
+          old="$(dpkg-deb -f "$previous" Package)"
+          test "$pkg" = ex-design
+          test "$old" = design-ex
+          for name in "$pkg" "$old"; do
+            if dpkg-query -W -f='${Status}' "$name" 2>/dev/null | grep -q '^install ok installed$'; then
+              echo "Refusing to overwrite an existing installation: $name"; exit 1
+            fi
+          done
           echo "package=$pkg" >> "$GITHUB_OUTPUT"
+          echo "previous=$old" >> "$GITHUB_OUTPUT"
+          sudo apt-get install -y "$(realpath "$previous")"
+          dpkg-query -W -f='${Status}' "$old" | grep -q '^install ok installed$'
           sudo apt-get install -y "$(realpath "$deb")"
+          if dpkg-query -W -f='${Status}' "$old" 2>/dev/null | grep -q '^install ok installed$'; then
+            echo "Old package registration remains"; exit 1
+          fi
+          dpkg-query -W -f='${Status}' "$pkg" | grep -q '^install ok installed$'
+          mkdir -p test-results/native-linux
+          printf '{"previousPackage":"design-ex","previousVersion":"0.16.0-rc.1","newPackage":"ex-design","newVersion":"0.16.0-rc.3","oldPackageRemoved":true,"newPackageInstalled":true}\n' > test-results/native-linux/deb-upgrade.json
           dpkg-query -W -f='${Package} ${Version} ${Status}\n' "$pkg"
           binary="$(dpkg -L "$pkg" | grep -E '^/usr/bin/[^/]+$' | head -1)"
           test -x "$binary"
@@ -118,9 +173,14 @@ jobs:
         shell: bash
         env:
           TEST_PACKAGE: ${{ steps.deb.outputs.package }}
+          OLD_PACKAGE: ${{ steps.deb.outputs.previous }}
         run: |
-          sudo apt-get remove -y "$TEST_PACKAGE"
-          if dpkg-query -W -f='${Status}' "$TEST_PACKAGE" 2>/dev/null | grep -q 'install ok installed'; then exit 1; fi
+          for name in "$TEST_PACKAGE" "$OLD_PACKAGE"; do
+            if [[ -n "$name" ]] && dpkg-query -W -f='${Status}' "$name" 2>/dev/null | grep -q '^install ok installed$'; then
+              sudo apt-get remove -y "$name"
+            fi
+            if [[ -n "$name" ]] && dpkg-query -W -f='${Status}' "$name" 2>/dev/null | grep -q '^install ok installed$'; then exit 1; fi
+          done
       - name: Upload native runtime evidence
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@v4

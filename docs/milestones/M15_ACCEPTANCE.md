@@ -100,3 +100,56 @@ product scenarios, typecheck, desktop/Web/collaboration builds, MCP stdio
 and release audit passed. The Web shell contains 261 verified precache assets.
 The previous license, physical GPU, signing, notarization and target-device
 gates remain open. No stable Release or feature merge into master.
+
+## RC2 completed; RC3 — installation compatibility and publication preparation
+
+Date: 2026-12-03.
+
+RC2 rename commit `a35cd8f` passed [complete CI](https://github.com/xzcode/ex-design/actions/runs/46838311692)
+and [all four desktop installation jobs](https://github.com/xzcode/ex-design/actions/runs/46838311586).
+The subsequent approved EX Brand V2.4 commit `6161cd2` passed
+[complete CI](https://github.com/xzcode/ex-design/actions/runs/47063433967) and
+[all four desktop jobs](https://github.com/xzcode/ex-design/actions/runs/47063434043).
+These are exact RC2 clean-run evidence, not RC3 upgrade evidence.
+
+RC3 (`0.16.0-rc.3`) preserves the V2.4 icon bytes and derives Web manifest
+image sizes from PNG headers, correcting the native source's 384-pixel
+size. The release audit verifies actual icon files and manifest entries.
+Windows pins the current RC2 EX Design MSI family GUID, disables downgrades
+and uses MSI ProductVersion 0.16.1 (Windows ignores the fourth version
+field). The earlier Design EX RC1 Windows family requires an explicit
+uninstall/reinstall, rather than automatic removal. The Linux DEB declares
+Conflicts/Replaces/Provides for the obsolete design-ex package.
+
+The desktop workflow downloads the real RC2 Windows installer and RC1
+Linux installer from the retained, pinned workflow runs above, verifies
+their commit, target, file length and SHA-256 against the original manifests,
+then tests MSI upgrade/recovery archive retention and DEB package replacement,
+respectively. The macOS DMG gate remains copy and launch, not an in-place
+upgrade. These newly configured native upgrade gates have not yet executed
+on RC3. Artifacts expire according to the original runs' retention policy.
+
+The missing Vue DevTools API 6.6.4 notice is restored from the verified
+upstream version commit; its exact license and provenance are vendored.
+The installed optional Node Canvas platform package's notice gap remains
+recorded and distinguished from distributed artifacts. The audit confirms
+no native addon files occur in the portable desktop frontend, static web
+or collaboration service output. The local JavaScript notice review count
+is now zero; this does not establish complete native licensing compliance.
+
+Executed RC3 local verification:
+- 193/193 unit tests, typecheck and all three product builds passed.
+- MCP stdio regression and release audit passed; 262 verified precache
+  assets, real PWA sizes 384x384 and 1024x1024, zero unresolved JavaScript
+  notice checks under the above distribution boundary.
+- The brand/locale/legacy-preferences/old-document/narrow-window browser
+  scenario passed. All three Web product tests passed, including offline
+  reload, editing, saving and download.
+- Exact installed Tauri config schema includes the added packaging fields.
+  Baseline checksum script Python syntax checked. No local PowerShell or
+  native target installation test is claimed.
+
+Remaining gates: RC3 cloud regression and upgrade tests, native dependency
+license review, actual target-device interaction/installation and signing
+or notarization, long soak and hardware performance. No feature merge,
+public Release or public deployment.

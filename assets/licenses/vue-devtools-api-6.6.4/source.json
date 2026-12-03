@@ -1,0 +1,10 @@
+{
+  "package": "@vue/devtools-api",
+  "version": "6.6.4",
+  "license": "MIT",
+  "repository": "vuejs/devtools-v6",
+  "commit": "dd2ab5d4275187cbd81952a2a3d53c335643c1f4",
+  "path": "LICENSE",
+  "gitBlob": "de5fa77c8afb13ae0da0dd608c6f759c32ab1985",
+  "sha256": "050bbca6960784db52ff387271bf2ecc5cbed7cf8581b415d528a6ecb6585015"
+}
