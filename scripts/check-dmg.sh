@@ -13,7 +13,11 @@ mkdir -p "$work/mount" "$work/Applications"
 hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$work/mount" > "$output/dmg-mount.log"
 mounted=1
 test -d "$work/mount/EX Design.app"
+# A successful launch does not imply a valid app bundle signature.
+codesign --verify --deep --strict --verbose=2 "$work/mount/EX Design.app" > "$output/mounted-codesign.log" 2>&1
+test -f "$work/mount/EX Design.app/Contents/_CodeSignature/CodeResources"
 ditto "$work/mount/EX Design.app" "$work/Applications/EX Design.app"
 hdiutil detach "$work/mount" >> "$output/dmg-mount.log"
 mounted=0
+codesign --verify --deep --strict --verbose=2 "$work/Applications/EX Design.app" > "$output/installed-codesign.log" 2>&1
 bash scripts/macos-smoke.sh "$work/Applications/EX Design.app" "$output" "$arch"

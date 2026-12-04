@@ -1,0 +1,67 @@
+name: RC3 macOS internal resource seal repair
+on:
+  push:
+    branches: ['release-prep/m15-rc3-macos-repair']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: macos-internal-repair-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  repair:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            arch: arm64
+            target: aarch64-apple-darwin
+          - os: macos-26-intel
+            arch: x86_64
+            target: x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download exact accepted RC3 DMG
+        uses: actions/download-artifact@v4
+        with:
+          name: ex-design-${{ matrix.target }}
+          path: original-bundle
+          github-token: ${{ github.token }}
+          run-id: 47085573930
+      - name: Download exact RC3 installer manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: ex-design-${{ matrix.target }}-checksums
+          path: original-checksums
+          github-token: ${{ github.token }}
+          run-id: 47085573930
+      - name: Reseal, repack and verify native app
+        run: python3 scripts/repair-macos-dmg.py --bundle original-bundle --manifest original-checksums/installer-checksums.json --output repaired --arch ${{ matrix.arch }}
+      - name: Check new installer hash
+        run: cd repaired && shasum -a 256 -c SHA256SUMS
+      - name: Upload internal test DMG only after strict gate and launch pass
+        uses: actions/upload-artifact@v4
+        with:
+          name: ex-design-rc3-macos-${{ matrix.arch }}-internal-r1
+          path: |
+            repaired/*.dmg
+            repaired/SHA256SUMS
+            repaired/repair-report.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload independent verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ex-design-rc3-macos-${{ matrix.arch }}-repair-evidence
+          path: |
+            repaired/repair-report.json
+            repaired/native-smoke/
+          if-no-files-found: ignore
+          retention-days: 30

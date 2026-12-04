@@ -50,7 +50,13 @@ jobs:
       - run: cargo test --locked -p design-ex-native-services
       - name: Build installation artifacts
         id: package
-        run: pnpm desktop:build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            pnpm desktop:build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config "$PWD/apps/desktop/src-tauri/tauri.internal-macos.conf.json" -- --locked
+          else
+            pnpm desktop:build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
+          fi
       - name: Compute installer checksums
         run: node scripts/release-audit.mjs --bundle ${{ matrix.target }} target/${{ matrix.target }}/release/bundle test-results/release/installer-checksums.json
       - uses: actions/upload-artifact@v4
